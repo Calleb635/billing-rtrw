@@ -1,3 +1,4 @@
+const { invoiceItems } = require('./billingItemsService');
 /**
  * Service: PDF Invoice Generator
  * Generates professional PDF invoices using PDFKit
@@ -43,7 +44,7 @@ function generateInvoicePdfBuffer(invoice, customer, settings = {}) {
       const isPaid = (invoice.status === 'paid');
 
       const mns = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agt','Sep','Okt','Nov','Des'];
-      const periodStr = `${mns[(invoice.period_month || 1) - 1]} ${invoice.period_year || year}`;
+      const periodStr = invoice.billing_kind === 'one_time' ? 'Sekali bayar' : `${mns[(invoice.period_month || 1) - 1]} ${invoice.period_year || year}`;
 
       // Colors
       const primaryColor = '#4f46e5';
@@ -143,28 +144,19 @@ function generateInvoicePdfBuffer(invoice, customer, settings = {}) {
 
       y += 22;
 
-      // Table Row 1
-      doc.rect(40, y, 515, 36).strokeColor(borderColor).stroke();
-      doc.fillColor(darkText).fontSize(9.5).font('Helvetica-Bold').text('01', 50, y + 11);
-
-      const pkgName = customer.package_name || 'Paket Internet Broadband';
-      doc.fillColor(darkText).fontSize(9.5).font('Helvetica-Bold').text(`Layanan Internet — ${pkgName}`, 80, y + 6);
-      doc.fillColor(mutedText).fontSize(8).font('Helvetica').text(`Langganan bulanan internet high-speed`, 80, y + 20);
-
-      doc.fillColor(darkText).fontSize(9).font('Helvetica').text(periodStr, 360, y + 11);
-
+      const items = invoiceItems(invoice, customer.package_name);
+      items.forEach((item, index) => {
+        doc.rect(40, y, 515, 26).strokeColor(borderColor).stroke();
+        doc.fillColor(darkText).fontSize(9).font('Helvetica').text(String(index + 1), 50, y + 8, { width: 25 });
+        doc.text(item.name, 80, y + 5, { width: 268, height: 20, ellipsis: true });
+        doc.text(periodStr, 360, y + 8, { width: 94 });
+        doc.font('Helvetica-Bold').text(`Rp ${item.amount.toLocaleString('id-ID')}`, 457, y + 8, { width: 88, align: 'right' });
+        y += 26;
+      });
       const amountStr = `Rp ${Number(invoice.amount || 0).toLocaleString('id-ID')}`;
-      doc.fillColor(darkText).fontSize(10).font('Helvetica-Bold').text(amountStr, 460, y + 11, { width: 85, align: 'right' });
-
-      // Watermark Text Overlay on Table
-      doc.save();
-      doc.fillColor(isPaid ? '#10b981' : '#ef4444').opacity(0.06).fontSize(54).font('Helvetica-Bold');
-      doc.rotate(-20, { origin: [297, y + 30] });
-      doc.text(isPaid ? 'LUNAS' : 'TAGIHAN', 150, y, { width: 300, align: 'center' });
-      doc.restore();
 
       // 5. Totals & Notes Section
-      y += 48;
+      y += 12;
 
       // Left Box: Notes
       doc.roundedRect(40, y, 300, 52, 6).fillAndStroke(lightBg, borderColor);

@@ -144,7 +144,7 @@ function startCronJobs() {
           }
         } else {
           const customerIsolirDay = c.isolate_day || 10;
-          const unpaidCount = db.prepare('SELECT COUNT(*) as cnt FROM invoices WHERE customer_id=? AND status=?').get(c.id, 'unpaid')?.cnt || 0;
+          const unpaidCount = billingSvc.countUnpaidMonthlyInvoices(c.id);
           if (today >= customerIsolirDay && unpaidCount > 0) {
             try {
               logger.info(`[CRON] Isolir otomatis PASCABAYAR: ${c.name} (${c.pppoe_username || c.hotspot_username || '-'}) - Tgl Isolir: ${customerIsolirDay}`);

@@ -176,8 +176,15 @@
     <% if (customer.pppoe_username) { %>
       <div class="row-item"><span class="label">PPPoE:</span><span class="val"><%= customer.pppoe_username %></span></div>
     <% } %>
-    <div class="row-item"><span class="label">Paket:</span><span class="val"><%= invoice.package_name || customer.package_name || 'Internet Broadband' %></span></div>
-    <div class="row-item"><span class="label">Periode:</span><span class="val"><%= invoice.period_month %>/<%= invoice.period_year %></span></div>
+    <div class="row-item"><span class="label">Periode:</span><span class="val"><%= invoice.billing_kind === 'one_time' ? 'Sekali bayar' : invoice.period_month + '/' + invoice.period_year %></span></div>
+    <% const rows = JSON.parse(invoice.line_items || '[]'); %>
+    <% if (rows.length) { %>
+      <% for (const item of rows) { %>
+        <div class="row-item"><span class="label"><%= item.name %></span><span class="val">Rp <%= item.amount.toLocaleString('id-ID') %></span></div>
+      <% } %>
+    <% } else { %>
+      <div class="row-item"><span class="label">Paket:</span><span class="val"><%= invoice.package_name || customer.package_name || 'Internet Broadband' %></span></div>
+    <% } %>
 
     <div class="divider"></div>
 

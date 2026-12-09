@@ -16,6 +16,9 @@
   <div class="topbar">
     <div class="tb-title"><button class="hb-menu" onclick="toggleSidebar()"><i class="bi bi-list"></i></button><i class="bi bi-receipt"></i> <%= t('admin.billing.manage_title', 'Manajemen Tagihan') %></div>
     <div class="tb-right">
+      <% if (typeof session !== 'undefined' && session.isAdmin) { %>
+        <a class="btn btn-g btn-sm" href="/admin/billing/items">Add-on &amp; Layanan</a>
+      <% } %>
       <button class="btn btn-p btn-sm" onclick="openModal('genModal')"><i class="bi bi-lightning-charge"></i> <%= t('admin.billing.generate', 'Generate Tagihan') %></button>
       <span class="adm-badge"><i class="bi bi-person-fill"></i> <%= (typeof session !== 'undefined' && session.isCashier) ? t('admin.role.cashier', 'Kasir') : t('admin.role.admin', 'Admin') %></span>
       <a href="/admin/logout" class="btn btn-g btn-sm"><i class="bi bi-box-arrow-left"></i></a>
@@ -124,6 +127,7 @@
                   data-status="<%= String(inv.status || '') %>"
                   data-customer-id="<%= inv.customer_id %>"
                   data-customer-name="<%= String(inv.customer_name || '').replace(/\"/g, '&quot;') %>"
+                  data-billing-kind="<%= inv.billing_kind %>"
                   data-period-month="<%= inv.period_month %>"
                   data-period-year="<%= inv.period_year %>"
                   data-amount="<%= Number(inv.amount || 0) %>"
@@ -136,7 +140,7 @@
                 <div style="font-size:11px;color:var(--muted)"><%= inv.customer_phone||inv.genieacs_tag||'' %></div>
                 <% if (inv.status === 'unpaid' && inv.unpaidCount > 1) { %>
                   <span class="badge bd" style="font-size:10px;margin-top:4px;display:inline-block;padding:2px 6px;">
-                    <i class="bi bi-exclamation-triangle-fill"></i> Menunggak <%= inv.unpaidCount %> Bulan
+                    <i class="bi bi-exclamation-triangle-fill"></i> Menunggak <%= inv.unpaidCount %> tagihan
                   </span>
                 <% } %>
               </td>
@@ -144,14 +148,14 @@
                 <% const mns = (lang === 'en')
                   ? ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
                   : ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agt','Sep','Okt','Nov','Des']; %>
-                <span class="badge bm"><%= mns[inv.period_month-1] %> <%= inv.period_year %></span>
+                <span class="badge bm"><%= inv.billing_kind === 'one_time' ? 'Sekali bayar' : mns[inv.period_month-1] + ' ' + inv.period_year %></span>
                 <% if (inv.status === 'unpaid' && inv.unpaidCount > 1 && inv.unpaidPeriods) { %>
                   <div style="font-size:10px;color:var(--danger);font-weight:600;margin-top:4px;line-height:1.3;">
                     Total: <%= inv.unpaidPeriods %>
                   </div>
                 <% } %>
               </td>
-              <td style="font-size:12px;color:var(--muted)"><%= inv.package_name||'-' %></td>
+              <td style="font-size:12px;color:var(--muted)"><%= inv.billing_kind === 'one_time' ? 'Add-on / Layanan' : inv.package_name || '-' %></td>
               <td class="num fw6" style="color:var(--success)">
                 <div>Rp <%= inv.amount.toLocaleString('id-ID') %></div>
                 <% if (inv.status === 'unpaid' && inv.unpaidCount > 1 && inv.totalUnpaidAmount) { %>
@@ -185,7 +189,7 @@
                     data-id="<%= inv.id %>"
                     data-customer-id="<%= inv.customer_id %>"
                     data-name="<%= inv.customer_name.replace(/'/g, '&#39;') %>"
-                    data-period="<%= mns[inv.period_month-1] %> <%= inv.period_year %>">
+                    data-period="<%= inv.billing_kind === 'one_time' ? 'Sekali bayar' : mns[inv.period_month-1] + ' ' + inv.period_year %>">
                     <i class="bi bi-check-lg"></i>
                   </button>
                   <form method="POST" action="/admin/billing/<%= inv.id %>/qris-assign" style="display:inline" title="Buat nominal unik QRIS (semi-otomatis)" onsubmit="return true">
@@ -363,8 +367,8 @@ document.addEventListener('click', async function(e) {
         div.innerHTML = `
           <input type="checkbox" name="invoice_ids" value="${inv.id}" id="inv_${inv.id}" ${isCurrent ? 'checked' : ''} style="width:16px; height:16px">
           <label for="inv_${inv.id}" style="font-size:13px; cursor:pointer">
-            ${I18N.periodPrefix} ${(MONTHS[inv.period_month] || '')} ${inv.period_year} 
-            <span class="text-muted">(${inv.package_name || I18N.packageFallback})</span> - 
+            ${inv.billing_kind === 'one_time' ? 'Sekali bayar #' + inv.id : I18N.periodPrefix + ' ' + (MONTHS[inv.period_month] || '') + ' ' + inv.period_year} 
+            <span class="text-muted">(${inv.billing_kind === 'one_time' ? 'Add-on / Layanan' : inv.package_name || I18N.packageFallback})</span> - 
             <strong style="color:var(--success)">Rp ${inv.amount.toLocaleString('id-ID')}</strong>
           </label>
         `;
@@ -430,8 +434,8 @@ document.getElementById('bulkPayBtn')?.addEventListener('click', function() {
     div.style.gap = '10px';
     const id = String(inv.id || '').trim();
     const customerName = String(inv.customerName || '').trim();
-    const pkg = String(inv.package || '').trim();
-    const period = `${(MONTHS[Number(inv.periodMonth || 0)] || '')} ${String(inv.periodYear || '')}`.trim();
+    const pkg = inv.billingKind === 'one_time' ? 'Add-on / Layanan' : String(inv.package || '').trim();
+    const period = inv.billingKind === 'one_time' ? 'Sekali bayar #' + id : `${(MONTHS[Number(inv.periodMonth || 0)] || '')} ${String(inv.periodYear || '')}`.trim();
     const amt = Number(inv.amount || 0) || 0;
     div.innerHTML = `
       <input type="checkbox" name="invoice_ids" value="${id}" id="bulk_inv_${id}" checked style="width:16px; height:16px">

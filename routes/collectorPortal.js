@@ -395,8 +395,8 @@ router.post('/payment-request', requireCollectorSession, express.urlencoded({ ex
       // Auto-unisolate if customer status is currently suspended and NO MORE unpaid invoices remain
       const customer = customerSvc.getCustomerById(inv.customer_id);
       let unisolatedText = '';
-      if (customer && customer.status === 'suspended') {
-        const unpaidCount = db.prepare("SELECT COUNT(*) as cnt FROM invoices WHERE customer_id=? AND status='unpaid'").get(inv.customer_id)?.cnt || 0;
+      if (inv.billing_kind === 'monthly' && customer && customer.status === 'suspended') {
+        const unpaidCount = billingSvc.countUnpaidMonthlyInvoices(inv.customer_id);
         if (unpaidCount === 0) {
           try {
             await customerSvc.activateCustomer(customer.id);

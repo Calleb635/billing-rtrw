@@ -9,6 +9,8 @@ const db = require('../config/database');
 const customerDevice = require('../services/customerDeviceService');
 const customerSvc = require('../services/customerService');
 const billingSvc = require('../services/billingService');
+const billingItems = require('../services/billingItemsService');
+const { randomBytes } = require('node:crypto');
 const pdfSvc = require('../services/pdfInvoiceService');
 const mikrotikService = require('../services/mikrotikService');
 const adminSvc = require('../services/adminService');
@@ -1196,7 +1198,7 @@ router.post('/collector-payments/:id/approve', requireAdminSession, express.urle
     }
 
     const freshCustomer = customerSvc.getAllCustomers().find(c => Number(c.id) === Number(inv.customer_id));
-    if (freshCustomer && freshCustomer.status === 'suspended' && freshCustomer.unpaid_count === 0) {
+    if (inv.billing_kind === 'monthly' && freshCustomer?.status === 'suspended' && billingSvc.countUnpaidMonthlyInvoices(freshCustomer.id) === 0) {
       await customerSvc.activateCustomer(inv.customer_id);
     }
 
@@ -2619,7 +2621,7 @@ router.post('/customers/:id/billing/pay', requireAdminSession, express.urlencode
     }
 
     const freshCustomer = customerSvc.getAllCustomers().find(c => String(c.id) === String(req.params.id));
-    if (freshCustomer && freshCustomer.status === 'suspended' && freshCustomer.unpaid_count === 0) {
+    if (freshCustomer && freshCustomer.status === 'suspended' && billingSvc.countUnpaidMonthlyInvoices(freshCustomer.id) === 0) {
       await customerSvc.activateCustomer(req.params.id);
     }
   } catch (e) {
@@ -2893,12 +2895,60 @@ router.get('/billing', requireAdminSession, requireSidebarMenuAccess('billing'),
   const timeInfo = getCurrentTimeInfo();
   const { month: filterMonth, year: filterYear = timeInfo.year, status: filterStatus = 'all', search = '' } = req.query;
   const summary = billingSvc.getInvoiceSummary(filterMonth || timeInfo.month, filterYear);
-  const invoices = billingSvc.getAllInvoices({ month: filterMonth, year: filterYear, status: filterStatus, search });
+  const invoices = billingSvc.getAllInvoices({ month: filterMonth, year: filterYear, status: filterStatus, search, invoiceId: req.query.invoice_id });
   res.render('admin/billing', {
     title: 'Tagihan', company: company(), activePage: 'billing',
     invoices, summary, filterMonth, filterYear: parseInt(filterYear), filterStatus, search, msg: flashMsg(req)
   });
 });
+
+const manageBillingCatalog = [requireAdminSession, restrictToAdmin, requireSidebarMenuAccess('billing')];
+
+router.get('/billing/items', ...manageBillingCatalog, (req, res) => {
+  const customerId = Number(req.query.customer_id);
+  const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 100) : '';
+  const customer = customerId > 0
+    ? db.prepare('SELECT id, name, phone FROM customers WHERE id = ?').get(customerId)
+    : null;
+  const filter = `%${search}%`;
+  const customers = search ? db.prepare(`
+    SELECT id, name, phone FROM customers WHERE name LIKE ? OR phone LIKE ?
+    ORDER BY name COLLATE NOCASE, id LIMIT 50
+  `).all(filter, filter) : [];
+  res.render('admin/billing_items', {
+    title: 'Add-on & Layanan', company: company(), activePage: 'billing', msg: flashMsg(req),
+    catalog: billingItems.listCatalog(), customers, customer, search,
+    monthlyIds: new Set(customer ? billingItems.getMonthlyItems(customer.id).map(item => item.id) : []),
+    creationToken: randomBytes(16).toString('hex'), maxItems: billingItems.MAX_ITEMS
+  });
+});
+
+function billingItemForm(action, successMessage) {
+  return (req, res) => {
+    const id = Number(req.body.customer_id);
+    const target = id > 0 ? `/admin/billing/items?customer_id=${id}` : '/admin/billing/items';
+    try {
+      const result = action(req.body, id);
+      req.session._msg = { type: 'success', text: successMessage };
+      return res.redirect(result ? `/admin/billing?invoice_id=${result}` : target);
+    } catch (err) {
+      req.session._msg = { type: 'error', text: err.message };
+      return res.redirect(target);
+    }
+  };
+}
+
+router.post('/billing/items/catalog', ...manageBillingCatalog, express.urlencoded({ extended: false }),
+  billingItemForm(billingItems.saveCatalogItem, 'Item katalog disimpan.'));
+
+router.post('/billing/items/catalog/delete', ...manageBillingCatalog, express.urlencoded({ extended: false }),
+  billingItemForm(body => billingItems.removeCatalogItem(body.id), 'Item dihapus dari katalog dan tagihan mendatang.'));
+
+router.post('/billing/items/monthly', ...manageBillingCatalog, express.urlencoded({ extended: false }),
+  billingItemForm((body, id) => billingItems.saveMonthlyItems(id, body.item_ids), 'Pilihan item bulanan disimpan.'));
+
+router.post('/billing/items/one-time', ...manageBillingCatalog, express.urlencoded({ extended: false }),
+  billingItemForm((body, id) => billingItems.issueOneTimeInvoice(id, body.item_ids, body.creation_token), 'Tagihan sekali bayar diterbitkan.'));
 
 router.get('/billing/:id/print', requireAdminSession, (req, res) => {
   const inv = billingSvc.getInvoiceById(req.params.id);
@@ -3054,7 +3104,7 @@ router.post('/billing/pay-bulk', requireAdminSession, express.urlencoded({ exten
       if (inv) {
         processed++;
         const customerId = Number(inv.customer_id || 0);
-        if (Number.isFinite(customerId) && customerId > 0) touchedCustomerIds.add(customerId);
+        if (inv.billing_kind === 'monthly' && customerId > 0) touchedCustomerIds.add(customerId);
         const wasPaid = String(inv.status || '').toLowerCase() === 'paid';
         billingSvc.markAsPaid(id, paidBy, notes);
         if (!wasPaid) {
@@ -3063,7 +3113,8 @@ router.post('/billing/pay-bulk', requireAdminSession, express.urlencoded({ exten
             id: inv.id,
             amount: Number(inv.amount || 0),
             period_month: inv.period_month,
-            period_year: inv.period_year
+            period_year: inv.period_year,
+            billing_kind: inv.billing_kind
           });
         }
       }
@@ -3072,7 +3123,7 @@ router.post('/billing/pay-bulk', requireAdminSession, express.urlencoded({ exten
     const customersSnapshot = customerSvc.getAllCustomers();
     for (const customerId of touchedCustomerIds) {
       const freshCustomer = customersSnapshot.find(c => Number(c.id) === Number(customerId));
-      if (freshCustomer && freshCustomer.status === 'suspended' && Number(freshCustomer.unpaid_count || 0) === 0) {
+      if (freshCustomer && freshCustomer.status === 'suspended' && billingSvc.countUnpaidMonthlyInvoices(freshCustomer.id) === 0) {
         await customerSvc.activateCustomer(customerId);
       }
     }
@@ -3083,7 +3134,7 @@ router.post('/billing/pay-bulk', requireAdminSession, express.urlencoded({ exten
       if (customer && customer.phone) {
         const total = paidInvoices.reduce((a, b) => a + Number(b.amount || 0), 0);
         const periods = paidInvoices
-          .map(x => whatsappService.formatIndonesianPeriod(x.period_month, x.period_year))
+          .map(x => x.billing_kind === 'one_time' ? `Sekali bayar #${x.id}` : whatsappService.formatIndonesianPeriod(x.period_month, x.period_year))
           .slice(0, 10)
           .join(', ') + (paidInvoices.length > 10 ? `, +${paidInvoices.length - 10} lainnya` : '');
         const pkg = customer.package_id ? customerSvc.getPackageById(customer.package_id) : null;
@@ -3165,8 +3216,8 @@ router.post('/billing/:id/pay', requireAdminSession, express.urlencoded({ extend
         }
       );
     }
-    if (customer && customer.status === 'suspended') {
-      const unpaidCount = db.prepare("SELECT COUNT(*) as cnt FROM invoices WHERE customer_id=? AND status='unpaid'").get(inv.customer_id)?.cnt || 0;
+    if (inv.billing_kind === 'monthly' && customer && customer.status === 'suspended') {
+      const unpaidCount = billingSvc.countUnpaidMonthlyInvoices(inv.customer_id);
       if (unpaidCount === 0) {
         await customerSvc.activateCustomer(inv.customer_id);
       }

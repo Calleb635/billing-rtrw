@@ -1209,6 +1209,38 @@ try {
   console.error('Failed to migrate inventory columns:', e);
 }
 
+
+const migrateBillingItems = db.transaction(() => {
+  const columns = db.pragma('table_info(invoices)').map(column => column.name);
+  if (!columns.includes('billing_kind')) {
+    db.exec("ALTER TABLE invoices ADD COLUMN billing_kind TEXT NOT NULL DEFAULT 'monthly' CHECK (billing_kind IN ('monthly', 'one_time'))");
+  }
+  if (!columns.includes('line_items')) {
+    db.exec("ALTER TABLE invoices ADD COLUMN line_items TEXT NOT NULL DEFAULT '[]'");
+  }
+  if (!columns.includes('creation_token')) {
+    db.exec('ALTER TABLE invoices ADD COLUMN creation_token TEXT');
+  }
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS billing_catalog (
+      id INTEGER PRIMARY KEY,
+      name TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('addon', 'service')),
+      price INTEGER NOT NULL CHECK (price > 0)
+    );
+    CREATE TABLE IF NOT EXISTS customer_billing_items (
+      customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+      item_id INTEGER NOT NULL REFERENCES billing_catalog(id) ON DELETE CASCADE,
+      PRIMARY KEY (customer_id, item_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_customer_billing_items_item ON customer_billing_items(item_id);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_invoice_creation_token ON invoices(creation_token) WHERE creation_token IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_monthly_invoice_period
+      ON invoices(customer_id, period_year, period_month) WHERE billing_kind = 'monthly';
+  `);
+});
+migrateBillingItems.immediate();
+
 module.exports = db;
 module.exports.getAppSetting = getAppSetting;
 module.exports.saveAppSetting = saveAppSetting;

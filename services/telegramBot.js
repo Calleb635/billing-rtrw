@@ -954,9 +954,8 @@ function initTelegram() {
       const waBot = await import('./whatsappBot.mjs').catch(() => null);
       let waNotifStatus = 'tidak dikirim (WA offline)';
 
-      if (customer && customer.status === 'suspended') {
-        const freshCustomer = customerSvc.getAllCustomers().find(c => c.id === targetInv.customer_id);
-        const unpaidCount = freshCustomer && Number.isFinite(Number(freshCustomer.unpaid_count)) ? Number(freshCustomer.unpaid_count) : 1;
+      if (targetInv.billing_kind === 'monthly' && customer && customer.status === 'suspended') {
+        const unpaidCount = billingSvc.countUnpaidMonthlyInvoices(targetInv.customer_id);
         if (unpaidCount === 0) {
           await customerSvc.activateCustomer(targetInv.customer_id);
           if (waBot && waBot.currentSock) {

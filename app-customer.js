@@ -419,7 +419,18 @@ const markInvoicePaidAppendNote = db.prepare(`
   WHERE id=?
 `);
 
-const countUnpaidInvoicesForCustomer = db.prepare(`SELECT COUNT(1) as c FROM invoices WHERE customer_id=? AND status='unpaid'`);
+const settleMatchedQrisInvoice = db.transaction((invoice, amount, notifId, note) => {
+  const unpaid = db.prepare("SELECT id, amount, billing_kind FROM invoices WHERE customer_id = ? AND status = 'unpaid'").all(invoice.customer_id);
+  const matched = unpaid.find(item => item.id === invoice.id);
+  if (!matched) return [];
+  const code = Number(invoice.qris_unique_code || 0);
+  const total = unpaid.reduce((sum, item) => sum + Number(item.amount), 0);
+  let covered = [];
+  if (amount === Number(matched.amount) + code) covered = [matched];
+  else if (code > 0 && amount === total + code) covered = unpaid;
+  for (const item of covered) markInvoicePaidAppendNote.run('QRIS', note, note, notifId || null, item.id);
+  return covered;
+});
 
 const insertDigiflazzWebhookLog = db.prepare(`
   INSERT INTO digiflazz_webhook_logs (ref_id, status, signature, signature_ok, matched_agent_tx_id, ip, payload)
@@ -1171,73 +1182,60 @@ app.post('/api/webhook/v1/payment-notif', multer().any(), async (req, res) => {
         if (totalCandidates === 1) {
           if (Array.isArray(invCandidates) && invCandidates.length === 1) {
             const inv = invCandidates[0];
-          const invId = Number(inv.id || 0);
-          const custId = Number(inv.customer_id || 0);
-          if (invId > 0) {
-            const noteLine = `AUTO-QRIS: cocok nominal unik Rp ${amount} (service=${String(service || '-')}, notif=${notifId || '-'})`;
-            markInvoicePaidAppendNote.run('QRIS', noteLine, noteLine, notifId || null, invId);
-            matchedInvoiceId = invId;
-
-            if (notifId) {
-              try { updateWebhookPaymentNotifMatchInvoice.run(invId, notifId); } catch {}
-            }
-
-            if (custId > 0) {
-              const otherUnpaid = db.prepare("SELECT id FROM invoices WHERE customer_id=? AND status='unpaid' AND id!=?").all(custId, invId);
-              if (otherUnpaid && otherUnpaid.length > 0) {
-                const oNote = `AUTO-QRIS: lunas dari pembayaran gabungan QRIS Rp ${amount}`;
-                for (const other of otherUnpaid) {
-                  markInvoicePaidAppendNote.run('QRIS', oNote, oNote, notifId || null, other.id);
+            const invId = Number(inv.id);
+            const custId = Number(inv.customer_id);
+            const noteLine = `AUTO-QRIS: cocok nominal Rp ${amount} (service=${String(service || '-')}, notif=${notifId || '-'})`;
+            const covered = settleMatchedQrisInvoice.immediate(inv, amount, notifId, noteLine);
+            if (covered.length) {
+              matchedInvoiceId = invId;
+              if (notifId) {
+                try { updateWebhookPaymentNotifMatchInvoice.run(invId, notifId); } catch {}
+              }
+              if (custId > 0 && covered.some(item => item.billing_kind === 'monthly') &&
+                  inv.customer_status === 'suspended' && billingSvc.countUnpaidMonthlyInvoices(custId) === 0) {
+                try { await customerSvc.activateCustomer(custId); } catch (e) {
+                  logger.error(`[WEBHOOK][payment-notif] Activate customer failed: ${e.message}`);
                 }
               }
 
-              if (String(inv.customer_status || '') === 'suspended') {
-                const cnt = countUnpaidInvoicesForCustomer.get(custId);
-                const unpaid = Number(cnt?.c || 0);
-                if (unpaid === 0) {
-                  try { await customerSvc.activateCustomer(custId); } catch (e) {
-                    logger.error(`[WEBHOOK][payment-notif] Activate customer failed: ${e && e.message ? e.message : String(e)}`);
-                  }
-                }
-              }
-            }
+              const methodLabel = service ? `QRIS (${String(service)})` : 'QRIS';
+              try { await trySendWaPaymentSuccess(getSettingsWithCache(), invId, methodLabel); } catch {}
+              logger.info(`[WEBHOOK][payment-notif] MATCH invoice=${invId} amount=${amount}`);
 
-            const methodLabel = service ? `QRIS (${String(service)})` : 'QRIS';
-            try { await trySendWaPaymentSuccess(getSettingsWithCache(), invId, methodLabel); } catch {}
-            logger.info(`[WEBHOOK][payment-notif] MATCH invoice=${invId} amount=${amount}`);
-
-            // Kirim notifikasi suara TTS ke Telegram Admin
-            try {
-              const { sendAdminVoiceNotification, terbilang } = require('./services/telegramBot');
-              const custRow = custId > 0 ? db.prepare('SELECT name FROM customers WHERE id = ?').get(custId) : null;
-              const customerName = custRow?.name || 'Pelanggan';
-              const ttsText = `Dana masuk sebesar ${terbilang(amount)} rupiah ke rekening ${service || 'e-wallet'} untuk pelunasan tagihan pelanggan ${customerName}.`;
-              sendAdminVoiceNotification(
-                ttsText,
-                `🔔 *NOTIFIKASI DANA MASUK (TAGIHAN)*\n\n` +
-                `👤 *Pelanggan:* ${customerName}\n` +
-                `💰 *Nominal:* Rp ${Number(amount).toLocaleString('id-ID')}\n` +
-                `🏦 *Sumber Rekening:* ${service || 'E-Wallet'}\n` +
-                `🧾 *No. Invoice:* #${invId}\n` +
-                `📌 *Status:* LUNAS ✅`
-              ).catch((e) => logger.warn('[WEBHOOK TTS] Error sending voice: ' + e.message));
-
-              // Queue ke Soundbox Speaker Kasir Web
+              // Kirim notifikasi suara TTS ke Telegram Admin
               try {
-                const soundboxSvc = require('./services/soundboxService');
-                soundboxSvc.queueSoundboxEvent({
-                  type: 'invoice',
-                  title: 'Tagihan #' + invId,
-                  amount,
-                  customerName
-                });
-              } catch (e) {
-                logger.warn('[Soundbox] Webhook invoice event error: ' + (e?.message || e));
+                const { sendAdminVoiceNotification, terbilang } = require('./services/telegramBot');
+                const custRow = custId > 0 ? db.prepare('SELECT name FROM customers WHERE id = ?').get(custId) : null;
+                const customerName = custRow?.name || 'Pelanggan';
+                const ttsText = `Dana masuk sebesar ${terbilang(amount)} rupiah ke rekening ${service || 'e-wallet'} untuk pelunasan tagihan pelanggan ${customerName}.`;
+                sendAdminVoiceNotification(
+                  ttsText,
+                  `🔔 *NOTIFIKASI DANA MASUK (TAGIHAN)*\n\n` +
+                  `👤 *Pelanggan:* ${customerName}\n` +
+                  `💰 *Nominal:* Rp ${Number(amount).toLocaleString('id-ID')}\n` +
+                  `🏦 *Sumber Rekening:* ${service || 'E-Wallet'}\n` +
+                  `🧾 *No. Invoice:* #${invId}\n` +
+                  `📌 *Status:* LUNAS ✅`
+                ).catch((e) => logger.warn('[WEBHOOK TTS] Error sending voice: ' + e.message));
+
+                // Queue ke Soundbox Speaker Kasir Web
+                try {
+                  const soundboxSvc = require('./services/soundboxService');
+                  soundboxSvc.queueSoundboxEvent({
+                    type: 'invoice',
+                    title: 'Tagihan #' + invId,
+                    amount,
+                    customerName
+                  });
+                } catch (e) {
+                  logger.warn('[Soundbox] Webhook invoice event error: ' + (e?.message || e));
+                }
+              } catch (ttsErr) {
+                logger.warn('[WEBHOOK] TTS voice notification error: ' + ttsErr.message);
               }
-            } catch (ttsErr) {
-              logger.warn('[WEBHOOK] TTS voice notification error: ' + ttsErr.message);
+            } else {
+              logger.warn(`[WEBHOOK][payment-notif] Nominal tagihan #${invId} berubah. Pembayaran Rp ${amount} perlu ditinjau.`);
             }
-          }
           } else if (Array.isArray(vCandidates) && vCandidates.length === 1) {
             const ord = vCandidates[0];
             const ordId = Number(ord.id || 0);
