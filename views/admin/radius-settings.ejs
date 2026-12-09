@@ -315,7 +315,8 @@
                 <label class="fl">Alokasi IP Dinamis oleh RADIUS Server</label>
                 <select name="radius_ip_pool_enabled" class="fs">
                   <option value="1" <%= (typeof radiusStatus.ipPoolEnabled === 'undefined' || radiusStatus.ipPoolEnabled) ? 'selected' : '' %>>Aktif - RADIUS Bagikan IP Otomatis dari Rentang IP Pool (Rekomendasi)</option>
-                  <option value="0" <%= (typeof radiusStatus.ipPoolEnabled !== 'undefined' && !radiusStatus.ipPoolEnabled) ? 'selected' : '' %>>Non-Aktif - Gunakan Dynamic Pool dari MikroTik (Framed-Pool)</option>
+                  <option value="0" <%= (typeof radiusStatus.ipPoolEnabled !== 'undefined' && !radiusStatus.ipPoolEnabled && !radiusStatus.routerAssignsAddress) ? 'selected' : '' %>>Non-Aktif - Gunakan Dynamic Pool dari MikroTik (Framed-Pool)</option>
+                  <option value="router" <%= radiusStatus.routerAssignsAddress ? 'selected' : '' %>>Gunakan remote-address dari profil PPP MikroTik</option>
                 </select>
                 <small class="text-muted" style="font-size:11px;display:block;margin-top:4px;">
                   Jika aktif, RADIUS akan membagikan IP dinamis otomatis ke pelanggan tanpa IP statis sehingga tidak tergantung pada pool lokal MikroTik.
@@ -485,7 +486,7 @@
                 <tr>
                   <th>Username</th>
                   <th>Nama Pelanggan</th>
-                  <th>Framed IP</th>
+                  <th>IP sesi pelanggan (remote address)</th>
                   <th>NAS IP</th>
                   <th>Upload (In)</th>
                   <th>Download (Out)</th>

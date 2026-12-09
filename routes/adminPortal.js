@@ -8114,7 +8114,7 @@ const radiusSvc = require('../services/radiusServerService');
 router.get('/radius-settings', requireAdminSession, restrictToAdmin, async (req, res) => {
   try {
     const radiusStatus = radiusSvc.getStatus();
-    const onlineSessions = radiusSvc.getOnlineSessions();
+    const onlineSessions = await radiusSvc.getOnlineSessionsWithAddresses();
     const acctLogs = radiusSvc.getAccountingLogs(100);
     const nasList = db.prepare(`SELECT * FROM radius_nas ORDER BY id DESC`).all() || [];
 
@@ -8200,7 +8200,7 @@ router.post('/radius-settings', requireAdminSession, restrictToAdmin, async (req
       radius_isolir_ip_pool_end: String(radius_isolir_ip_pool_end || '10.10.99.254').trim(),
       radius_limit_simultaneous: radius_limit_simultaneous === '1' ? '1' : '0',
       radius_default_rate_limit: String(radius_default_rate_limit || '5M/10M').trim(),
-      radius_ip_pool_enabled: radius_ip_pool_enabled === '1' ? '1' : '0',
+      radius_ip_pool_enabled: ['1', 'router'].includes(radius_ip_pool_enabled) ? radius_ip_pool_enabled : '0',
       radius_ip_pool_start: String(radius_ip_pool_start || '10.10.10.2').trim(),
       radius_ip_pool_end: String(radius_ip_pool_end || '10.10.10.254').trim(),
       radius_framed_pool: String(radius_framed_pool || 'pool-pppoe').trim()
