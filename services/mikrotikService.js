@@ -42,7 +42,8 @@ try {
   Receiver.prototype.sendTagData = function(currentTag) {
     const tag = this.tags.get(currentTag);
     if (tag) {
-      tag.callback(this.currentPacket);
+      // RouterOS 7.18+ sends !empty before the final !done for an empty result.
+      if (this.currentPacket[0] !== '!empty') tag.callback(this.currentPacket);
     } else {
       logger.warn(`[MikroTik Receiver] Received data for unregistered tag: ${currentTag}`);
     }

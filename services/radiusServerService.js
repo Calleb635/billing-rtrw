@@ -144,7 +144,6 @@ function handleAuthMessage(msg, rinfo) {
   }
 
   const username = reqPacket.parsedAttrs.username || '';
-  const inputPassword = reqPacket.parsedAttrs.password || '';
 
   logger.info(`[RADIUS Auth] Request dari NAS ${nasIp} untuk user '${username}'`);
 
@@ -167,7 +166,7 @@ function handleAuthMessage(msg, rinfo) {
   } else if (reqPacket.parsedAttrs.password !== undefined) {
     const inputPassword = reqPacket.parsedAttrs.password;
     if (inputPassword !== user.secret) {
-      logger.warn(`[RADIUS Auth] Reject '${username}' - Password PAP salah (input: '${inputPassword}', expected: '${user.secret}')`);
+      logger.warn(`[RADIUS Auth] Reject '${username}' - Password PAP salah`);
       sendAuthResponse(CODES.ACCESS_REJECT, reqPacket, [], secret, rinfo);
       return;
     }
@@ -493,28 +492,33 @@ function handleAcctMessage(msg, rinfo) {
  * Menjalankan Server RADIUS (UDP Auth & Acct)
  */
 function start() {
-  if (isRunning) return;
+  if (authSocket || acctSocket) return;
 
   const authPort = parseInt(getSetting('radius_auth_port', 1812), 10) || 1812;
   const acctPort = parseInt(getSetting('radius_acct_port', 1813), 10) || 1813;
 
   try {
-    authSocket = dgram.createSocket('udp4');
-    authSocket.on('message', handleAuthMessage);
-    authSocket.on('error', (err) => logger.error(`[RADIUS Auth Error] ${err.message}`));
-    authSocket.bind(authPort, () => {
-      logger.info(`[RADIUS] Auth Server mendengarkan pada port UDP ${authPort}`);
-    });
-
-    acctSocket = dgram.createSocket('udp4');
-    acctSocket.on('message', handleAcctMessage);
-    acctSocket.on('error', (err) => logger.error(`[RADIUS Acct Error] ${err.message}`));
-    acctSocket.bind(acctPort, () => {
-      logger.info(`[RADIUS] Accounting Server mendengarkan pada port UDP ${acctPort}`);
-    });
-
-    isRunning = true;
+    const auth = dgram.createSocket('udp4');
+    authSocket = auth;
+    const acct = dgram.createSocket('udp4');
+    acctSocket = acct;
+    let listening = 0;
+    function bind(socket, port, label, handler) {
+      socket.on('message', handler);
+      socket.on('error', err => {
+        logger.error(`[RADIUS ${label}] UDP ${port}: ${err.message}`);
+        if (authSocket === auth && !isRunning) stop();
+      });
+      socket.bind(port, () => {
+        if (authSocket !== auth) return;
+        logger.info(`[RADIUS] ${label} mendengarkan pada port UDP ${port}`);
+        if (++listening === 2) isRunning = true;
+      });
+    }
+    bind(auth, authPort, 'Auth', handleAuthMessage);
+    bind(acct, acctPort, 'Accounting', handleAcctMessage);
   } catch (err) {
+    stop();
     logger.error(`[RADIUS] Gagal menjalankan server RADIUS: ${err.message}`);
   }
 }
@@ -523,11 +527,11 @@ function start() {
  * Menghentikan Server RADIUS
  */
 function stop() {
-  if (!isRunning) return;
-  try {
-    if (authSocket) authSocket.close();
-    if (acctSocket) acctSocket.close();
-  } catch (e) {}
+  for (const socket of [authSocket, acctSocket]) {
+    try { socket?.close(); } catch (err) {
+      if (err.code !== 'ERR_SOCKET_DGRAM_NOT_RUNNING') logger.error(`[RADIUS] ${err.message}`);
+    }
+  }
   authSocket = null;
   acctSocket = null;
   isRunning = false;
