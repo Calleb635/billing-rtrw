@@ -419,6 +419,28 @@ async function getSystemIdentity(routerId = null) {
   }
 }
 
+async function getRadiusPppAddressConfig(routerId) {
+  const conn = await getConnection(routerId);
+  try {
+    const read = async (command, fields) => {
+      const rows = await conn.api.send([command, '=.proplist=' + fields]);
+      return rows.map(augmentRow);
+    };
+    const profiles = await read('/ppp/profile/print', 'name,remote-address');
+    const pools = await read('/ip/pool/print', 'name');
+    const servers = await read('/interface/pppoe-server/server/print', 'disabled,default-profile');
+    const defaults = new Set(servers.filter(row => String(row.disabled) !== 'true' && row.disabled !== 'yes')
+      .map(row => row.defaultProfile || row['default-profile'] || 'default'));
+    return {
+      profiles: new Map(profiles.map(row => [row.name, row.remoteAddress || row['remote-address'] || ''])),
+      pools: new Set(pools.map(row => row.name)),
+      defaultProfile: defaults.size === 1 ? [...defaults][0] : ''
+    };
+  } finally {
+    conn.api.close();
+  }
+}
+
 async function getPppoeProfiles(routerId = null) {
   const ck = cacheKey(routerId, 'pppoeProfiles');
   const cached = getCachedList(ck, 15000);
@@ -2023,6 +2045,7 @@ async function getBackup(routerId = null) {
 module.exports = {
   checkConnection,
   getConnection,
+  getRadiusPppAddressConfig,
   getPppoeProfiles,
   getPppoeUsers,
   setPppoeProfile,

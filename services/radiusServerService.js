@@ -58,7 +58,7 @@ function findUserCredentials(username) {
   // 1. Cek tabel customers (pppoe_username atau hotspot_username atau name atau phone)
   try {
     const cust = db.prepare(`
-      SELECT c.id, c.name, c.pppoe_username, c.pppoe_password, c.status, c.static_ip, c.pppoe_remote_address, c.package_id,
+      SELECT c.id, c.router_id, c.name, c.pppoe_username, c.pppoe_password, c.status, c.static_ip, c.pppoe_remote_address, c.package_id,
              c.hotspot_username, c.hotspot_password,
              p.name as package_name, p.speed_up, p.speed_down, p.speed_up_upto, p.speed_down_upto
       FROM customers c
@@ -89,6 +89,7 @@ function findUserCredentials(username) {
 
       return {
         type: 'customer',
+        routerId: cust.router_id,
         pppLogin: cleanUsername === cust.pppoe_username,
         id: cust.id,
         username: cleanUsername,
@@ -267,16 +268,20 @@ function handleAuthMessage(msg, rinfo) {
   ];
 
   // Dynamic IP Pool & Static IP Allocation
-  const poolMode = getSetting('radius_ip_pool_enabled', '1');
-  const profileAddress = poolMode === 'router' && (reqPacket.parsedAttrs.framedProtocol === 1 ||
+  const poolMode = String(getSetting('radius_ip_pool_enabled', '1'));
+  const profileAddress = poolMode !== '1' && (reqPacket.parsedAttrs.framedProtocol === 1 ||
     (reqPacket.parsedAttrs.framedProtocol === undefined && user.pppLogin));
   const ipPoolEnabled = poolMode === '1';
   const ipPoolStart = getSetting('radius_ip_pool_start', '10.10.10.2');
   const ipPoolEnd = getSetting('radius_ip_pool_end', '10.10.10.254');
   const framedPool = getSetting('radius_framed_pool', 'pool-pppoe');
 
+  const routerAddress = profileAddress ? resolvePppAddress(nasIp, user, framedPool) : null;
   let allocatedIp = null;
-  if (!profileAddress && user.staticIp) {
+  if (routerAddress) {
+    if (routerAddress.pool) responseAttrs.push({ type: ATTR_TYPES.FRAMED_POOL, value: routerAddress.pool });
+    logger.info(`[RADIUS Auth] PPP '${username}' NAS ${nasIp}: profil=${routerAddress.group || '(default server)'} pool=${routerAddress.pool || '(remote-address profil)'}`);
+  } else if (user.staticIp) {
     responseAttrs.push({ type: ATTR_TYPES.FRAMED_IP_ADDRESS, value: user.staticIp, isIp: true });
     responseAttrs.push({ type: ATTR_TYPES.FRAMED_IP_NETMASK, value: '255.255.255.255', isIp: true });
   } else if (ipPoolEnabled && ipPoolStart && ipPoolEnd) {
@@ -307,13 +312,7 @@ function handleAuthMessage(msg, rinfo) {
 
   // Kirimkan nama paket / profile ke MikroTik via Mikrotik-Group hanya jika diset & valid
   const sendGroup = getSetting('radius_send_group', '0') === '1';
-  let group = sendGroup ? user.packageName : '';
-  if (profileAddress) {
-    const mode = getSetting('radius_ppp_profile_mode', 'package');
-    group = mode === 'default' ? '' : mode === 'named'
-      ? getSetting('radius_ppp_profile_name', '') : user.packageName;
-    logger.info(`[RADIUS Auth] PPP '${username}': remote-address dari profil '${group || '(default PPPoE server)'}' pada NAS ${nasIp}`);
-  }
+  const group = routerAddress ? routerAddress.group : (sendGroup ? user.packageName : '');
   if (group) {
     responseAttrs.push({
       type: ATTR_TYPES.VENDOR_SPECIFIC,
@@ -507,6 +506,51 @@ function handleAcctMessage(msg, rinfo) {
 /**
  * Menjalankan Server RADIUS (UDP Auth & Acct)
  */
+// Read router configuration outside the UDP request path.
+let pppConfigTimer = null;
+let pppRouterConfigs = new Map();
+
+function startPppConfigRefresh() {
+  const snapshots = pppRouterConfigs;
+  let busy = false;
+  async function refresh() {
+    if (busy || String(getSetting('radius_ip_pool_enabled', '1')) === '1') return;
+    busy = true;
+    try {
+      const mikrotik = require('./mikrotikService');
+      const routers = mikrotik.getAllRouters().filter(router => Number(router.is_active));
+      await Promise.all(routers.map(async router => {
+        try {
+          const config = await mikrotik.getRadiusPppAddressConfig(router.id);
+          snapshots.set(router.id, { ...config, host: router.host, updated: Date.now() });
+        } catch (error) {
+          logger.warn(`[RADIUS] Tidak dapat membaca profil/pool router #${router.id}: ${error.message}`);
+        }
+      }));
+    } catch (error) {
+      logger.warn(`[RADIUS] Gagal membaca daftar router: ${error.message}`);
+    } finally {
+      busy = false;
+    }
+  }
+  refresh();
+  pppConfigTimer = setInterval(refresh, 60000);
+  pppConfigTimer.unref();
+}
+
+function resolvePppAddress(nasIp, user, fallbackPool) {
+  const snapshot = [...pppRouterConfigs.values()].find(row => row.host === nasIp) || pppRouterConfigs.get(user.routerId);
+  if (!snapshot || Date.now() - snapshot.updated > 180000) return { group: '', pool: '' };
+  const group = snapshot.profiles.has(user.packageName) ? user.packageName : '';
+  const profile = group || snapshot.defaultProfile;
+  if (!profile || !snapshot.profiles.has(profile)) return { group, pool: '' };
+  const remote = snapshot.profiles.get(profile);
+  // A literal IPv4 belongs to the selected profile. In that case let RouterOS apply it.
+  const pool = snapshot.pools.has(remote) ? remote :
+    (!remoteIPv4(remote) && snapshot.pools.has(fallbackPool) ? fallbackPool : '');
+  return { group, pool };
+}
+
 function start() {
   if (authSocket || acctSocket) return;
 
@@ -528,7 +572,10 @@ function start() {
       socket.bind(port, () => {
         if (authSocket !== auth) return;
         logger.info(`[RADIUS] ${label} mendengarkan pada port UDP ${port}`);
-        if (++listening === 2) isRunning = true;
+        if (++listening === 2) {
+          isRunning = true;
+          startPppConfigRefresh();
+        }
       });
     }
     bind(auth, authPort, 'Auth', handleAuthMessage);
@@ -543,6 +590,9 @@ function start() {
  * Menghentikan Server RADIUS
  */
 function stop() {
+  clearInterval(pppConfigTimer);
+  pppConfigTimer = null;
+  pppRouterConfigs = new Map();
   for (const socket of [authSocket, acctSocket]) {
     try { socket?.close(); } catch (err) {
       if (err.code !== 'ERR_SOCKET_DGRAM_NOT_RUNNING') logger.error(`[RADIUS] ${err.message}`);
@@ -699,10 +749,7 @@ function getStatus() {
     isolirIpPoolEnd: getSetting('radius_isolir_ip_pool_end', '10.10.99.254'),
     limitSimultaneous: getSetting('radius_limit_simultaneous', '1') === '1',
     defaultRateLimit: getSetting('radius_default_rate_limit', '5M/10M'),
-    pppProfileMode: getSetting('radius_ppp_profile_mode', 'package'),
-    pppProfileName: getSetting('radius_ppp_profile_name', ''),
-    routerAssignsAddress: getSetting('radius_ip_pool_enabled', '1') === 'router',
-    ipPoolEnabled: getSetting('radius_ip_pool_enabled', '1') === '1',
+    ipPoolEnabled: String(getSetting('radius_ip_pool_enabled', '1')) === '1',
     ipPoolStart: getSetting('radius_ip_pool_start', '10.10.10.2'),
     ipPoolEnd: getSetting('radius_ip_pool_end', '10.10.10.254'),
     framedPool: getSetting('radius_framed_pool', 'pool-pppoe')

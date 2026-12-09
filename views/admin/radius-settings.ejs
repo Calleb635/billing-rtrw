@@ -315,28 +315,11 @@
                 <label class="fl">Alokasi IP Dinamis oleh RADIUS Server</label>
                 <select name="radius_ip_pool_enabled" class="fs">
                   <option value="1" <%= (typeof radiusStatus.ipPoolEnabled === 'undefined' || radiusStatus.ipPoolEnabled) ? 'selected' : '' %>>Aktif - RADIUS Bagikan IP Otomatis dari Rentang IP Pool (Rekomendasi)</option>
-                  <option value="0" <%= (typeof radiusStatus.ipPoolEnabled !== 'undefined' && !radiusStatus.ipPoolEnabled && !radiusStatus.routerAssignsAddress) ? 'selected' : '' %>>Non-Aktif - Gunakan Dynamic Pool dari MikroTik (Framed-Pool)</option>
-                  <option value="router" <%= radiusStatus.routerAssignsAddress ? 'selected' : '' %>>Gunakan remote-address dari profil PPP MikroTik</option>
+                  <option value="0" <%= (typeof radiusStatus.ipPoolEnabled !== 'undefined' && !radiusStatus.ipPoolEnabled) ? 'selected' : '' %>>Non-Aktif - Gunakan Dynamic Pool dari MikroTik (Framed-Pool)</option>
                 </select>
                 <small class="text-muted" style="font-size:11px;display:block;margin-top:4px;">
-                  Jika aktif, RADIUS akan membagikan IP dinamis otomatis ke pelanggan tanpa IP statis sehingga tidak tergantung pada pool lokal MikroTik.
+                  Saat non-aktif, billing membaca remote-address profil PPP dan daftar IP pool dari router. Nama paket yang cocok memilih profil PPP pelanggan.
                 </small>
-              </div>
-
-              <div class="form-row">
-                <div class="fg">
-                  <label class="fl" for="ppp-profile-mode">Profil PPP untuk mode remote-address dari MikroTik</label>
-                  <select id="ppp-profile-mode" name="radius_ppp_profile_mode" class="fs">
-                    <option value="package" <%= radiusStatus.pppProfileMode === 'package' ? 'selected' : '' %>>Profil sesuai nama paket pelanggan</option>
-                    <option value="default" <%= radiusStatus.pppProfileMode === 'default' ? 'selected' : '' %>>Default-profile milik server PPPoE</option>
-                    <option value="named" <%= radiusStatus.pppProfileMode === 'named' ? 'selected' : '' %>>Nama profil tertentu</option>
-                  </select>
-                </div>
-                <div class="fg">
-                  <label class="fl" for="ppp-profile-name">Nama profil jika memilih profil tertentu</label>
-                  <input class="fc" id="ppp-profile-name" name="radius_ppp_profile_name" maxlength="247" value="<%= radiusStatus.pppProfileName || '' %>">
-                  <small>Gunakan nama dari /ppp profile. Pada profil tersebut, remote-address harus menunjuk ke IP pool pelanggan.</small>
-                </div>
               </div>
 
               <div class="form-row">
