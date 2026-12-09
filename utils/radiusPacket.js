@@ -55,7 +55,7 @@ const MIKROTIK_VENDOR_ID = 14988;
 const MIKROTIK_VSAS = {
   RECV_LIMIT: 1,
   XMIT_LIMIT: 2,
-  GROUP: 7,
+  GROUP: 3,
   RATE_LIMIT: 8,
   REALM: 9
 };
@@ -119,7 +119,9 @@ function decodePacket(buffer, secret) {
   const parsedAttrs = {};
   for (const attr of attributes) {
     const { type, value } = attr;
-    if (type === ATTR_TYPES.USER_NAME) {
+    if (type === ATTR_TYPES.FRAMED_PROTOCOL && value.length === 4) {
+      parsedAttrs.framedProtocol = value.readUInt32BE(0);
+    } else if (type === ATTR_TYPES.USER_NAME) {
       parsedAttrs.username = value.toString('utf8');
     } else if (type === ATTR_TYPES.USER_PASSWORD && secret) {
       parsedAttrs.password = decryptPapPassword(value, authenticator, secret);

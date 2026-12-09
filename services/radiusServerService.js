@@ -89,6 +89,7 @@ function findUserCredentials(username) {
 
       return {
         type: 'customer',
+        pppLogin: cleanUsername === cust.pppoe_username,
         id: cust.id,
         username: cleanUsername,
         secret: secret,
@@ -267,13 +268,15 @@ function handleAuthMessage(msg, rinfo) {
 
   // Dynamic IP Pool & Static IP Allocation
   const poolMode = getSetting('radius_ip_pool_enabled', '1');
+  const profileAddress = poolMode === 'router' && (reqPacket.parsedAttrs.framedProtocol === 1 ||
+    (reqPacket.parsedAttrs.framedProtocol === undefined && user.pppLogin));
   const ipPoolEnabled = poolMode === '1';
   const ipPoolStart = getSetting('radius_ip_pool_start', '10.10.10.2');
   const ipPoolEnd = getSetting('radius_ip_pool_end', '10.10.10.254');
   const framedPool = getSetting('radius_framed_pool', 'pool-pppoe');
 
   let allocatedIp = null;
-  if (user.staticIp) {
+  if (!profileAddress && user.staticIp) {
     responseAttrs.push({ type: ATTR_TYPES.FRAMED_IP_ADDRESS, value: user.staticIp, isIp: true });
     responseAttrs.push({ type: ATTR_TYPES.FRAMED_IP_NETMASK, value: '255.255.255.255', isIp: true });
   } else if (ipPoolEnabled && ipPoolStart && ipPoolEnd) {
@@ -304,12 +307,19 @@ function handleAuthMessage(msg, rinfo) {
 
   // Kirimkan nama paket / profile ke MikroTik via Mikrotik-Group hanya jika diset & valid
   const sendGroup = getSetting('radius_send_group', '0') === '1';
-  if (sendGroup && user.packageName) {
+  let group = sendGroup ? user.packageName : '';
+  if (profileAddress) {
+    const mode = getSetting('radius_ppp_profile_mode', 'package');
+    group = mode === 'default' ? '' : mode === 'named'
+      ? getSetting('radius_ppp_profile_name', '') : user.packageName;
+    logger.info(`[RADIUS Auth] PPP '${username}': remote-address dari profil '${group || '(default PPPoE server)'}' pada NAS ${nasIp}`);
+  }
+  if (group) {
     responseAttrs.push({
       type: ATTR_TYPES.VENDOR_SPECIFIC,
       vendorId: MIKROTIK_VENDOR_ID,
       vendorType: MIKROTIK_VSAS.GROUP,
-      value: String(user.packageName).trim()
+      value: String(group).trim()
     });
   }
 
@@ -326,7 +336,7 @@ function handleAuthMessage(msg, rinfo) {
     `).run(
       username,
       nasIp,
-      user.staticIp || allocatedIp || '',
+      profileAddress ? '' : user.staticIp || allocatedIp || '',
       authSessionId,
       reqPacket.parsedAttrs.callingStationId || ''
     );
@@ -689,6 +699,8 @@ function getStatus() {
     isolirIpPoolEnd: getSetting('radius_isolir_ip_pool_end', '10.10.99.254'),
     limitSimultaneous: getSetting('radius_limit_simultaneous', '1') === '1',
     defaultRateLimit: getSetting('radius_default_rate_limit', '5M/10M'),
+    pppProfileMode: getSetting('radius_ppp_profile_mode', 'package'),
+    pppProfileName: getSetting('radius_ppp_profile_name', ''),
     routerAssignsAddress: getSetting('radius_ip_pool_enabled', '1') === 'router',
     ipPoolEnabled: getSetting('radius_ip_pool_enabled', '1') === '1',
     ipPoolStart: getSetting('radius_ip_pool_start', '10.10.10.2'),

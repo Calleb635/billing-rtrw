@@ -8187,6 +8187,12 @@ router.post('/radius-settings', requireAdminSession, restrictToAdmin, async (req
       radius_framed_pool
     } = req.body;
 
+    const profileMode = req.body.radius_ppp_profile_mode || getSetting('radius_ppp_profile_mode', 'package');
+    const profileName = String(req.body.radius_ppp_profile_name ?? getSetting('radius_ppp_profile_name', '')).trim();
+    if (!['default', 'package', 'named'].includes(profileMode) || Buffer.byteLength(profileName) > 247 ||
+        (radius_ip_pool_enabled === 'router' && profileMode === 'named' && !profileName)) {
+      throw new Error('Isi nama profil PPP MikroTik yang valid.');
+    }
     saveSettings({
       radius_enabled: radius_enabled === '1' ? '1' : '0',
       radius_secret: String(radius_secret || 'secret123').trim(),
@@ -8200,6 +8206,8 @@ router.post('/radius-settings', requireAdminSession, restrictToAdmin, async (req
       radius_isolir_ip_pool_end: String(radius_isolir_ip_pool_end || '10.10.99.254').trim(),
       radius_limit_simultaneous: radius_limit_simultaneous === '1' ? '1' : '0',
       radius_default_rate_limit: String(radius_default_rate_limit || '5M/10M').trim(),
+      radius_ppp_profile_mode: profileMode,
+      radius_ppp_profile_name: profileName,
       radius_ip_pool_enabled: ['1', 'router'].includes(radius_ip_pool_enabled) ? radius_ip_pool_enabled : '0',
       radius_ip_pool_start: String(radius_ip_pool_start || '10.10.10.2').trim(),
       radius_ip_pool_end: String(radius_ip_pool_end || '10.10.10.254').trim(),
