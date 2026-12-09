@@ -82,6 +82,18 @@
       <% } %>
     </section>
 
+    <% if (customer && customCharges.length) { %>
+      <section class="item-card"><h2>Biaya khusus pelanggan</h2>
+        <% for (const item of customCharges) { %>
+          <form class="catalog-row" method="post" action="/admin/billing/items/custom/remove">
+            <input type="hidden" name="customer_id" value="<%= customer.id %>">
+            <input type="hidden" name="id" value="<%= item.id %>">
+            <span><%= item.name %> · <%= item.quantity %> × Rp <%= item.price.toLocaleString('id-ID') %> · <%= item.frequency === 'monthly' ? 'Bulanan' : 'Tagihan berikutnya' %></span>
+            <button type="submit" class="btn btn-g">Hentikan</button>
+          </form>
+        <% } %>
+      </section>
+    <% } %>
     <% if (customer && catalog.length) { %>
       <div class="item-grid">
         <% for (const mode of ['monthly', 'one-time']) { %>

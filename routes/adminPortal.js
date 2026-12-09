@@ -1834,6 +1834,7 @@ router.get('/customers', requireAdminSession, requireSidebarMenuAccess('customer
 
   res.render('admin/customers', {
     title: 'Data Pelanggan', company: company(), activePage: 'customers',
+    chargeCatalog: req.session.isAdmin ? billingItems.listCatalog() : [],
     customers, stats, packages, routers, olts, odps, collectors, areas, masterAreas, activeSessionsMap, search, filterStatus, filterArea, selectedRouterId, msg: flashMsg(req),
     settings: getSettings()
   });
@@ -1965,7 +1966,13 @@ router.post('/customers', requireAdminSession, express.urlencoded({ extended: tr
     const isRadius = radiusEnabled ? (req.body.is_radius !== undefined ? (Number(req.body.is_radius) === 1 ? 1 : 0) : 0) : 0;
     req.body.is_radius = isRadius;
 
-    customerSvc.createCustomer(req.body);
+    db.transaction(() => {
+      const result = customerSvc.createCustomer(req.body);
+      if (req.body.charges !== undefined) {
+        if (!req.session.isAdmin) throw new Error('Pengaturan biaya tambahan memerlukan akses admin.');
+        billingItems.saveCustomCharges(Number(result.lastInsertRowid), req.body.charges);
+      }
+    }).immediate();
     
     // ========================================================================
     // SYNC KE MIKROTIK - PENTING: SECRET TIDAK PERNAH DIHAPUS!
@@ -2515,7 +2522,16 @@ router.post('/customers/:id/unisolate', requireAdminSession, async (req, res) =>
 router.post('/customers/:id/billing/generate', requireAdminSession, express.urlencoded({ extended: true }), (req, res) => {
   try {
     const { month, year } = req.body;
-    const result = billingSvc.generateInvoiceForCustomer(req.params.id, parseInt(month), parseInt(year));
+    const result = db.transaction(() => {
+      // Apply charges only when this period will actually be issued, including on form retries.
+      const existing = db.prepare("SELECT id FROM invoices WHERE customer_id=? AND period_month=? AND period_year=? AND billing_kind='monthly'").get(req.params.id, Number(month), Number(year));
+      if (req.body.charges !== undefined) {
+        if (!req.session.isAdmin) throw new Error('Pengaturan biaya tambahan memerlukan akses admin.');
+        if (existing) throw new Error('Tagihan periode ini sudah terbit. Biaya tambahan belum disimpan.');
+        billingItems.saveCustomCharges(Number(req.params.id), req.body.charges);
+      }
+      return billingSvc.generateInvoiceForCustomer(req.params.id, Number(month), Number(year));
+    }).immediate();
     if (result.created) {
       req.session._msg = { type: 'success', text: `Tagihan berhasil dibuat untuk "${result.customerName}" periode ${month}/${year}.` };
     } else {
@@ -2918,6 +2934,7 @@ router.get('/billing/items', ...manageBillingCatalog, (req, res) => {
   res.render('admin/billing_items', {
     title: 'Add-on & Layanan', company: company(), activePage: 'billing', msg: flashMsg(req),
     catalog: billingItems.listCatalog(), customers, customer, search,
+    customCharges: customer ? billingItems.customCharges(customer.id) : [],
     monthlyIds: new Set(customer ? billingItems.getMonthlyItems(customer.id).map(item => item.id) : []),
     creationToken: randomBytes(16).toString('hex'), maxItems: billingItems.MAX_ITEMS
   });
@@ -2943,6 +2960,9 @@ router.post('/billing/items/catalog', ...manageBillingCatalog, express.urlencode
 
 router.post('/billing/items/catalog/delete', ...manageBillingCatalog, express.urlencoded({ extended: false }),
   billingItemForm(body => billingItems.removeCatalogItem(body.id), 'Item dihapus dari katalog dan tagihan mendatang.'));
+
+router.post('/billing/items/custom/remove', ...manageBillingCatalog, express.urlencoded({ extended: false }),
+  billingItemForm((body, id) => billingItems.removeCustomCharge(id, Number(body.id)), 'Biaya tambahan dihentikan.'));
 
 router.post('/billing/items/monthly', ...manageBillingCatalog, express.urlencoded({ extended: false }),
   billingItemForm((body, id) => billingItems.saveMonthlyItems(id, body.item_ids), 'Pilihan item bulanan disimpan.'));

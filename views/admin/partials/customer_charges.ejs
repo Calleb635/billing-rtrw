@@ -1,0 +1,51 @@
+<fieldset class="fg" style="margin:8px 20px 16px;padding:12px" data-charge-editor>
+  <legend>Biaya tambahan pelanggan</legend>
+  <div data-charge-rows></div>
+  <button class="btn btn-g btn-sm" type="button" data-add-charge>+ Tambah biaya</button>
+  <template>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:12px">
+      <label class="fl">Nama biaya
+        <input class="fc" data-field="name" maxlength="80" list="charge-options-<%= scope %>" placeholder="Mis. Biaya pasang baru" required>
+      </label>
+      <label class="fl">Jumlah <input class="fc" style="width:80px" data-field="quantity" type="number" value="1" min="1" max="9999" required></label>
+      <label class="fl">Harga satuan (Rp) <input class="fc" data-field="price" type="number" min="1" max="999999999" required></label>
+      <label class="fl">Penagihan
+        <select class="fs" data-field="frequency">
+          <option value="once"><%= scope === 'addModal' ? 'Sekali pada tagihan pertama' : 'Sekali pada tagihan ini' %></option>
+          <option value="monthly">Setiap tagihan bulanan</option>
+          <option value="separate">Terbitkan tagihan terpisah sekarang</option>
+        </select>
+      </label>
+      <button type="button" class="btn btn-g btn-sm" data-remove>Hapus</button>
+    </div>
+  </template>
+  <datalist id="charge-options-<%= scope %>">
+    <% for (const item of chargeCatalog) { %><option value="<%= item.name %>" data-price="<%= item.price %>"></option><% } %>
+  </datalist>
+  <script>
+    (() => {
+      const editor = document.currentScript.closest('fieldset');
+      const rows = editor.querySelector('[data-charge-rows]');
+      function numberFields() {
+        Array.from(rows.children).forEach((row, index) => {
+          row.querySelectorAll('[data-field]').forEach(input => {
+            input.name = 'charges[' + index + '][' + input.dataset.field + ']';
+          });
+        });
+      }
+      editor.querySelector('[data-add-charge]').onclick = () => {
+        if (rows.children.length >= 12) return alert('Maksimal 12 biaya per formulir.');
+        const row = editor.querySelector('template').content.firstElementChild.cloneNode(true);
+        rows.append(row);
+        numberFields();
+        const name = row.querySelector('[data-field=name]');
+        name.onchange = () => {
+          const option = Array.from(editor.querySelector('datalist').options).find(option => option.value === name.value);
+          if (option) row.querySelector('[data-field=price]').value = option.dataset.price;
+        };
+        row.querySelector('[data-remove]').onclick = () => { row.remove(); numberFields(); };
+        name.focus();
+      };
+    })();
+  </script>
+</fieldset>

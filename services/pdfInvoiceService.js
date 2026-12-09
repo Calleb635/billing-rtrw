@@ -146,6 +146,10 @@ function generateInvoicePdfBuffer(invoice, customer, settings = {}) {
 
       const items = invoiceItems(invoice, customer.package_name);
       items.forEach((item, index) => {
+        if (y + 26 > doc.page.height - 45) {
+          doc.addPage();
+          y = 40;
+        }
         doc.rect(40, y, 515, 26).strokeColor(borderColor).stroke();
         doc.fillColor(darkText).fontSize(9).font('Helvetica').text(String(index + 1), 50, y + 8, { width: 25 });
         doc.text(item.name, 80, y + 5, { width: 268, height: 20, ellipsis: true });
@@ -154,6 +158,11 @@ function generateInvoicePdfBuffer(invoice, customer, settings = {}) {
         y += 26;
       });
       const amountStr = `Rp ${Number(invoice.amount || 0).toLocaleString('id-ID')}`;
+
+      if (y + 170 > doc.page.height) {
+        doc.addPage();
+        y = 40;
+      }
 
       // 5. Totals & Notes Section
       y += 12;
