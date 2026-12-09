@@ -113,7 +113,7 @@ class SelfHealingService {
         SELECT c.id, c.name, c.status, c.pppoe_username, c.router_id,
                COUNT(CASE WHEN i.status != 'paid' THEN 1 END) as unpaid_count
         FROM customers c
-        LEFT JOIN invoices i ON c.id = i.customer_id
+        LEFT JOIN invoices i ON c.id = i.customer_id AND i.billing_kind = 'monthly'
         WHERE LOWER(c.status) IN ('isolated', 'suspended', 'isolir')
         GROUP BY c.id
         HAVING unpaid_count = 0

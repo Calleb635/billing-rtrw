@@ -538,11 +538,9 @@ async function payInvoiceAsAgent(agentId, invoiceId, note = '') {
   const tx = run();
 
   const customer = customerSvc.getCustomerById(inv.customer_id);
-  if (customer && customer.status === 'suspended') {
-    const freshCustomer = customerSvc.getAllCustomers().find(c => c.id === inv.customer_id);
-    if (freshCustomer && freshCustomer.unpaid_count === 0) {
-      await customerSvc.activateCustomer(inv.customer_id);
-    }
+  if (inv.billing_kind === 'monthly' && customer?.status === 'suspended' &&
+      billingSvc.countUnpaidMonthlyInvoices(inv.customer_id) === 0) {
+    await customerSvc.activateCustomer(inv.customer_id);
   }
 
   return { invoice: inv, agent: getAgentById(agentId), tx };

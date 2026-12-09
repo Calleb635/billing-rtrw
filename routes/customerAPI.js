@@ -642,8 +642,8 @@ router.post('/app/admin/pay-invoice', requireAdminApiAuth, async (req, res) => {
     // Auto-unisolate jika pelanggan sebelumnya suspended dan tidak ada sisa tagihan
     const customer = customerSvc.getCustomerById(inv.customer_id);
     let unisolated = false;
-    if (customer && (customer.status === 'suspended' || customer.status === 'isolated')) {
-      const unpaidCount = db.prepare("SELECT COUNT(*) as cnt FROM invoices WHERE customer_id=? AND status='unpaid'").get(inv.customer_id)?.cnt || 0;
+    if (inv.billing_kind === 'monthly' && customer && (customer.status === 'suspended' || customer.status === 'isolated')) {
+      const unpaidCount = billingSvc.countUnpaidMonthlyInvoices(inv.customer_id);
       if (unpaidCount === 0) {
         try {
           await customerSvc.activateCustomer(customer.id, 'active');
@@ -916,8 +916,8 @@ router.post('/app/collector/pay-bill', requireCollectorApiAuth, async (req, res)
       // Auto-unisolate jika suspended dan tidak ada sisa tagihan lain
       const customer = customerSvc.getCustomerById(inv.customer_id);
       let unisolated = false;
-      if (customer && (customer.status === 'suspended' || customer.status === 'isolated')) {
-        const unpaidCount = db.prepare("SELECT COUNT(*) as cnt FROM invoices WHERE customer_id=? AND status='unpaid'").get(inv.customer_id)?.cnt || 0;
+      if (inv.billing_kind === 'monthly' && customer && (customer.status === 'suspended' || customer.status === 'isolated')) {
+        const unpaidCount = billingSvc.countUnpaidMonthlyInvoices(inv.customer_id);
         if (unpaidCount === 0) {
           try {
             await customerSvc.activateCustomer(customer.id, 'active');
@@ -2485,8 +2485,8 @@ router.post('/app/admin/collector-payments/approve', requireAdminApiAuth, async 
         name: adminName
       });
 
-      const unpaidCount = db.prepare("SELECT COUNT(*) as cnt FROM invoices WHERE customer_id=? AND status='unpaid'").get(pay.customer_id)?.cnt || 0;
-      if (unpaidCount === 0) {
+      const invoice = billingSvc.getInvoiceById(pay.invoice_id);
+      if (invoice?.billing_kind === 'monthly' && billingSvc.countUnpaidMonthlyInvoices(pay.customer_id) === 0) {
         try { await customerSvc.activateCustomer(pay.customer_id); } catch (_) {}
       }
     }
@@ -4843,6 +4843,8 @@ router.get('/invoices', requireCustomerApiAuth, (req, res) => {
     data: invoices.map(inv => ({
       id: inv.id,
       invoiceNo: `#INV-${inv.id}`,
+      billingKind: inv.billing_kind,
+      items: JSON.parse(inv.line_items || '[]'),
       periodMonth: inv.period_month,
       periodYear: inv.period_year,
       amount: Number(inv.amount || 0),
@@ -5014,7 +5016,9 @@ router.get('/invoices/:id', requireCustomerOrPublicInvoiceAuth, (req, res) => {
       invoiceNo: `#INV-${inv.id}`,
       customerName: inv.customer_name,
       customerPhone: inv.customer_phone,
-      packageName: inv.package_name || 'Paket Internet',
+      packageName: inv.billing_kind === 'one_time' ? 'Add-on / Layanan' : inv.package_name || 'Paket Internet',
+      billingKind: inv.billing_kind,
+      items: JSON.parse(inv.line_items || '[]'),
       periodMonth: inv.period_month,
       periodYear: inv.period_year,
       baseAmount: baseAmt,

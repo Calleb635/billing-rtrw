@@ -595,7 +595,7 @@ async function suspendCustomer(id) {
           // Get unpaid invoices & calculate total amount
           const billingSvc = require('./billingService');
           const { formatUnpaidInvoicesSummary } = require('./whatsappService');
-          const unpaidInvoices = billingSvc.getUnpaidInvoicesByCustomerId(customer.id);
+          const unpaidInvoices = billingSvc.getUnpaidInvoicesByCustomerId(customer.id, { monthlyOnly: true });
           const summary = formatUnpaidInvoicesSummary(unpaidInvoices);
           const totalTagihan = summary.totalAmount;
           const displayPeriode = summary.isMultiple
@@ -649,7 +649,7 @@ function _handleUnsuspendInvoice(id, customer, wasSuspended, targetStatus) {
       const now = new Date();
       const curMonth = now.getMonth() + 1;
       const curYear = now.getFullYear();
-      const existingCurInv = db.prepare('SELECT id FROM invoices WHERE customer_id = ? AND period_month = ? AND period_year = ? LIMIT 1').get(id, curMonth, curYear);
+      const existingCurInv = db.prepare("SELECT id FROM invoices WHERE customer_id = ? AND period_month = ? AND period_year = ? AND billing_kind = 'monthly' LIMIT 1").get(id, curMonth, curYear);
       if (!existingCurInv) {
         const billingSvc = require('./billingService');
         billingSvc.generateInvoiceForCustomer(id, curMonth, curYear);

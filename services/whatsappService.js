@@ -240,7 +240,8 @@ function formatUnpaidInvoicesSummary(unpaidInvoices) {
     return (Number(a.id) || 0) - (Number(b.id) || 0);
   });
 
-  const periodStrings = sorted.map(inv => formatIndonesianPeriod(inv.period_month, inv.period_year));
+  const periodStrings = sorted.map(inv => inv.billing_kind === 'one_time'
+    ? `Sekali bayar #${inv.id}` : formatIndonesianPeriod(inv.period_month, inv.period_year));
 
   let periodText = '';
   if (periodStrings.length === 1) {
@@ -253,7 +254,8 @@ function formatUnpaidInvoicesSummary(unpaidInvoices) {
   }
 
   const breakdownLines = sorted.map(inv => {
-    const pStr = formatIndonesianPeriod(inv.period_month, inv.period_year);
+    const pStr = inv.billing_kind === 'one_time'
+      ? `Sekali bayar #${inv.id}` : formatIndonesianPeriod(inv.period_month, inv.period_year);
     const amtStr = formatter.format(Number(inv.amount) || 0);
     return `• *${pStr}:* Rp ${amtStr}${inv.id ? ` (Inv #${inv.id})` : ''}`;
   });

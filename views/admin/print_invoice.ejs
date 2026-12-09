@@ -503,7 +503,9 @@
   const companyInitial = (company || 'A').charAt(0).toUpperCase();
   const customerInitial = (customer.name || 'P').charAt(0).toUpperCase();
   const invNo = 'INV-' + String(invoice.id).padStart(4, '0') + '-' + getCurrentTimeInfo().year;
-  const periodStr = mns[invoice.period_month - 1] + ' ' + invoice.period_year;
+  const periodStr = invoice.billing_kind === 'one_time' ? 'Sekali bayar' : mns[invoice.period_month - 1] + ' ' + invoice.period_year;
+    const rows = JSON.parse(invoice.line_items || '[]');
+    if (!rows.length) rows.push({ name: customer.package_name || 'Paket Internet', kind: 'package', amount: Number(invoice.amount || 0) });
 %>
 
 <div class="invoice-wrapper">
@@ -604,15 +606,17 @@
           </tr>
         </thead>
         <tbody>
-          <tr>
-            <td>01</td>
-            <td>
-              <div class="item-title">Layanan Internet — <%= customer.package_name || 'Paket Internet Broadband' %></div>
-              <div class="item-sub">Langganan bulanan internet high-speed</div>
-            </td>
-            <td><%= periodStr %></td>
-            <td class="text-right" style="font-weight:700;">Rp <%= Number(invoice.amount || 0).toLocaleString('id-ID') %></td>
-          </tr>
+          <% rows.forEach((item, index) => { %>
+            <tr>
+              <td><%= index + 1 %></td>
+              <td>
+                <div class="item-title"><%= item.name %></div>
+                <div class="item-sub"><%= item.kind === 'package' ? 'Paket internet' : item.kind === 'addon' ? 'Add-on' : 'Layanan' %></div>
+              </td>
+              <td><%= periodStr %></td>
+              <td class="text-right" style="font-weight:700;">Rp <%= item.amount.toLocaleString('id-ID') %></td>
+            </tr>
+          <% }); %>
         </tbody>
       </table>
     </div>

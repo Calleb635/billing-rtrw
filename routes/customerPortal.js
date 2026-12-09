@@ -3364,8 +3364,8 @@ router.post('/payment/callback', express.json({
           logger.error(`[Webhook] Gagal kirim notif WA: ${waErr.message}`);
         }
 
-        if (customer && customer.status === 'suspended') {
-          const unpaidCount = billingSvc.getUnpaidInvoicesByCustomerId(customer.id).length;
+        if (checkInv.billing_kind === 'monthly' && customer && customer.status === 'suspended') {
+          const unpaidCount = billingSvc.countUnpaidMonthlyInvoices(customer.id);
           if (unpaidCount === 0) {
             logger.info(`[Webhook] Mengaktifkan kembali pelanggan ${customer.name} secara otomatis.`);
             await customerSvc.activateCustomer(customer.id);

@@ -96,7 +96,9 @@ async function createTripayTransaction(invoice, customer, method = 'QRIS', appUr
   const email = customer.email || getFallbackEmail(phone);
   const itemName =
     String(opts.itemName || invoice.item_name || '').trim() ||
-    (invoice.period_month && invoice.period_year
+    (invoice.billing_kind === 'one_time'
+      ? `Tagihan sekali bayar #${invoice.id}`
+      : invoice.period_month && invoice.period_year
       ? `Tagihan Internet Periode ${invoice.period_month}/${invoice.period_year}`
       : `Pembayaran #${invoice.id}`);
   const sku = String(opts.sku || invoice.sku || `ITEM-${invoice.id}`).trim() || `ITEM-${invoice.id}`;
@@ -166,7 +168,9 @@ async function createMidtransTransaction(invoice, customer, method = 'snap', app
   const email = customer.email || getFallbackEmail(phone);
   const itemName =
     String(opts.itemName || invoice.item_name || '').trim() ||
-    (invoice.period_month && invoice.period_year
+    (invoice.billing_kind === 'one_time'
+      ? `Tagihan sekali bayar #${invoice.id}`
+      : invoice.period_month && invoice.period_year
       ? `Tagihan Internet ${invoice.period_month}/${invoice.period_year}`
       : `Pembayaran #${invoice.id}`);
   const sku = String(opts.sku || invoice.sku || `ITEM-${invoice.id}`).trim() || `ITEM-${invoice.id}`;
@@ -254,12 +258,16 @@ async function createXenditTransaction(invoice, customer, method = 'xendit', app
   const email = customer.email || getFallbackEmail(phone);
   const itemName =
     String(opts.itemName || invoice.item_name || '').trim() ||
-    (invoice.period_month && invoice.period_year
+    (invoice.billing_kind === 'one_time'
+      ? `Tagihan sekali bayar #${invoice.id}`
+      : invoice.period_month && invoice.period_year
       ? `Internet ${invoice.period_month}/${invoice.period_year}`
       : `Pembayaran #${invoice.id}`);
   const description =
     String(opts.description || invoice.description || '').trim() ||
-    (invoice.period_month && invoice.period_year
+    (invoice.billing_kind === 'one_time'
+      ? `Tagihan sekali bayar #${invoice.id}`
+      : invoice.period_month && invoice.period_year
       ? `Tagihan Internet Periode ${invoice.period_month}/${invoice.period_year}`
       : itemName);
   const returnPath = String(opts.returnPath || '/customer/dashboard');
@@ -344,7 +352,9 @@ async function createDuitkuTransaction(invoice, customer, method = 'duitku', app
   const finalAppUrl = appUrl || settings.app_url || '';
   const productDetails =
     String(opts.itemName || invoice.item_name || '').trim() ||
-    (invoice.period_month && invoice.period_year
+    (invoice.billing_kind === 'one_time'
+      ? `Tagihan sekali bayar #${invoice.id}`
+      : invoice.period_month && invoice.period_year
       ? `Tagihan Internet ${invoice.period_month}/${invoice.period_year}`
       : `Pembayaran #${invoice.id}`);
   const callbackPath = String(opts.callbackPath || '/customer/payment/callback');
