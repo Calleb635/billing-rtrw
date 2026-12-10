@@ -541,6 +541,7 @@ const PPPOE_IP_KEYS = [
     'InternetGatewayDevice.WANDevice.1.WANConnectionDevice.5.WANPPPConnection.1.ExternalIPAddress',
     'InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANPPPConnection.*.ExternalIPAddress',
     'Device.PPP.Interface.1.ExternalIPAddress',
+    'Device.PPP.Interface.*.ExternalIPAddress',
     'Device.IP.Interface.1.IPv4Address.1.IPAddress'
 ];
 
@@ -558,7 +559,8 @@ const PPPOE_USER_KEYS = [
     'InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*.WANPPPConnection.*.Username',
     'Device.PPP.Interface.1.Username',
     'Device.PPP.Interface.2.Username',
-    'Device.PPP.Interface.3.Username'
+    'Device.PPP.Interface.3.Username',
+    'Device.PPP.Interface.*.Username'
 ];
 
 function getWildcardMatches(device, path) {
@@ -840,6 +842,20 @@ function extractRxPower(d) {
         }
     }
 
+    if (d._acs_server_id === 'builtin') {
+        const stack = [d.InternetGatewayDevice, d.Device];
+        while (stack.length) {
+            const node = stack.pop();
+            if (!node || typeof node !== 'object') continue;
+            for (const [key, child] of Object.entries(node)) {
+                if (key.startsWith('_') || !child || typeof child !== 'object') continue;
+                if (/^(RXPower|RxOpticalPower|OpticalSignalLevel|ReceivePower|ReceivedOpticalPower)$/i.test(key)) {
+                    const value = formatRxPower(child._value);
+                    if (value !== '-') return value;
+                } else if (!('_value' in child)) stack.push(child);
+            }
+        }
+    }
     return '-';
 }
 
@@ -870,7 +886,10 @@ function extractSsid(d) {
             if (str && str !== '-' && str !== '' && str !== '[object Object]') return str;
         }
     }
-    return '-';
+    return getDeviceParameterValue(d, [
+        'InternetGatewayDevice.LANDevice.*.WLANConfiguration.*.SSID',
+        'Device.WiFi.SSID.*.SSID'
+    ]) || '-';
 }
 
 function extractWlanPassword(d) {

@@ -56,6 +56,7 @@ try {
     `DELETE FROM acs_tasks
      WHERE status IN ('pending', 'in_progress')
        AND name IN ('getParameterValues', 'refreshObject')
+       AND payload NOT LIKE '%"discovery":"values"%'
        AND (
          payload LIKE '%WLANConfiguration.5.AssociatedDevice%' OR
          payload LIKE '%WLANConfiguration.5.TotalAssociations%' OR
@@ -205,7 +206,7 @@ function parseDeviceId(xml) {
 function parseParameterValues(xml) {
   const params = {};
   // Match each ParameterValueStruct block
-  const structRe = /<(?:[\w-]+:)?ParameterValueStruct>([\s\S]*?)<\/(?:[\w-]+:)?ParameterValueStruct>/gi;
+  const structRe = /<(?:[\w-]+:)?ParameterValueStruct\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?ParameterValueStruct>/gi;
   let m;
   while ((m = structRe.exec(xml)) !== null) {
     const block = m[1];
@@ -227,7 +228,7 @@ function parseGetParameterValuesResponse(xml) {
 
 function parseGetParameterNamesResponse(xml) {
   const names = [];
-  const structRe = /<(?:[\w-]+:)?ParameterInfoStruct>([\s\S]*?)<\/(?:[\w-]+:)?ParameterInfoStruct>/gi;
+  const structRe = /<(?:[\w-]+:)?ParameterInfoStruct\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?ParameterInfoStruct>/gi;
   let m;
   while ((m = structRe.exec(xml)) !== null) {
     const block = m[1];
@@ -549,6 +550,43 @@ function mergeDeviceParams(deviceId, newParams) {
  * Check if the device is missing WLAN, WAN, or RX optical power parameters,
  * and if so, queue a getParameterValues task to bootstrap them.
  */
+// Discover the data model exposed by this firmware, including non-default instances.
+function queueModelDiscovery(deviceId, informParams) {
+  const root = Object.keys(informParams).some(path => path.startsWith('Device.')) ? 'Device.' :
+    Object.keys(informParams).some(path => path.startsWith('InternetGatewayDevice.')) ? 'InternetGatewayDevice.' : '';
+  if (!root) return;
+  const payload = JSON.stringify({ objectName: root, nextLevel: true, discovery: 'root' });
+  const last = db.prepare('SELECT status, updated_at FROM acs_tasks WHERE device_id = ? AND name = ? AND payload = ? ORDER BY id DESC LIMIT 1')
+    .get(deviceId, 'getParameterNames', payload);
+  if (last && (['pending', 'in_progress'].includes(last.status) ||
+      (Date.parse(nowLocal()) - Date.parse(last.updated_at) < 86400000 * (last.status === 'completed' ? 7 : 1)))) return;
+  const now = nowLocal();
+  db.prepare("INSERT INTO acs_tasks (device_id, name, payload, status, created_at, updated_at) VALUES (?, 'getParameterNames', ?, 'pending', ?, ?)")
+    .run(deviceId, payload, now, now);
+}
+
+function discoveryTasks(payload, names) {
+  const prefix = payload.objectName;
+  const unique = [...new Set(names.filter(path => path.startsWith(prefix)))];
+  if (payload.discovery === 'root') {
+    return unique.filter(path => {
+      const child = path.slice(prefix.length);
+      return /^(DeviceInfo|LANDevice|WANDevice|WiFi|PPP|Optical|XPON|Hosts|X_[\w-]+)\.$/i.test(child);
+    }).map(objectName => ['getParameterNames', { objectName, discovery: 'leaves' }]);
+  }
+  const leaves = unique.filter(path =>
+    /\.(?:RXPower|RxOpticalPower|OpticalSignalLevel|ReceivePower|ReceivedOpticalPower)$/i.test(path) ||
+    /\.(?:WLANConfiguration|SSID)\.\d+\.SSID$/.test(path) ||
+    /\.(?:WANPPPConnection|PPP\.Interface)\.\d+\.(?:Username|ExternalIPAddress|ConnectionType|Uptime)$/i.test(path) ||
+    /\.(?:TotalAssociations|AssociatedDeviceNumberOfEntries|HostNumberOfEntries|SoftwareVersion|HardwareVersion|ModelName|UpTime)$/.test(path)
+  );
+  const tasks = [];
+  for (let i = 0; i < leaves.length; i += 16) {
+    tasks.push(['getParameterValues', { parameterNames: leaves.slice(i, i + 16), discovery: 'values' }]);
+  }
+  return tasks;
+}
+
 function queueBootstrapTasksIfNeeded(deviceId, currentParams) {
   try {
     // Check if device is already tagged as bootstrapped to avoid infinite loops on unsupported features
@@ -715,6 +753,15 @@ function queueRealtimeMonitoringTasks(deviceId, currentParams) {
     const isTr181 = Object.keys(currentParams || {}).some(k => String(k).startsWith('Device.'));
     const now = nowLocal();
     
+    // Refresh monitoring values on interfaces actually reported by this ONT.
+    const paths = Object.keys(currentParams || {});
+    const root = isTr181 ? 'Device.' : 'InternetGatewayDevice.';
+    const readings = discoveryTasks({ discovery: 'leaves', objectName: root }, paths);
+    const insert = db.prepare("INSERT INTO acs_tasks (device_id, name, payload, status, created_at, updated_at) VALUES (?, ?, ?, 'pending', ?, ?)");
+    for (const [name, payload] of readings) {
+      insert.run(deviceId, name, JSON.stringify(payload), now, now);
+    }
+
     // FIX for Error 9005: Only queue tasks for objects that exist in device params
     // Some devices (e.g. ZTE GM220-S XPON) don't support LANDevice/WiFi
     const refreshObjects = [];
@@ -1038,6 +1085,11 @@ function handleInform(body, session, sid, cpeIp, res) {
   }
 
   // Queue bootstrap parameter fetch if needed
+  try {
+    queueModelDiscovery(deviceId, params);
+  } catch (err) {
+    logger.warn(`[ACS] Gagal menjadwalkan penemuan parameter: ${err.message}`);
+  }
   queueBootstrapTasksIfNeeded(deviceId, mergedParams);
   queueRealtimeMonitoringTasks(deviceId, mergedParams);
 
@@ -1199,48 +1251,52 @@ function handleGetParameterNamesResponse(body, session, sid, res) {
   if (taskId && session.deviceId && Array.isArray(names) && names.length > 0) {
     try {
       const taskRow = db.prepare('SELECT name, payload FROM acs_tasks WHERE id = ?').get(taskId);
-      let objectName = '';
-      if (taskRow && taskRow.payload) {
-        try {
-          const pl = JSON.parse(taskRow.payload || '{}');
-          objectName = String(pl.objectName || pl.object || '');
-        } catch {}
-      }
-
-      const wantedHostSuffixes = [
-        '.HostName',
-        '.IPAddress',
-        '.MACAddress',
-        '.InterfaceType',
-        '.Active',
-        '.LeaseTimeRemaining',
-        '.RemainingLeaseTime'
-      ];
-      const wantedAssocSuffixes = [
-        '.AssociatedDeviceMACAddress',
-        '.MACAddress',
-        '.IPAddress',
-        '.HostName',
-        '.DeviceName'
-      ];
-      let filtered = names;
-      const obj = String(objectName || '');
-      if (obj.includes('Hosts.Host')) {
-        filtered = names.filter(n => wantedHostSuffixes.some(s => String(n).endsWith(s)));
-      } else if (obj.includes('AssociatedDevice')) {
-        filtered = names.filter(n => wantedAssocSuffixes.some(s => String(n).endsWith(s)));
-      }
-
-      const max = 200;
-      if (filtered.length > max) filtered = filtered.slice(0, max);
-
-      if (filtered.length > 0) {
+      const payload = JSON.parse(taskRow?.payload || '{}');
+      const objectName = payload.objectName || payload.object || '';
+      if (payload.discovery) {
+        const insert = db.prepare("INSERT INTO acs_tasks (device_id, name, payload, status, created_at, updated_at) VALUES (?, ?, ?, 'pending', ?, ?)");
         const now = nowLocal();
-        const payloadStr = JSON.stringify({ parameterNames: filtered });
-        db.prepare(
-          `INSERT INTO acs_tasks (device_id, name, payload, status, created_at, updated_at)
-           VALUES (?, 'getParameterValues', ?, 'pending', ?, ?)`
-        ).run(session.deviceId, payloadStr, now, now);
+        db.transaction(() => {
+          for (const [name, next] of discoveryTasks(payload, names)) {
+            insert.run(session.deviceId, name, JSON.stringify(next), now, now);
+          }
+        })();
+      } else {
+        const wantedHostSuffixes = [
+          '.HostName',
+          '.IPAddress',
+          '.MACAddress',
+          '.InterfaceType',
+          '.Active',
+          '.LeaseTimeRemaining',
+          '.RemainingLeaseTime'
+        ];
+        const wantedAssocSuffixes = [
+          '.AssociatedDeviceMACAddress',
+          '.MACAddress',
+          '.IPAddress',
+          '.HostName',
+          '.DeviceName'
+        ];
+        let filtered = names;
+        const obj = String(objectName || '');
+        if (obj.includes('Hosts.Host')) {
+          filtered = names.filter(n => wantedHostSuffixes.some(s => String(n).endsWith(s)));
+        } else if (obj.includes('AssociatedDevice')) {
+          filtered = names.filter(n => wantedAssocSuffixes.some(s => String(n).endsWith(s)));
+        }
+
+        const max = 200;
+        if (filtered.length > max) filtered = filtered.slice(0, max);
+
+        if (filtered.length > 0) {
+          const now = nowLocal();
+          const payloadStr = JSON.stringify({ parameterNames: filtered });
+          db.prepare(
+            `INSERT INTO acs_tasks (device_id, name, payload, status, created_at, updated_at)
+             VALUES (?, 'getParameterValues', ?, 'pending', ?, ?)`
+          ).run(session.deviceId, payloadStr, now, now);
+        }
       }
     } catch (err) {
       logger.error(`[ACS] Failed to enqueue getParameterValues after getParameterNames for ${session.deviceId}: ${err.message}`);
