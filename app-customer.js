@@ -416,19 +416,25 @@ const markInvoicePaidAppendNote = db.prepare(`
         ELSE notes || '\n' || ?
       END,
       qris_paid_notif_id=?
-  WHERE id=?
+  WHERE id=? AND status='unpaid'
 `);
 
 const settleMatchedQrisInvoice = db.transaction((invoice, amount, notifId, note) => {
-  const unpaid = db.prepare("SELECT id, amount, billing_kind FROM invoices WHERE customer_id = ? AND status = 'unpaid'").all(invoice.customer_id);
+  const unpaid = db.prepare("SELECT id, amount, billing_kind, qris_unique_code, qris_amount_unique FROM invoices WHERE customer_id = ? AND status = 'unpaid'").all(invoice.customer_id);
   const matched = unpaid.find(item => item.id === invoice.id);
   if (!matched) return [];
-  const code = Number(invoice.qris_unique_code || 0);
+  if (Number(matched.qris_amount_unique ?? matched.amount) !== amount) return [];
+  const code = Number(matched.qris_unique_code || 0);
   const total = unpaid.reduce((sum, item) => sum + Number(item.amount), 0);
   let covered = [];
   if (amount === Number(matched.amount) + code) covered = [matched];
   else if (code > 0 && amount === total + code) covered = unpaid;
-  for (const item of covered) markInvoicePaidAppendNote.run('QRIS', note, note, notifId || null, item.id);
+  for (const item of covered) {
+    markInvoicePaidAppendNote.run('QRIS', note, note, notifId || null, item.id);
+  }
+  const periods = covered.filter(item => item.billing_kind === 'monthly').length;
+  if (periods) billingSvc.extendPrepaidPeriod(invoice.customer_id, periods);
+  if (covered.length && notifId) updateWebhookPaymentNotifMatchInvoice.run(invoice.id, notifId);
   return covered;
 });
 
@@ -1185,15 +1191,18 @@ app.post('/api/webhook/v1/payment-notif', multer().any(), async (req, res) => {
             const invId = Number(inv.id);
             const custId = Number(inv.customer_id);
             const noteLine = `AUTO-QRIS: cocok nominal Rp ${amount} (service=${String(service || '-')}, notif=${notifId || '-'})`;
-            const covered = settleMatchedQrisInvoice.immediate(inv, amount, notifId, noteLine);
+            let covered;
+            try {
+              covered = settleMatchedQrisInvoice.immediate(inv, amount, notifId, noteLine);
+            } catch (error) {
+              logger.error(`[QRIS] Pelunasan tagihan #${invId} dibatalkan: ${error.message}`);
+              return res.status(500).json({ status: 'error', message: 'Pelunasan QRIS belum tersimpan.' });
+            }
             if (covered.length) {
               matchedInvoiceId = invId;
-              if (notifId) {
-                try { updateWebhookPaymentNotifMatchInvoice.run(invId, notifId); } catch {}
-              }
               if (custId > 0 && covered.some(item => item.billing_kind === 'monthly') &&
-                  inv.customer_status === 'suspended' && billingSvc.countUnpaidMonthlyInvoices(custId) === 0) {
-                try { await customerSvc.activateCustomer(custId); } catch (e) {
+                  ['suspended', 'isolated', 'isolir'].includes(inv.customer_status) && billingSvc.countUnpaidMonthlyInvoices(custId) === 0) {
+                try { await customerSvc.activateCustomer(custId, 'active', { manual: true }); } catch (e) {
                   logger.error(`[WEBHOOK][payment-notif] Activate customer failed: ${e.message}`);
                 }
               }

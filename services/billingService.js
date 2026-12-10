@@ -361,40 +361,48 @@ function getInvoiceById(id) {
   `).get(id);
 }
 
+// Database-only step so invoice settlement and prepaid validity can commit together.
+function extendPrepaidPeriod(customerId, multiplier = 1) {
+  const customer = db.prepare(`
+    SELECT c.*, p.billing_type, p.duration_days
+    FROM customers c
+    LEFT JOIN packages p ON c.package_id = p.id
+    WHERE c.id = ?
+  `).get(customerId);
+
+  if (!customer || customer.billing_type !== 'prepaid') {
+    return null;
+  }
+
+  const durationDays = (parseInt(customer.duration_days, 10) || 30) * Math.max(1, parseInt(multiplier, 10) || 1);
+  const now = new Date();
+  let baseDate = now;
+
+  // If customer has expired_at and it is still in the future:
+  if (customer.expired_at) {
+    const currentExpiry = new Date(customer.expired_at);
+    if (!isNaN(currentExpiry.getTime()) && currentExpiry > now) {
+      baseDate = currentExpiry;
+    }
+  }
+
+  const nextExpiry = new Date(baseDate);
+  nextExpiry.setDate(nextExpiry.getDate() + durationDays);
+
+  const y = nextExpiry.getFullYear();
+  const m = String(nextExpiry.getMonth() + 1).padStart(2, '0');
+  const d = String(nextExpiry.getDate()).padStart(2, '0');
+  const newExpiredAt = `${y}-${m}-${d} 23:59:59`;
+
+  db.prepare('UPDATE customers SET expired_at = ? WHERE id = ?').run(newExpiredAt, customerId);
+  return { customer, newExpiredAt };
+}
+
 function renewCustomerPrepaidValidity(customerId, multiplier = 1) {
   try {
-    const customer = db.prepare(`
-      SELECT c.*, p.billing_type, p.duration_days
-      FROM customers c
-      LEFT JOIN packages p ON c.package_id = p.id
-      WHERE c.id = ?
-    `).get(customerId);
-
-    if (!customer || customer.billing_type !== 'prepaid') {
-      return null;
-    }
-
-    const durationDays = (parseInt(customer.duration_days, 10) || 30) * Math.max(1, parseInt(multiplier, 10) || 1);
-    const now = new Date();
-    let baseDate = now;
-
-    // If customer has expired_at and it is still in the future:
-    if (customer.expired_at) {
-      const currentExpiry = new Date(customer.expired_at);
-      if (!isNaN(currentExpiry.getTime()) && currentExpiry > now) {
-        baseDate = currentExpiry;
-      }
-    }
-
-    const nextExpiry = new Date(baseDate);
-    nextExpiry.setDate(nextExpiry.getDate() + durationDays);
-
-    const y = nextExpiry.getFullYear();
-    const m = String(nextExpiry.getMonth() + 1).padStart(2, '0');
-    const d = String(nextExpiry.getDate()).padStart(2, '0');
-    const newExpiredAt = `${y}-${m}-${d} 23:59:59`;
-
-    db.prepare('UPDATE customers SET expired_at = ? WHERE id = ?').run(newExpiredAt, customerId);
+    const renewal = extendPrepaidPeriod(customerId, multiplier);
+    if (!renewal) return null;
+    const { customer, newExpiredAt } = renewal;
 
     // If customer was suspended / isolated, automatically activate & sync
     if (customer.status === 'suspended') {
@@ -768,7 +776,7 @@ function updatePaymentInfo(invoiceId, data) {
 module.exports = {
   getInvoicesByAny,
   getUnpaidInvoicesByCustomerId,
-  renewCustomerPrepaidValidity,
+  renewCustomerPrepaidValidity, extendPrepaidPeriod,
   generateMonthlyInvoices, generateInvoiceForCustomer, createInstallProrataCatchUpInvoice, payInvoiceForCustomerPeriod, payInvoicesForCustomerMonths, getPaidMonthsForCustomerYear, getCustomerBillingYearSummary, getAllInvoices, getInvoiceById,
   countUnpaidMonthlyInvoices,
   markAsPaid, markAsUnpaid, deleteInvoice,
