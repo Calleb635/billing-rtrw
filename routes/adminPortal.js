@@ -62,6 +62,7 @@ const monitoringSvc = require('../services/monitoringService');
 const inventorySvc = require('../services/inventoryService');
 const auditSvc = require('../services/auditTrailService');
 const whatsappService = require('../services/whatsappService');
+const { PRESETS: reminderPresets, parseReminderDays } = require('../services/billingReminderSchedule');
 const { parseMikhmonOnLogin } = require('../utils/mikhmonParser');
 const diagnosticsSvc = require('../services/diagnosticsService');
 const attendanceSvc = require('../services/attendanceService');
@@ -6769,7 +6770,8 @@ router.get('/whatsapp/broadcast', requireAdminSession, requireSidebarMenuAccess(
 
   res.render('admin/broadcast', {
     title: 'Broadcast WhatsApp', company: comp, activePage: 'broadcast', msg: flashMsg(req),
-    broadcastStatus: global.broadcastStatus, getSetting, autoBillingMsg
+    broadcastStatus: global.broadcastStatus, getSetting, autoBillingMsg, reminderPresets,
+    reminderDays: getSetting('whatsapp_billing_reminder_days', [])
   });
 });
 
@@ -6983,6 +6985,9 @@ router.post('/whatsapp/auto-billing', requireAdminSession, express.urlencoded({ 
     const billingEnabled = req.body && req.body.billing_enabled ? true : false;
     const delay = req.body && req.body.delay ? parseInt(req.body.delay) : null;
     const next = { whatsapp_auto_billing_enabled: enabled, whatsapp_billing_to_customer_enabled: billingEnabled };
+    if (req.body.schedule_present === '1') {
+      next.whatsapp_billing_reminder_days = parseReminderDays(req.body.reminder_days, req.body.custom_days);
+    }
     if (delay != null && Number.isFinite(delay) && delay >= 1 && delay <= 60) {
       next.whatsapp_broadcast_delay = delay;
     }
@@ -6990,7 +6995,7 @@ router.post('/whatsapp/auto-billing', requireAdminSession, express.urlencoded({ 
     if (msg) {
       db.saveAppSetting('whatsapp_auto_billing_message', msg);
     }
-    saveSettings(next);
+    if (!saveSettings(next)) throw new Error('Pengaturan tidak dapat disimpan.');
     req.session._msg = { type: 'success', text: `Pengingat tagihan otomatis ${enabled ? 'diaktifkan' : 'dimatikan'}. Notifikasi tagihan ke pelanggan ${billingEnabled ? 'diaktifkan' : 'dimatikan'}.` };
   } catch (e) {
     req.session._msg = { type: 'error', text: 'Gagal menyimpan pengaturan: ' + e.message };

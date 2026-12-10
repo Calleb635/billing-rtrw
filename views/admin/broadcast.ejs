@@ -133,10 +133,23 @@
                 Jalankan pengingat tagihan otomatis (CRON)
               </label>
               <div style="font-size: 11px; color: var(--muted); margin-top: 6px;">
-                Sistem akan mengirim pengingat ke pelanggan yang punya tunggakan pada H-1 sebelum tanggal isolir (isolate_day).
+                Pengiriman pukul 09.00 sesuai zona waktu billing. Jadwal dihitung sebelum tanggal isolir untuk pascabayar yang menunggak, atau sebelum masa aktif habis untuk prabayar.
               </div>
             </div>
           </div>
+
+          <fieldset class="fg" style="margin-bottom:12px">
+            <legend class="fl">Hari pengingat</legend>
+            <input type="hidden" name="schedule_present" value="1">
+            <div style="display:flex;gap:14px;flex-wrap:wrap">
+              <% reminderPresets.forEach(day => { %>
+                <label><input type="checkbox" name="reminder_days" value="<%= day %>" <%= reminderDays.includes(day) ? 'checked' : '' %>> H-<%= day %></label>
+              <% }) %>
+            </div>
+            <label class="fl" for="custom-days" style="margin-top:8px">Hari tambahan (1–365)</label>
+            <input class="fc" id="custom-days" name="custom_days" placeholder="Contoh: 2, 10, 21" value="<%= reminderDays.filter(day => !reminderPresets.includes(day)).join(', ') %>">
+            <small class="text-muted">Boleh pilih beberapa hari. Kosongkan semua untuk jadwal bawaan: H-1 pascabayar, H-2 dan H-1 prabayar.</small>
+          </fieldset>
 
           <div class="form-row" style="margin-bottom: 12px;">
             <div class="fg">

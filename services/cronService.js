@@ -3,12 +3,13 @@
  */
 const cron = require('node-cron');
 const billingSvc = require('./billingService');
+const { shouldRemind } = require('./billingReminderSchedule');
 const { logger } = require('../config/logger');
 
 const customerSvc = require('./customerService');
 const mikrotikService = require('./mikrotikService');
 const usageSvc = require('./usageService');
-const { getSetting, getCurrentDateInTimezone } = require('../config/settingsManager');
+const { getSetting, getCurrentDateInTimezone, getCurrentTimeInfo } = require('../config/settingsManager');
 const db = require('../config/database');
 const qrisUtil = require('../utils/qrisUtil');
 const { formatUnpaidInvoicesSummary } = require('./whatsappService');
@@ -221,8 +222,9 @@ function startCronJobs() {
     const batchSize = 15; // 15 pesan per batch (dari 20)
     const batchPauseMs = 120000; // Pause 2 menit setelah batch (dari 1 menit)
 
-    const today = new Date();
-    const day = today.getDate();
+    const today = getCurrentTimeInfo();
+    const reminderDays = getSetting('whatsapp_billing_reminder_days', []);
+    const defaultDueDay = Number(getSetting('isolir_day', 10)) || 10;
 
     const customers = customerSvc.getAllCustomers();
     let targetCount = 0;
@@ -254,30 +256,7 @@ function startCronJobs() {
       if (digits.startsWith('0')) digits = '62' + digits.slice(1);
       if (seenPhones.has(digits)) continue;
 
-      const isPrepaid = c.package_billing_type === 'prepaid';
-      let shouldSend = false;
-
-      if (isPrepaid) {
-        if (c.expired_at) {
-          const expDate = new Date(c.expired_at);
-          if (!isNaN(expDate.getTime())) {
-            const diffMs = expDate.getTime() - today.getTime();
-            const diffDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
-            if (diffDays === 1 || diffDays === 2) {
-              shouldSend = true;
-            }
-          }
-        }
-      } else {
-        const unpaidCount = Number(c.unpaid_count || 0) || 0;
-        if (unpaidCount > 0) {
-          const dueDay = Number(c.isolate_day || 0) || Number(getSetting('isolir_day', 10) || 10) || 10;
-          const remind1 = dueDay - 1;
-          shouldSend = (remind1 >= 1 && day === remind1);
-        }
-      }
-
-      if (!shouldSend) continue;
+      if (!shouldRemind(c, today, reminderDays, defaultDueDay)) continue;
 
       seenPhones.add(digits);
       targetCustomers.push(c);
