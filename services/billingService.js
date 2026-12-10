@@ -99,11 +99,14 @@ function computeInvoiceAmountAndMeta(customer, pkg, periodMonth, periodYear) {
 
 function insertMonthlyInvoice(customerId, pkg, month, year, amount, notes) {
   const addons = billingItems.snapshotItems(billingItems.getMonthlyItems(customerId));
-  const items = [{ name: pkg.name || 'Paket Internet', kind: 'package', amount }, ...addons];
-  return db.prepare(`
+  const custom = billingItems.customCharges(customerId).map(billingItems.customLine);
+  const items = [{ name: pkg.name || 'Paket Internet', kind: 'package', amount }, ...addons, ...custom];
+  const result = db.prepare(`
     INSERT INTO invoices (customer_id, period_month, period_year, amount, notes, line_items)
     VALUES (?, ?, ?, ?, ?, ?)
   `).run(customerId, month, year, billingItems.itemTotal(items), notes, JSON.stringify(items));
+  db.prepare("DELETE FROM customer_custom_charges WHERE customer_id = ? AND frequency = 'once'").run(customerId);
+  return result;
 }
 
 function createMonthlyInvoice(customer, pkg, month, year) {

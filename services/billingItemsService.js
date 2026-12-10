@@ -102,7 +102,43 @@ function invoiceItems(invoice, packageName) {
   }];
 }
 
+function customCharges(customerId) {
+  return db.prepare('SELECT * FROM customer_custom_charges WHERE customer_id = ? ORDER BY id').all(customerId);
+}
+
+function removeCustomCharge(customerId, id) {
+  db.prepare('DELETE FROM customer_custom_charges WHERE customer_id = ? AND id = ?').run(customerId, id);
+}
+
+function customLine(row) {
+  const name = row.quantity === 1 ? row.name : `${row.name} (${row.quantity} × Rp ${row.price.toLocaleString('id-ID')})`;
+  return { name, kind: 'addon', quantity: row.quantity, unit_price: row.price, amount: row.quantity * row.price };
+}
+
+function saveCustomCharges(customerId, rows) {
+  if (rows === undefined) return;
+  if (!Array.isArray(rows) || rows.length > MAX_ITEMS) throw new Error('Maksimal 12 biaya tambahan per formulir.');
+  const insert = db.prepare('INSERT INTO customer_custom_charges (customer_id,name,quantity,price,frequency) VALUES (?,?,?,?,?)');
+  const standalone = [];
+  for (const row of rows) {
+    const name = typeof row?.name === 'string' ? row.name.trim() : '';
+    const quantity = Number(row?.quantity);
+    const price = Number(row?.price);
+    if (!name || name.length > 80 || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 9999 ||
+        !Number.isSafeInteger(price) || price < 1 || price > 999999999 ||
+        !['once','monthly','separate'].includes(row.frequency)) throw new Error('Periksa nama, jumlah, harga, dan jenis penagihan biaya tambahan.');
+    if (row.frequency === 'separate') standalone.push(customLine({ name, quantity, price }));
+    else insert.run(customerId, name, quantity, price, row.frequency);
+  }
+  if (standalone.length) {
+    const { month, year } = getCurrentTimeInfo();
+    db.prepare(`INSERT INTO invoices (customer_id,period_month,period_year,billing_kind,amount,line_items)
+      VALUES (?,?,?,'one_time',?,?)`).run(customerId, month, year, itemTotal(standalone), JSON.stringify(standalone));
+  }
+}
+
 module.exports = {
+  customCharges, removeCustomCharge, customLine, saveCustomCharges,
   MAX_ITEMS,
   listCatalog,
   saveCatalogItem,

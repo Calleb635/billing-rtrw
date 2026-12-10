@@ -1222,6 +1222,15 @@ const migrateBillingItems = db.transaction(() => {
     db.exec('ALTER TABLE invoices ADD COLUMN creation_token TEXT');
   }
   db.exec(`
+    CREATE TABLE IF NOT EXISTS customer_custom_charges (
+      id INTEGER PRIMARY KEY,
+      customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      quantity INTEGER NOT NULL CHECK(quantity > 0),
+      price INTEGER NOT NULL CHECK(price > 0),
+      frequency TEXT NOT NULL CHECK(frequency IN ('once', 'monthly'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_custom_charges_customer ON customer_custom_charges(customer_id);
     CREATE TABLE IF NOT EXISTS billing_catalog (
       id INTEGER PRIMARY KEY,
       name TEXT NOT NULL,

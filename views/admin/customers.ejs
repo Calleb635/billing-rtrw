@@ -573,6 +573,9 @@
         </div>
 
       </div>
+      <% if (typeof session !== 'undefined' && session.isAdmin) { %>
+        <%- include('partials/customer_charges', { chargeCatalog, scope: 'addModal' }) %>
+      <% } %>
       <div class="mf">
         <button type="button" class="btn btn-g" onclick="closeModal('addModal')">Batal</button>
         <button type="submit" class="btn btn-p"><i class="bi bi-check-lg"></i> Simpan Pelanggan</button>
@@ -902,6 +905,9 @@
           </div>
         </div>
       </div>
+      <% if (typeof session !== 'undefined' && session.isAdmin) { %>
+        <%- include('partials/customer_charges', { chargeCatalog, scope: 'genInvoiceModal' }) %>
+      <% } %>
       <div class="mf">
         <button type="button" class="btn btn-g" onclick="closeModal('genInvoiceModal')"><%= t('common.cancel', 'Batal') %></button>
         <button type="submit" class="btn btn-p"><i class="bi bi-lightning-charge"></i> <%= t('admin.customers.generate_invoice_btn', 'Generate') %></button>
@@ -1673,6 +1679,7 @@ function editCust(idx) {
 }
 
 function openGenInvoice(idx) {
+  document.querySelector('#genInvoiceModal [data-charge-rows]')?.replaceChildren();
   const c = customersData[idx];
   if (!c) return;
   document.getElementById('genInvoiceForm').action = '/admin/customers/' + c.id + '/billing/generate';
