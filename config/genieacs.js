@@ -1,4 +1,5 @@
 const axios = require('axios');
+const { virtualReadings } = require('../services/gacsReadings');
 require('dotenv').config();
 const { logger } = require('./logger');
 const db = require('./database');
@@ -45,7 +46,11 @@ function builtinRowToDevice(row) {
   try { tags = JSON.parse(row.tags || '[]'); } catch (e) { /* ignore */ }
   tags = tags.filter(t => t !== 'bootstrapped');
 
-  const device = inflateParams(params);
+  const aliases = {};
+  for (const [name, value] of Object.entries(virtualReadings(params, row))) {
+    aliases['VirtualParameters.' + name] = value;
+  }
+  const device = inflateParams({ ...aliases, ...params });
   device._id = row.id;
   device._tags = tags;
   device._lastInform = row.last_inform;

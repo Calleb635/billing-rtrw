@@ -759,7 +759,7 @@ const PPPOE_UPTIME_KEYS = [
 function extractPppoeUptime(d) {
     const vpVal = getNestedValue(d, 'VirtualParameters.getpppuptime') ||
                   getNestedValue(d, 'VirtualParameters.uptimeDevice');
-    if (vpVal && typeof vpVal === 'string' && vpVal.trim() && vpVal !== '-') return vpVal.trim();
+    if (vpVal && typeof vpVal === 'string' && vpVal.trim() && vpVal !== '-') return formatUptime(vpVal);
 
     let uptimeVal = getDeviceParameterValue(d, PPPOE_UPTIME_KEYS, (matchedPath, value, device) => {
         if (value === undefined || value === null || value === '' || value === '-') return false;
@@ -950,12 +950,12 @@ function extractSoftwareVersion(d) {
 
 function extractUptime(d) {
     const UPTIME_PATHS = [
-        'VirtualParameters.getpppuptime',
-        'VirtualParameters.uptimeDevice',
         'VirtualParameters.getdeviceuptime',
+        'VirtualParameters.uptimeDevice',
         'VirtualParameters.uptime',
         'InternetGatewayDevice.DeviceInfo.UpTime',
-        'Device.DeviceInfo.UpTime'
+        'Device.DeviceInfo.UpTime',
+        'VirtualParameters.getpppuptime'
     ];
     for (const path of UPTIME_PATHS) {
         const val = getNestedValue(d, path);
@@ -1531,6 +1531,12 @@ router.get('/device/:deviceId', async (req, res) => {
                 pppoeIP: ip,
                 pppoeUsername: pppoeUser,
                 pppoeUptime: extractPppoeUptime(deviceData),
+                ponMode: getNestedValue(deviceData, 'VirtualParameters.getponmode'),
+                ponMac: getNestedValue(deviceData, 'VirtualParameters.PonMac'),
+                pppoeMac: getNestedValue(deviceData, 'VirtualParameters.pppoeMac'),
+                managementIp: getNestedValue(deviceData, 'VirtualParameters.IPTR069'),
+                opticalTemperature: getNestedValue(deviceData, 'VirtualParameters.gettemp'),
+                wifiClientCount: extractConnectedClients(deviceData),
                 ssid: extractSsid(deviceData),
                 uptime: extractUptime(deviceData)
             },

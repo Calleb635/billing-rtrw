@@ -22,6 +22,7 @@
 'use strict';
 
 const http = require('http');
+const { isGacsReading } = require('./gacsReadings');
 const https = require('https');
 const crypto = require('crypto');
 const db = require('../config/database');
@@ -555,7 +556,7 @@ function queueModelDiscovery(deviceId, informParams) {
   const root = Object.keys(informParams).some(path => path.startsWith('Device.')) ? 'Device.' :
     Object.keys(informParams).some(path => path.startsWith('InternetGatewayDevice.')) ? 'InternetGatewayDevice.' : '';
   if (!root) return;
-  const payload = JSON.stringify({ objectName: root, nextLevel: true, discovery: 'root' });
+  const payload = JSON.stringify({ objectName: root, nextLevel: true, discovery: 'root', catalogVersion: 2 });
   const last = db.prepare('SELECT status, updated_at FROM acs_tasks WHERE device_id = ? AND name = ? AND payload = ? ORDER BY id DESC LIMIT 1')
     .get(deviceId, 'getParameterNames', payload);
   if (last && (['pending', 'in_progress'].includes(last.status) ||
@@ -571,10 +572,11 @@ function discoveryTasks(payload, names) {
   if (payload.discovery === 'root') {
     return unique.filter(path => {
       const child = path.slice(prefix.length);
-      return /^(DeviceInfo|LANDevice|WANDevice|WiFi|PPP|Optical|XPON|Hosts|X_[\w-]+)\.$/i.test(child);
+      return /^(DeviceInfo|LANDevice|WANDevice|WiFi|IP|PPP|Optical|XPON|Hosts|X_[\w-]+)\.$/i.test(child);
     }).map(objectName => ['getParameterNames', { objectName, discovery: 'leaves' }]);
   }
   const leaves = unique.filter(path =>
+    isGacsReading(path) ||
     /\.(?:RXPower|RxOpticalPower|OpticalSignalLevel|ReceivePower|ReceivedOpticalPower)$/i.test(path) ||
     /\.(?:WLANConfiguration|SSID)\.\d+\.SSID$/.test(path) ||
     /\.(?:WANPPPConnection|PPP\.Interface)\.\d+\.(?:Username|ExternalIPAddress|ConnectionType|Uptime)$/i.test(path) ||

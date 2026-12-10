@@ -88,6 +88,24 @@
                     </div>
                 </div>
                 <div class="info-row"><span>Uptime</span><span><%= device.uptime || '-' %></span></div>
+                <% if (device.ponMode != null && device.ponMode !== '') { %>
+                  <div class="info-row"><span>Mode PON</span><span><%= device.ponMode %></span></div>
+                <% } %>
+                <% if (device.ponMac != null && device.ponMac !== '') { %>
+                  <div class="info-row"><span>MAC PON</span><span><%= device.ponMac %></span></div>
+                <% } %>
+                <% if (device.pppoeMac != null && device.pppoeMac !== '') { %>
+                  <div class="info-row"><span>MAC PPPoE</span><span><%= device.pppoeMac %></span></div>
+                <% } %>
+                <% if (device.managementIp != null && device.managementIp !== '') { %>
+                  <div class="info-row"><span>IP manajemen (TR-069)</span><span><%= device.managementIp %></span></div>
+                <% } %>
+                <% if (device.opticalTemperature != null && device.opticalTemperature !== '') { %>
+                  <div class="info-row"><span>Suhu optik</span><span><%= device.opticalTemperature %> °C</span></div>
+                <% } %>
+                <% if (device.wifiClientCount != null && device.wifiClientCount !== '') { %>
+                  <div class="info-row"><span>Klien Wi-Fi</span><span><%= device.wifiClientCount %></span></div>
+                <% } %>
                 <div class="info-row"><span>PPPoE Uptime</span><span><%= device.pppoeUptime || '-' %></span></div>
             </div>
         </div>
