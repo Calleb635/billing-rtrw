@@ -13,6 +13,9 @@
     #picker-map { height: 400px; width: 100%; border-radius: 8px; margin-bottom: 15px; }
     .picker-icon { color: #3b82f6; font-size: 32px; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3)); display: block; width: 32px; height: 32px; text-align: center; line-height: 32px; text-shadow: -1.5px -1.5px 0 #fff, 1.5px -1.5px 0 #fff, -1.5px 1.5px 0 #fff, 1.5px 1.5px 0 #fff; }
     
+    #addModal .mb { overscroll-behavior-y: contain; }
+    body:has(#addModal.show) { overflow-y: hidden; }
+
     /* Responsive Mobile CSS */
     @media (max-width: 768px) {
       .stat-grid { grid-template-columns: repeat(2, 1fr) !important; gap: 10px !important; }
@@ -22,7 +25,8 @@
       .srow { flex-direction: column !important; gap: 10px !important; }
       .sinput, .srow select { width: 100% !important; max-width: 100% !important; }
       .mo .mb { width: 95vw !important; max-width: 95vw !important; margin: 10px auto !important; padding: 14px !important; border-radius: 14px !important; }
-      .mo .mbody { max-height: 72vh !important; padding-right: 4px !important; }
+      .mo .mbody { padding-right: 4px !important; }
+      .mo:not(#addModal) .mbody { max-height: 72vh !important; }
       .form-row { flex-direction: column !important; gap: 8px !important; }
       .form-row > .fg { width: 100% !important; max-width: 100% !important; margin-bottom: 6px !important; }
       .mf { flex-wrap: wrap !important; gap: 8px !important; }
@@ -309,7 +313,7 @@
   <div class="mb" style="max-width:720px;">
     <div class="mh"><span class="mt"><i class="bi bi-person-plus"></i> Tambah Pelanggan Baru</span><button class="mc" onclick="closeModal('addModal')">&times;</button></div>
     <form method="POST" action="/admin/customers">
-      <div class="mbody" style="max-height:75vh; overflow-y:auto; padding-right:6px;">
+      <div class="mbody" style="padding-right:6px;">
         
         <% const isRadiusActive = (typeof settings !== 'undefined' && settings && String(settings.radius_enabled) === '1'); %>
         <% if (isRadiusActive) { %>
