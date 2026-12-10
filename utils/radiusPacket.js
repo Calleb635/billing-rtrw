@@ -47,6 +47,7 @@ const ATTR_TYPES = {
   ACCT_INPUT_GIGAWORDS: 52,
   ACCT_OUTPUT_GIGAWORDS: 53,
   CHAP_CHALLENGE: 60,
+  MESSAGE_AUTHENTICATOR: 80,
   FRAMED_POOL: 88
 };
 
@@ -54,7 +55,7 @@ const MIKROTIK_VENDOR_ID = 14988;
 const MIKROTIK_VSAS = {
   RECV_LIMIT: 1,
   XMIT_LIMIT: 2,
-  GROUP: 7,
+  GROUP: 3,
   RATE_LIMIT: 8,
   REALM: 9
 };
@@ -81,29 +82,46 @@ function decodePacket(buffer, secret) {
   const identifier = buffer.readUInt8(1);
   const length = buffer.readUInt16BE(2);
 
+  if (length < 20 || length > 4096) throw new Error('Panjang paket RADIUS tidak valid');
   if (buffer.length < length) {
     throw new Error(`Paket RADIUS terpotong: diharapkan ${length} byte, diterima ${buffer.length} byte`);
   }
 
   const authenticator = buffer.slice(4, 20);
   const attributes = [];
+  let signatureOffset;
   let offset = 20;
 
   while (offset < length) {
-    if (offset + 2 > length) break;
+    if (offset + 2 > length) throw new Error('Header atribut terpotong');
     const type = buffer.readUInt8(offset);
     const attrLen = buffer.readUInt8(offset + 1);
-    if (attrLen < 2 || offset + attrLen > length) break;
+    if (attrLen < 2 || offset + attrLen > length) throw new Error('Panjang atribut tidak valid');
+    if (code === CODES.ACCESS_REQUEST && type === ATTR_TYPES.MESSAGE_AUTHENTICATOR) {
+      if (attrLen !== 18 || signatureOffset !== undefined) throw new Error('Format Message-Authenticator tidak valid');
+      signatureOffset = offset + 2;
+    }
 
     const attrValBuf = buffer.slice(offset + 2, offset + attrLen);
     attributes.push({ type, length: attrLen, value: attrValBuf });
     offset += attrLen;
   }
 
+  if (signatureOffset !== undefined) {
+    const signed = Buffer.from(buffer.subarray(0, length));
+    signed.fill(0, signatureOffset, signatureOffset + 16);
+    const expected = crypto.createHmac('md5', secret).update(signed).digest();
+    if (!crypto.timingSafeEqual(expected, buffer.subarray(signatureOffset, signatureOffset + 16))) {
+      throw new Error('Message-Authenticator tidak cocok');
+    }
+  }
+
   const parsedAttrs = {};
   for (const attr of attributes) {
     const { type, value } = attr;
-    if (type === ATTR_TYPES.USER_NAME) {
+    if (type === ATTR_TYPES.FRAMED_PROTOCOL && value.length === 4) {
+      parsedAttrs.framedProtocol = value.readUInt32BE(0);
+    } else if (type === ATTR_TYPES.USER_NAME) {
       parsedAttrs.username = value.toString('utf8');
     } else if (type === ATTR_TYPES.USER_PASSWORD && secret) {
       parsedAttrs.password = decryptPapPassword(value, authenticator, secret);
@@ -222,6 +240,13 @@ function encodeResponsePacket({ code, identifier, requestAuthenticator, attribut
     }
   }
 
+  const signAccess = [CODES.ACCESS_ACCEPT, CODES.ACCESS_REJECT, CODES.ACCESS_CHALLENGE].includes(code);
+  if (signAccess) {
+    const signature = Buffer.alloc(18);
+    signature[0] = ATTR_TYPES.MESSAGE_AUTHENTICATOR;
+    signature[1] = signature.length;
+    attrBufList.unshift(signature);
+  }
   const allAttrsBuf = Buffer.concat(attrBufList);
   const packetLen = 20 + allAttrsBuf.length;
 
@@ -230,6 +255,12 @@ function encodeResponsePacket({ code, identifier, requestAuthenticator, attribut
   headerBuf.writeUInt8(identifier, 1);
   headerBuf.writeUInt16BE(packetLen, 2);
   requestAuthenticator.copy(headerBuf, 4, 0, 16);
+
+  // RFC 3579: sign with the Request Authenticator before computing the Response Authenticator.
+  if (signAccess) {
+    const signature = crypto.createHmac('md5', secretBuf).update(headerBuf).update(allAttrsBuf).digest();
+    signature.copy(allAttrsBuf, 2);
+  }
 
   // MD5 Authenticator = MD5(Code + Id + Length + RequestAuth + Attributes + Secret)
   const md5Hash = crypto.createHash('md5')

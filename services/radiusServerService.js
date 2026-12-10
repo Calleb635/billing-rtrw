@@ -3,6 +3,12 @@
  * Menggunakan SQLite database billing.db & modul radiusPacket
  */
 const dgram = require('dgram');
+const { isIPv4 } = require('node:net');
+
+function remoteIPv4(value) {
+  const ip = String(value || '').trim();
+  return isIPv4(ip) && !['0.0.0.0', '255.255.255.254', '255.255.255.255'].includes(ip) ? ip : '';
+}
 const db = require('../config/database');
 const { getSetting } = require('../config/settingsManager');
 const { logger } = require('../config/logger');
@@ -52,7 +58,7 @@ function findUserCredentials(username) {
   // 1. Cek tabel customers (pppoe_username atau hotspot_username atau name atau phone)
   try {
     const cust = db.prepare(`
-      SELECT c.id, c.name, c.pppoe_username, c.pppoe_password, c.status, c.static_ip, c.pppoe_remote_address, c.package_id,
+      SELECT c.id, c.router_id, c.name, c.pppoe_username, c.pppoe_password, c.status, c.static_ip, c.pppoe_remote_address, c.package_id,
              c.hotspot_username, c.hotspot_password,
              p.name as package_name, p.speed_up, p.speed_down, p.speed_up_upto, p.speed_down_upto
       FROM customers c
@@ -77,10 +83,14 @@ function findUserCredentials(username) {
         secret = cust.pppoe_password || cust.hotspot_password || '';
       }
 
-      const staticIp = (cust.static_ip && cust.static_ip.trim()) || (cust.pppoe_remote_address && cust.pppoe_remote_address.trim()) || '';
+      const staticIp = cleanUsername === cust.pppoe_username
+        ? remoteIPv4(cust.pppoe_remote_address) || remoteIPv4(cust.static_ip)
+        : remoteIPv4(cust.static_ip);
 
       return {
         type: 'customer',
+        routerId: cust.router_id,
+        pppLogin: cleanUsername === cust.pppoe_username,
         id: cust.id,
         username: cleanUsername,
         secret: secret,
@@ -144,7 +154,6 @@ function handleAuthMessage(msg, rinfo) {
   }
 
   const username = reqPacket.parsedAttrs.username || '';
-  const inputPassword = reqPacket.parsedAttrs.password || '';
 
   logger.info(`[RADIUS Auth] Request dari NAS ${nasIp} untuk user '${username}'`);
 
@@ -167,7 +176,7 @@ function handleAuthMessage(msg, rinfo) {
   } else if (reqPacket.parsedAttrs.password !== undefined) {
     const inputPassword = reqPacket.parsedAttrs.password;
     if (inputPassword !== user.secret) {
-      logger.warn(`[RADIUS Auth] Reject '${username}' - Password PAP salah (input: '${inputPassword}', expected: '${user.secret}')`);
+      logger.warn(`[RADIUS Auth] Reject '${username}' - Password PAP salah`);
       sendAuthResponse(CODES.ACCESS_REJECT, reqPacket, [], secret, rinfo);
       return;
     }
@@ -241,8 +250,9 @@ function handleAuthMessage(msg, rinfo) {
       SELECT COUNT(1) as c FROM radius_accounting
       WHERE username = ? AND status_type IN (1, 3)
         AND session_id NOT LIKE 'auth-%'
+        AND NOT (nas_ip = ? AND session_id = ?)
         AND updated_at >= datetime('now', 'localtime', '-15 minutes')
-    `).get(username)?.c || 0;
+    `).get(username, nasIp, reqPacket.parsedAttrs.acctSessionId || '')?.c || 0;
 
     if (activeSession >= 1) {
       logger.warn(`[RADIUS Auth] Reject '${username}' - Sesi aktif ganda terdeteksi (User sudah online)`);
@@ -258,13 +268,20 @@ function handleAuthMessage(msg, rinfo) {
   ];
 
   // Dynamic IP Pool & Static IP Allocation
-  const ipPoolEnabled = getSetting('radius_ip_pool_enabled', '1') === '1';
+  const poolMode = String(getSetting('radius_ip_pool_enabled', '1'));
+  const profileAddress = poolMode !== '1' && (reqPacket.parsedAttrs.framedProtocol === 1 ||
+    (reqPacket.parsedAttrs.framedProtocol === undefined && user.pppLogin));
+  const ipPoolEnabled = poolMode === '1';
   const ipPoolStart = getSetting('radius_ip_pool_start', '10.10.10.2');
   const ipPoolEnd = getSetting('radius_ip_pool_end', '10.10.10.254');
   const framedPool = getSetting('radius_framed_pool', 'pool-pppoe');
 
+  const routerAddress = profileAddress ? resolvePppAddress(nasIp, user, framedPool) : null;
   let allocatedIp = null;
-  if (user.staticIp) {
+  if (routerAddress) {
+    if (routerAddress.pool) responseAttrs.push({ type: ATTR_TYPES.FRAMED_POOL, value: routerAddress.pool });
+    logger.info(`[RADIUS Auth] PPP '${username}' NAS ${nasIp}: profil=${routerAddress.group || '(default server)'} pool=${routerAddress.pool || '(remote-address profil)'}`);
+  } else if (user.staticIp) {
     responseAttrs.push({ type: ATTR_TYPES.FRAMED_IP_ADDRESS, value: user.staticIp, isIp: true });
     responseAttrs.push({ type: ATTR_TYPES.FRAMED_IP_NETMASK, value: '255.255.255.255', isIp: true });
   } else if (ipPoolEnabled && ipPoolStart && ipPoolEnd) {
@@ -276,7 +293,7 @@ function handleAuthMessage(msg, rinfo) {
     } else if (framedPool) {
       responseAttrs.push({ type: ATTR_TYPES.FRAMED_POOL, value: framedPool });
     }
-  } else if (framedPool) {
+  } else if (poolMode !== 'router' && framedPool) {
     responseAttrs.push({ type: ATTR_TYPES.FRAMED_POOL, value: framedPool });
   }
 
@@ -295,12 +312,13 @@ function handleAuthMessage(msg, rinfo) {
 
   // Kirimkan nama paket / profile ke MikroTik via Mikrotik-Group hanya jika diset & valid
   const sendGroup = getSetting('radius_send_group', '0') === '1';
-  if (sendGroup && user.packageName) {
+  const group = routerAddress ? routerAddress.group : (sendGroup ? user.packageName : '');
+  if (group) {
     responseAttrs.push({
       type: ATTR_TYPES.VENDOR_SPECIFIC,
       vendorId: MIKROTIK_VENDOR_ID,
       vendorType: MIKROTIK_VSAS.GROUP,
-      value: String(user.packageName).trim()
+      value: String(group).trim()
     });
   }
 
@@ -308,7 +326,7 @@ function handleAuthMessage(msg, rinfo) {
 
   // Record instant online session entry upon Access-Accept
   try {
-    const authSessionId = reqPacket.parsedAttrs.acctSessionId || `auth-${Date.now()}-${username}`;
+    const authSessionId = `auth-${Date.now()}-${username}`;
     db.prepare(`
       INSERT INTO radius_accounting (
         username, nas_ip, framed_ip, session_id, status_type,
@@ -317,7 +335,7 @@ function handleAuthMessage(msg, rinfo) {
     `).run(
       username,
       nasIp,
-      user.staticIp || allocatedIp || '',
+      profileAddress ? '' : user.staticIp || allocatedIp || '',
       authSessionId,
       reqPacket.parsedAttrs.callingStationId || ''
     );
@@ -377,22 +395,9 @@ function handleAcctMessage(msg, rinfo) {
 
   if (username && acctSessionId) {
     try {
-      let effectiveFramedIp = framedIp;
-      if (!effectiveFramedIp || effectiveFramedIp === '0.0.0.0') {
-        const recentAuth = db.prepare(`
-          SELECT framed_ip FROM radius_accounting
-          WHERE username = ? AND framed_ip IS NOT NULL AND framed_ip != '' AND framed_ip != '0.0.0.0'
-          ORDER BY id DESC LIMIT 1
-        `).get(username);
-        if (recentAuth && recentAuth.framed_ip) {
-          effectiveFramedIp = recentAuth.framed_ip;
-        } else {
-          const cust = db.prepare(`SELECT static_ip FROM customers WHERE pppoe_username = ? OR name = ? LIMIT 1`).get(username, username);
-          if (cust && cust.static_ip) {
-            effectiveFramedIp = cust.static_ip;
-          }
-        }
-      }
+      // Accounting reports the address negotiated by PPP, including addresses from a local router pool.
+      // An interim or stop without an address must preserve the IP of this particular session.
+      let effectiveFramedIp = remoteIPv4(framedIp);
 
       // Upsert ke radius_accounting
       const stmt = db.prepare(`
@@ -405,11 +410,11 @@ function handleAcctMessage(msg, rinfo) {
       `);
 
       // Cek apakah session_id sudah ada
-      const existing = db.prepare(`SELECT id FROM radius_accounting WHERE session_id = ? LIMIT 1`).get(acctSessionId);
+      const existing = db.prepare(`SELECT id FROM radius_accounting WHERE nas_ip = ? AND session_id = ? AND username = ? ORDER BY id DESC LIMIT 1`).get(nasIp, acctSessionId, username);
       if (existing) {
         db.prepare(`
           UPDATE radius_accounting SET
-            status_type = ?,
+            status_type = CASE WHEN status_type = 2 AND ? = 3 THEN 2 ELSE ? END,
             framed_ip = COALESCE(NULLIF(?, ''), framed_ip),
             input_octets = ?,
             output_octets = ?,
@@ -418,9 +423,9 @@ function handleAcctMessage(msg, rinfo) {
             session_time = ?,
             terminate_cause = ?,
             updated_at = NOW_LOCAL()
-          WHERE session_id = ?
+          WHERE id = ?
         `).run(
-          acctStatusType,
+          acctStatusType, acctStatusType,
           effectiveFramedIp,
           acctInputOctets,
           acctOutputOctets,
@@ -428,17 +433,26 @@ function handleAcctMessage(msg, rinfo) {
           acctOutputGigawords,
           acctSessionTime,
           acctTerminateCause,
-          acctSessionId
+          existing.id
         );
       } else {
         // Hapus entri auth-* dummy lama dan tutup sesi aktif lama untuk user ini
         try {
-          db.prepare(`DELETE FROM radius_accounting WHERE username = ? AND session_id LIKE 'auth-%'`).run(username);
-          db.prepare(`
-            UPDATE radius_accounting 
-            SET status_type = 2, terminate_cause = 1, updated_at = NOW_LOCAL() 
-            WHERE username = ? AND session_id != ? AND status_type IN (1, 3)
-          `).run(username, acctSessionId);
+          if (acctStatusType === 1 || acctStatusType === 3) {
+            if (!effectiveFramedIp) {
+              const pending = db.prepare(`SELECT framed_ip FROM radius_accounting
+                WHERE username = ? AND nas_ip = ? AND session_id LIKE 'auth-%' AND calling_station_id = ?
+                  AND updated_at >= datetime('now', 'localtime', '-1 minute')
+                ORDER BY id DESC LIMIT 1`).get(username, nasIp, callingStationId);
+              effectiveFramedIp = remoteIPv4(pending?.framed_ip);
+            }
+            db.prepare(`DELETE FROM radius_accounting WHERE username = ? AND nas_ip = ? AND session_id LIKE 'auth-%'`).run(username, nasIp);
+            db.prepare(`
+              UPDATE radius_accounting SET status_type = 2, terminate_cause = 1, updated_at = NOW_LOCAL()
+              WHERE username = ? AND nas_ip = ? AND session_id != ? AND status_type IN (1, 3)
+                AND updated_at < datetime('now', 'localtime', '-15 minutes')
+            `).run(username, nasIp, acctSessionId);
+          }
         } catch (e) {}
 
         stmt.run(
@@ -492,29 +506,82 @@ function handleAcctMessage(msg, rinfo) {
 /**
  * Menjalankan Server RADIUS (UDP Auth & Acct)
  */
+// Read router configuration outside the UDP request path.
+let pppConfigTimer = null;
+let pppRouterConfigs = new Map();
+
+function startPppConfigRefresh() {
+  const snapshots = pppRouterConfigs;
+  let busy = false;
+  async function refresh() {
+    if (busy || String(getSetting('radius_ip_pool_enabled', '1')) === '1') return;
+    busy = true;
+    try {
+      const mikrotik = require('./mikrotikService');
+      const routers = mikrotik.getAllRouters().filter(router => Number(router.is_active));
+      await Promise.all(routers.map(async router => {
+        try {
+          const config = await mikrotik.getRadiusPppAddressConfig(router.id);
+          snapshots.set(router.id, { ...config, host: router.host, updated: Date.now() });
+        } catch (error) {
+          logger.warn(`[RADIUS] Tidak dapat membaca profil/pool router #${router.id}: ${error.message}`);
+        }
+      }));
+    } catch (error) {
+      logger.warn(`[RADIUS] Gagal membaca daftar router: ${error.message}`);
+    } finally {
+      busy = false;
+    }
+  }
+  refresh();
+  pppConfigTimer = setInterval(refresh, 60000);
+  pppConfigTimer.unref();
+}
+
+function resolvePppAddress(nasIp, user, fallbackPool) {
+  const snapshot = [...pppRouterConfigs.values()].find(row => row.host === nasIp) || pppRouterConfigs.get(user.routerId);
+  if (!snapshot || Date.now() - snapshot.updated > 180000) return { group: '', pool: '' };
+  const group = snapshot.profiles.has(user.packageName) ? user.packageName : '';
+  const profile = group || snapshot.defaultProfile;
+  if (!profile || !snapshot.profiles.has(profile)) return { group, pool: '' };
+  const remote = snapshot.profiles.get(profile);
+  // A literal IPv4 belongs to the selected profile. In that case let RouterOS apply it.
+  const pool = snapshot.pools.has(remote) ? remote :
+    (!remoteIPv4(remote) && snapshot.pools.has(fallbackPool) ? fallbackPool : '');
+  return { group, pool };
+}
+
 function start() {
-  if (isRunning) return;
+  if (authSocket || acctSocket) return;
 
   const authPort = parseInt(getSetting('radius_auth_port', 1812), 10) || 1812;
   const acctPort = parseInt(getSetting('radius_acct_port', 1813), 10) || 1813;
 
   try {
-    authSocket = dgram.createSocket('udp4');
-    authSocket.on('message', handleAuthMessage);
-    authSocket.on('error', (err) => logger.error(`[RADIUS Auth Error] ${err.message}`));
-    authSocket.bind(authPort, () => {
-      logger.info(`[RADIUS] Auth Server mendengarkan pada port UDP ${authPort}`);
-    });
-
-    acctSocket = dgram.createSocket('udp4');
-    acctSocket.on('message', handleAcctMessage);
-    acctSocket.on('error', (err) => logger.error(`[RADIUS Acct Error] ${err.message}`));
-    acctSocket.bind(acctPort, () => {
-      logger.info(`[RADIUS] Accounting Server mendengarkan pada port UDP ${acctPort}`);
-    });
-
-    isRunning = true;
+    const auth = dgram.createSocket('udp4');
+    authSocket = auth;
+    const acct = dgram.createSocket('udp4');
+    acctSocket = acct;
+    let listening = 0;
+    function bind(socket, port, label, handler) {
+      socket.on('message', handler);
+      socket.on('error', err => {
+        logger.error(`[RADIUS ${label}] UDP ${port}: ${err.message}`);
+        if (authSocket === auth && !isRunning) stop();
+      });
+      socket.bind(port, () => {
+        if (authSocket !== auth) return;
+        logger.info(`[RADIUS] ${label} mendengarkan pada port UDP ${port}`);
+        if (++listening === 2) {
+          isRunning = true;
+          startPppConfigRefresh();
+        }
+      });
+    }
+    bind(auth, authPort, 'Auth', handleAuthMessage);
+    bind(acct, acctPort, 'Accounting', handleAcctMessage);
   } catch (err) {
+    stop();
     logger.error(`[RADIUS] Gagal menjalankan server RADIUS: ${err.message}`);
   }
 }
@@ -523,11 +590,14 @@ function start() {
  * Menghentikan Server RADIUS
  */
 function stop() {
-  if (!isRunning) return;
-  try {
-    if (authSocket) authSocket.close();
-    if (acctSocket) acctSocket.close();
-  } catch (e) {}
+  clearInterval(pppConfigTimer);
+  pppConfigTimer = null;
+  pppRouterConfigs = new Map();
+  for (const socket of [authSocket, acctSocket]) {
+    try { socket?.close(); } catch (err) {
+      if (err.code !== 'ERR_SOCKET_DGRAM_NOT_RUNNING') logger.error(`[RADIUS] ${err.message}`);
+    }
+  }
   authSocket = null;
   acctSocket = null;
   isRunning = false;
@@ -679,7 +749,7 @@ function getStatus() {
     isolirIpPoolEnd: getSetting('radius_isolir_ip_pool_end', '10.10.99.254'),
     limitSimultaneous: getSetting('radius_limit_simultaneous', '1') === '1',
     defaultRateLimit: getSetting('radius_default_rate_limit', '5M/10M'),
-    ipPoolEnabled: getSetting('radius_ip_pool_enabled', '1') === '1',
+    ipPoolEnabled: String(getSetting('radius_ip_pool_enabled', '1')) === '1',
     ipPoolStart: getSetting('radius_ip_pool_start', '10.10.10.2'),
     ipPoolEnd: getSetting('radius_ip_pool_end', '10.10.10.254'),
     framedPool: getSetting('radius_framed_pool', 'pool-pppoe')
@@ -689,7 +759,7 @@ function getStatus() {
 function getOnlineSessions() {
   try {
     return db.prepare(`
-      SELECT ra.*, c.name as customer_name
+      SELECT ra.*, c.name as customer_name, c.router_id as customer_router_id
       FROM radius_accounting ra
       LEFT JOIN customers c ON (c.pppoe_username = ra.username OR c.name = ra.username)
       WHERE ra.status_type IN (1, 3)
@@ -699,6 +769,35 @@ function getOnlineSessions() {
   } catch (e) {
     return [];
   }
+}
+
+async function getOnlineSessionsWithAddresses() {
+  const sessions = getOnlineSessions();
+  const missing = sessions.filter(session => !remoteIPv4(session.framed_ip));
+  if (!missing.length) return sessions;
+  const mikrotik = require('./mikrotikService');
+  const routers = mikrotik.getAllRouters();
+  const byRouter = new Map();
+  for (const session of missing) {
+    const router = routers.find(row => row.host === session.nas_ip) ||
+      routers.find(row => row.id === session.customer_router_id);
+    if (!router || !Number(router.is_active)) continue;
+    if (!byRouter.has(router.id)) byRouter.set(router.id, []);
+    byRouter.get(router.id).push(session);
+  }
+  await Promise.all(Array.from(byRouter, async ([id, group]) => {
+    try {
+      const active = await mikrotik.getPppoeActive(id);
+      for (const session of group) {
+        const matches = active.filter(row => row.name === session.username &&
+          (!session.calling_station_id || !row['caller-id'] || row['caller-id'] === session.calling_station_id));
+        if (matches.length === 1) session.framed_ip = remoteIPv4(matches[0].address);
+      }
+    } catch (err) {
+      logger.warn(`[RADIUS] Pembacaan alamat PPP router #${id} gagal: ${err.message}`);
+    }
+  }));
+  return sessions;
 }
 
 function getAccountingLogs(limit = 100) {
@@ -751,6 +850,7 @@ module.exports = {
   stop,
   getStatus,
   getOnlineSessions,
+  getOnlineSessionsWithAddresses,
   getAccountingLogs,
   disconnectSession
 };

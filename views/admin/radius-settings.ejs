@@ -318,7 +318,7 @@
                   <option value="0" <%= (typeof radiusStatus.ipPoolEnabled !== 'undefined' && !radiusStatus.ipPoolEnabled) ? 'selected' : '' %>>Non-Aktif - Gunakan Dynamic Pool dari MikroTik (Framed-Pool)</option>
                 </select>
                 <small class="text-muted" style="font-size:11px;display:block;margin-top:4px;">
-                  Jika aktif, RADIUS akan membagikan IP dinamis otomatis ke pelanggan tanpa IP statis sehingga tidak tergantung pada pool lokal MikroTik.
+                  Saat non-aktif, billing membaca remote-address profil PPP dan daftar IP pool dari router. Nama paket yang cocok memilih profil PPP pelanggan.
                 </small>
               </div>
 
@@ -485,7 +485,7 @@
                 <tr>
                   <th>Username</th>
                   <th>Nama Pelanggan</th>
-                  <th>Framed IP</th>
+                  <th>IP sesi pelanggan (remote address)</th>
                   <th>NAS IP</th>
                   <th>Upload (In)</th>
                   <th>Download (Out)</th>
