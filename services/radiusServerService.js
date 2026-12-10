@@ -2,6 +2,7 @@
  * Service RADIUS Server (Authentication & Accounting UDP Service)
  * Menggunakan SQLite database billing.db & modul radiusPacket
  */
+const { verifyMsChap } = require('../utils/msChap');
 const dgram = require('dgram');
 const { isIPv4 } = require('node:net');
 
@@ -164,8 +165,21 @@ function handleAuthMessage(msg, rinfo) {
     return;
   }
 
-  // Verifikasi Password (Mendukung PAP dan CHAP RFC 2865)
-  if (reqPacket.parsedAttrs.chapPassword) {
+  const attrs = reqPacket.parsedAttrs;
+  let authAttrs = [];
+  if (attrs.msChallenge || attrs.msResponse || attrs.msResponse2) {
+    try {
+      authAttrs = verifyMsChap(attrs, username, user.secret);
+    } catch (err) {
+      logger.error('[RADIUS Auth] Verifikasi MS-CHAP gagal: ' + err.message);
+      authAttrs = null;
+    }
+    if (!authAttrs) {
+      logger.warn(`[RADIUS Auth] Reject '${username}' - Verifikasi MS-CHAP gagal`);
+      sendAuthResponse(CODES.ACCESS_REJECT, reqPacket, [], secret, rinfo);
+      return;
+    }
+  } else if (attrs.chapPassword) {
     const challenge = reqPacket.parsedAttrs.chapChallenge || reqPacket.authenticator;
     const isChapValid = verifyChapPassword(reqPacket.parsedAttrs.chapPassword, user.secret, challenge);
     if (!isChapValid) {
@@ -181,7 +195,7 @@ function handleAuthMessage(msg, rinfo) {
       return;
     }
   } else {
-    logger.warn(`[RADIUS Auth] Reject '${username}' - Tidak ada atribut Password (PAP/CHAP) pada request`);
+    logger.warn(`[RADIUS Auth] Reject '${username}' - Tidak ada atribut Password (PAP/CHAP/MS-CHAP) pada request`);
     sendAuthResponse(CODES.ACCESS_REJECT, reqPacket, [], secret, rinfo);
     return;
   }
@@ -230,7 +244,7 @@ function handleAuthMessage(msg, rinfo) {
       }
 
       logger.info(`[RADIUS Auth] Accept (Isolir) '${username}' - Terisolir`);
-      sendAuthResponse(CODES.ACCESS_ACCEPT, reqPacket, isolirAttrs, secret, rinfo);
+      sendAuthResponse(CODES.ACCESS_ACCEPT, reqPacket, [...authAttrs, ...isolirAttrs], secret, rinfo);
       return;
     }
   }
@@ -341,7 +355,7 @@ function handleAuthMessage(msg, rinfo) {
     );
   } catch (e) {}
 
-  sendAuthResponse(CODES.ACCESS_ACCEPT, reqPacket, responseAttrs, secret, rinfo);
+  sendAuthResponse(CODES.ACCESS_ACCEPT, reqPacket, [...authAttrs, ...responseAttrs], secret, rinfo);
 }
 
 function sendAuthResponse(code, reqPacket, attributes, secret, rinfo) {

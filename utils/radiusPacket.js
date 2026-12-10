@@ -129,6 +129,18 @@ function decodePacket(buffer, secret) {
       parsedAttrs.chapPassword = value;
     } else if (type === ATTR_TYPES.CHAP_CHALLENGE) {
       parsedAttrs.chapChallenge = value;
+    } else if (type === ATTR_TYPES.VENDOR_SPECIFIC && value.length >= 4 && value.readUInt32BE(0) === 311) {
+      const fields = { 1: 'msResponse', 11: 'msChallenge', 25: 'msResponse2' };
+      for (let pos = 4; pos < value.length;) {
+        const size = value[pos + 1];
+        if (!size || size < 2 || pos + size > value.length) throw new Error('Atribut RADIUS Microsoft tidak valid');
+        const field = fields[value[pos]];
+        if (field) {
+          if (parsedAttrs[field]) throw new Error('Atribut MS-CHAP duplikat');
+          parsedAttrs[field] = value.subarray(pos + 2, pos + size);
+        }
+        pos += size;
+      }
     } else if (type === ATTR_TYPES.NAS_IP_ADDRESS) {
       parsedAttrs.nasIp = parseIp(value);
     } else if (type === ATTR_TYPES.NAS_PORT) {
@@ -207,11 +219,11 @@ function encodeResponsePacket({ code, identifier, requestAuthenticator, attribut
   // Hitung total panjang atribut
   let attrBufList = [];
   for (const attr of attributes) {
-    if (attr.type === ATTR_TYPES.VENDOR_SPECIFIC && attr.vendorId === MIKROTIK_VENDOR_ID) {
-      // Encode MikroTik VSA
+    if (attr.type === ATTR_TYPES.VENDOR_SPECIFIC && attr.vendorId !== undefined) {
+      // Vendor-specific attribute (RFC 2865)
       const vsaValBuf = Buffer.from(attr.value);
       const vsaHeader = Buffer.alloc(6);
-      vsaHeader.writeUInt32BE(MIKROTIK_VENDOR_ID, 0);
+      vsaHeader.writeUInt32BE(attr.vendorId, 0);
       vsaHeader.writeUInt8(attr.vendorType, 4);
       vsaHeader.writeUInt8(vsaValBuf.length + 2, 5);
 

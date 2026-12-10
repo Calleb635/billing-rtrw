@@ -2058,6 +2058,11 @@ router.post('/customers', requireAdminSession, express.urlencoded({ extended: tr
 router.post('/customers/:id/update', requireAdminSession, express.urlencoded({ extended: true }), async (req, res) => {
   try {
     const customerId = Number(req.params.id);
+    const oldCustomer = customerSvc.getCustomerById(customerId);
+    if (!oldCustomer) throw new Error('Pelanggan tidak ditemukan');
+    const radiusEnabled = getSetting('radius_enabled', '0') === '1';
+    const isRadius = radiusEnabled && Number(req.body.is_radius ?? oldCustomer.is_radius) === 1;
+    req.body.is_radius = isRadius ? 1 : 0;
     const connectionType = String(req.body.connection_type || 'pppoe').trim().toLowerCase() || 'pppoe';
     req.body.connection_type = connectionType;
 
@@ -2091,16 +2096,18 @@ router.post('/customers/:id/update', requireAdminSession, express.urlencoded({ e
       const existing = db.prepare('SELECT id, name FROM customers WHERE router_id IS ? AND pppoe_username = ? AND id != ? LIMIT 1').get(effectiveRouterId, username, customerId);
       if (existing) throw new Error(`PPPoE Username sudah dipakai pelanggan lain: ${existing.name}`);
 
-      let conn = null;
-      try {
-        conn = await mikrotikService.getConnection(effectiveRouterId);
-        const results = await conn.client.menu('/ppp/secret')
-          .where('service', 'pppoe')
-          .where('name', username)
-          .get();
-        if (!Array.isArray(results) || results.length === 0) throw new Error('PPPoE Username tidak ditemukan di MikroTik');
-      } finally {
-        if (conn && conn.api) conn.api.close();
+      if (!isRadius) {
+        let conn = null;
+        try {
+          conn = await mikrotikService.getConnection(effectiveRouterId);
+          const results = await conn.client.menu('/ppp/secret')
+            .where('service', 'pppoe')
+            .where('name', username)
+            .get();
+          if (!Array.isArray(results) || results.length === 0) throw new Error('PPPoE Username tidak ditemukan di MikroTik');
+        } finally {
+          if (conn && conn.api) conn.api.close();
+        }
       }
       
       // Set effective router ID
@@ -2168,14 +2175,6 @@ router.post('/customers/:id/update', requireAdminSession, express.urlencoded({ e
       req.body.router_id = effectiveRouterId;
     }
 
-    const radiusEnabled = getSetting('radius_enabled', '0') === '1';
-    // Ketika RADIUS offline, paksa is_radius = 0 (MikroTik mode) agar secret SELALU ada di MikroTik
-    const isRadius = radiusEnabled ? (req.body.is_radius !== undefined ? (Number(req.body.is_radius) === 1 ? 1 : 0) : 0) : 0;
-    req.body.is_radius = isRadius;
-
-    // Get old customer data to detect username changes
-    const oldCustomer = customerSvc.getCustomerById(customerId);
-    
     customerSvc.updateCustomer(req.params.id, req.body);
     
     // ========================================================================
