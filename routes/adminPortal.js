@@ -2060,7 +2060,7 @@ router.post('/customers/:id/update', requireAdminSession, express.urlencoded({ e
     const customerId = Number(req.params.id);
     const oldCustomer = customerSvc.getCustomerById(customerId);
     if (!oldCustomer) throw new Error('Pelanggan tidak ditemukan');
-    const radiusEnabled = getSetting('radius_enabled', '0') === '1';
+    const radiusEnabled = String(getSetting('radius_enabled', '0')) === '1';
     const isRadius = radiusEnabled && Number(req.body.is_radius ?? oldCustomer.is_radius) === 1;
     req.body.is_radius = isRadius ? 1 : 0;
     const connectionType = String(req.body.connection_type || 'pppoe').trim().toLowerCase() || 'pppoe';
@@ -2101,10 +2101,9 @@ router.post('/customers/:id/update', requireAdminSession, express.urlencoded({ e
         try {
           conn = await mikrotikService.getConnection(effectiveRouterId);
           const results = await conn.client.menu('/ppp/secret')
-            .where('service', 'pppoe')
             .where('name', username)
             .get();
-          if (!Array.isArray(results) || results.length === 0) throw new Error('PPPoE Username tidak ditemukan di MikroTik');
+          if (!Array.isArray(results) || !results.some(row => ['any', 'pppoe'].includes(row.service || 'any'))) throw new Error('PPPoE Username tidak ditemukan di MikroTik');
         } finally {
           if (conn && conn.api) conn.api.close();
         }
@@ -2192,7 +2191,25 @@ router.post('/customers/:id/update', requireAdminSession, express.urlencoded({ e
     // 
     // CATATAN: Kode ini TIDAK PERNAH menghapus secret dari MikroTik!
     // ========================================================================
-    const shouldSyncToMikrotik = !radiusEnabled || !isRadius;
+    const isolatedStatuses = ['suspended', 'isolated', 'isolir', 'inactive'];
+    const statusChanged = isolatedStatuses.includes(oldCustomer.status) !== isolatedStatuses.includes(req.body.status);
+    const reconnect = connectionType === 'pppoe' && (statusChanged || req.body.reconnect_pppoe === '1');
+    let sessionMessage = '';
+    if (reconnect) {
+      const routerId = req.body.router_id;
+      const username = req.body.pppoe_username;
+      if (!isRadius) {
+        const pkg = req.body.package_id && customerSvc.getPackageById(req.body.package_id);
+        const profile = isolatedStatuses.includes(req.body.status) ? req.body.isolir_profile || 'isolir' : pkg?.name || 'default';
+        await mikrotikService.setPppoeProfile(username, profile, routerId, { reconnect: true });
+      } else {
+        const previousLogin = oldCustomer.pppoe_username ? oldCustomer : { pppoe_username: username };
+        const previousRouter = customerSvc.getEffectiveRouterId(oldCustomer.router_id) || routerId;
+        const removed = await customerSvc.reconnectRadiusCustomer(previousLogin, previousRouter);
+        sessionMessage = removed ? ' Sesi PPPoE diputus di MikroTik.' : ' MikroTik tidak menemukan sesi aktif untuk username ini.';
+      }
+    }
+    const shouldSyncToMikrotik = !isRadius && !reconnect;
     if (connectionType === 'pppoe' && req.body.pppoe_username && shouldSyncToMikrotik) {
       try {
         const newUsername = String(req.body.pppoe_username || '').trim();
@@ -2274,7 +2291,7 @@ router.post('/customers/:id/update', requireAdminSession, express.urlencoded({ e
       }
     }
 
-    req.session._msg = { type: 'success', text: 'Data pelanggan berhasil diperbarui.' };
+    req.session._msg = { type: 'success', text: 'Data pelanggan berhasil diperbarui.' + sessionMessage };
   } catch (e) {
     req.session._msg = { type: 'error', text: 'Gagal memperbarui: ' + e.message };
   }

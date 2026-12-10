@@ -541,10 +541,11 @@ async function reconnectRadiusCustomer(customer, routerId) {
     const previous = db.prepare(`SELECT id FROM radius_accounting WHERE username=? AND nas_ip=?
       AND session_id NOT LIKE 'auth-%' AND status_type IN (1,3)`).all(username, nas || '');
     const mikrotik = require('./mikrotikService');
-    await mikrotik.kickPppoeUser(username, routerId, { strict: true });
+    const removed = await mikrotik.kickPppoeUser(username, routerId, { strict: true });
     const close = db.prepare(`UPDATE radius_accounting SET status_type=2, updated_at=NOW_LOCAL()
       WHERE id=? AND status_type IN (1,3)`);
     db.transaction(() => { for (const row of previous) close.run(row.id); })();
+    return removed;
   } catch (error) {
     throw new Error('Status pelanggan sudah tersimpan. Periksa sesi PPPoE pada router lalu ulangi tindakan jika perlu. ' + error.message);
   }
@@ -938,7 +939,7 @@ function canCollectorAccessCustomer(collector, customer) {
 module.exports = {
   getAllCustomers, getAllCustomerAreas, getCustomerById, createCustomer, updateCustomer, deleteCustomer, bulkDeleteCustomers, getCustomerStats,
   getAllPackages, getPackageById, createPackage, updatePackage, deletePackage,
-  suspendCustomer, activateCustomer, findCustomerByAny, updateCustomerCablePath,
+  reconnectRadiusCustomer, suspendCustomer, activateCustomer, findCustomerByAny, updateCustomerCablePath,
   resetPromoCyclesUsed, getEffectiveRouterId, topupCustomerBalance,
   getCollectorCustomerWhere, canCollectorAccessCustomer
 };
