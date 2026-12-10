@@ -158,6 +158,9 @@
               <td style="font-size:12px;color:var(--muted)"><%= inv.billing_kind === 'one_time' ? 'Add-on / Layanan' : inv.package_name || '-' %></td>
               <td class="num fw6" style="color:var(--success)">
                 <div>Rp <%= inv.amount.toLocaleString('id-ID') %></div>
+                <% if (inv.discountAmount > 0) { %>
+                  <small class="text-muted">Diskon Rp <%= inv.discountAmount.toLocaleString('id-ID') %></small>
+                <% } %>
                 <% if (inv.status === 'unpaid' && inv.unpaidCount > 1 && inv.totalUnpaidAmount) { %>
                   <div style="font-size:11px;color:var(--danger);font-weight:700;margin-top:2px">
                     Total Akumulasi: Rp <%= inv.totalUnpaidAmount.toLocaleString('id-ID') %>
@@ -186,6 +189,9 @@
               <td>
                 <a href="/admin/billing/<%= inv.id %>/pdf" target="_blank" rel="noopener" class="btn btn-g btn-icon btn-sm" title="Cetak atau unduh invoice PDF" aria-label="Cetak atau unduh invoice PDF"><i class="bi bi-file-earmark-pdf"></i></a>
                 <% if(inv.status==='unpaid'){%>
+                  <% if (typeof session !== 'undefined' && session.isAdmin) { %>
+                    <button type="button" class="btn btn-g btn-sm discount-btn" data-id="<%= inv.id %>" data-name="<%= inv.customer_name %>" data-net="<%= inv.amount %>" data-discount="<%= inv.discountAmount %>">Diskon</button>
+                  <% } %>
                   <button class="btn btn-s btn-icon btn-sm pay-btn" title="<%= t('admin.billing.actions.mark_paid', 'Tandai Lunas') %>"
                     data-id="<%= inv.id %>"
                     data-customer-id="<%= inv.customer_id %>"
@@ -234,6 +240,25 @@
       </div>
     </div>
     <form id="bulkDeleteForm" method="POST" action="/admin/billing/delete-bulk" style="display:none"></form>
+  </div>
+</div>
+
+<div class="mo" id="discountModal">
+  <div class="mb">
+    <div class="mh"><span class="mt">Diskon tagihan</span><button class="mc" type="button" aria-label="Tutup" onclick="closeModal('discountModal')">&times;</button></div>
+    <form id="discountForm" method="post">
+      <div class="mbody">
+        <p id="discountInvoice"></p>
+        <input type="hidden" name="expected_amount">
+        <div class="fg"><label class="fl" for="discountInput">Diskon (Rp)</label>
+          <input class="fc" id="discountInput" name="discount" type="number" inputmode="numeric" min="0" step="1" required>
+          <small class="text-muted">Isi 0 untuk menghapus diskon.</small>
+        </div>
+        <p>Total setelah diskon <strong id="discountTotal"></strong></p>
+        <p id="discountError" role="alert"></p>
+      </div>
+      <div class="mf"><button type="button" class="btn btn-g" onclick="closeModal('discountModal')">Batal</button><button type="submit" class="btn btn-p">Simpan diskon</button></div>
+    </form>
   </div>
 </div>
 
@@ -307,6 +332,44 @@
 function openModal(id){document.getElementById(id).classList.add('show')}
 function closeModal(id){document.getElementById(id).classList.remove('show')}
 document.querySelectorAll('.mo').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)m.classList.remove('show')}));
+const discountForm = document.getElementById('discountForm');
+const discountInput = document.getElementById('discountInput');
+const discountError = document.getElementById('discountError');
+function previewDiscount() {
+  const value = discountInput.valueAsNumber;
+  document.getElementById('discountTotal').textContent = discountInput.validity.valid && Number.isSafeInteger(value)
+    ? 'Rp ' + (Number(discountInput.max) - value).toLocaleString('id-ID') : '—';
+}
+document.querySelectorAll('.discount-btn').forEach(button => button.addEventListener('click', () => {
+  const { id, name, net, discount } = button.dataset;
+  const gross = Number(net) + Number(discount);
+  discountForm.action = '/admin/billing/' + id + '/discount';
+  discountForm.elements.expected_amount.value = net;
+  discountInput.max = gross;
+  discountInput.value = discount;
+  document.getElementById('discountInvoice').textContent = 'Tagihan #' + id + ' · ' + name + ' · Nominal awal Rp ' + gross.toLocaleString('id-ID');
+  discountError.textContent = '';
+  previewDiscount();
+  openModal('discountModal');
+  discountInput.focus();
+  discountInput.select();
+}));
+discountInput.addEventListener('input', previewDiscount);
+discountForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const save = discountForm.querySelector('button[type=submit]');
+  save.disabled = true;
+  try {
+    const response = await fetch(discountForm.action, { method: 'POST', body: new URLSearchParams(new FormData(discountForm)) });
+    if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('Muat ulang halaman dan periksa sesi admin.');
+    const result = await response.json();
+    if (!result.success) throw new Error(result.message);
+    window.location.reload();
+  } catch (error) {
+    discountError.textContent = error.message;
+    save.disabled = false;
+  }
+});
 const LANG = "<%= lang || 'id' %>";
 const MONTHS = (LANG === "en")
   ? ['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']

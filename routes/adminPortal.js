@@ -2919,6 +2919,15 @@ router.get('/billing', requireAdminSession, requireSidebarMenuAccess('billing'),
 
 const manageBillingCatalog = [requireAdminSession, restrictToAdmin, requireSidebarMenuAccess('billing')];
 
+router.post('/billing/:id/discount', ...manageBillingCatalog, express.urlencoded({ extended: false }), (req, res) => {
+  try {
+    const amount = billingItems.setInvoiceDiscount(req.params.id, req.body.discount, req.body.expected_amount);
+    res.json({ success: true, amount });
+  } catch (error) {
+    res.status(400).json({ success: false, message: error.message });
+  }
+});
+
 router.get('/billing/items', ...manageBillingCatalog, (req, res) => {
   const customerId = Number(req.query.customer_id);
   const search = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 100) : '';

@@ -102,6 +102,45 @@ function invoiceItems(invoice, packageName) {
   }];
 }
 
+function invoiceDiscount(items) {
+  const item = items.find(row => row.kind === 'admin_discount');
+  return item ? -Number(item.amount) : 0;
+}
+
+const setInvoiceDiscount = db.transaction((invoiceId, input, expectedAmount) => {
+  if (typeof input !== 'string' || !/^\d+$/.test(input) || !Number.isSafeInteger(Number(input))) {
+    throw new Error('Masukkan diskon dalam rupiah bulat, minimal 0.');
+  }
+  const invoice = db.prepare(
+    'SELECT i.*, p.name AS package_name FROM invoices i JOIN customers c ON c.id=i.customer_id LEFT JOIN packages p ON p.id=c.package_id WHERE i.id=?'
+  ).get(invoiceId);
+  if (!invoice || invoice.status !== 'unpaid') throw new Error('Diskon hanya dapat diubah pada tagihan belum lunas.');
+  const items = invoiceItems(invoice, invoice.package_name);
+  const previous = invoiceDiscount(items);
+  const gross = Number(invoice.amount) + previous;
+  const discount = Number(input);
+  if (discount > gross) throw new Error('Diskon melebihi nominal awal tagihan.');
+  if (discount === previous) return invoice.amount;
+  if (String(invoice.amount) !== expectedAmount) throw new Error('Nominal sudah berubah. Muat ulang tabel sebelum menyimpan.');
+  const expires = Date.parse(invoice.payment_expires_at || '');
+  if ((invoice.payment_link || invoice.payment_reference || invoice.payment_order_id) &&
+      (!Number.isFinite(expires) || expires > Date.now())) {
+    throw new Error('Tagihan memiliki transaksi gateway aktif. Selesaikan transaksi sebelum mengubah nominal.');
+  }
+  if (db.prepare("SELECT 1 FROM collector_payment_requests WHERE invoice_id=? AND status='pending' LIMIT 1").get(invoiceId)) {
+    throw new Error('Periksa permintaan pembayaran kolektor yang masih menunggu sebelum mengubah nominal.');
+  }
+
+  const lines = items.filter(row => row.kind !== 'admin_discount');
+  if (discount) lines.push({ kind: 'admin_discount', name: 'Diskon tagihan', amount: -discount });
+  const net = gross - discount;
+  db.prepare('UPDATE invoices SET amount=?, line_items=? WHERE id=?').run(net, JSON.stringify(lines), invoiceId);
+  // Static QRIS amounts include all unpaid invoices of the customer.
+  db.prepare("UPDATE invoices SET qris_unique_code=NULL, qris_amount_unique=NULL, qris_assigned_at=NULL WHERE customer_id=? AND status='unpaid' AND qris_amount_unique IS NOT NULL")
+    .run(invoice.customer_id);
+  return net;
+});
+
 function customCharges(customerId) {
   return db.prepare('SELECT * FROM customer_custom_charges WHERE customer_id = ? ORDER BY id').all(customerId);
 }
@@ -139,6 +178,7 @@ function saveCustomCharges(customerId, rows) {
 
 module.exports = {
   customCharges, removeCustomCharge, customLine, saveCustomCharges,
+  invoiceDiscount, setInvoiceDiscount: setInvoiceDiscount.immediate,
   MAX_ITEMS,
   listCatalog,
   saveCatalogItem,

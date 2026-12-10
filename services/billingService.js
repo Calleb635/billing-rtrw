@@ -310,6 +310,7 @@ function getAllInvoices({ month, year, status, search, invoiceId, limit = 300 } 
   const customerUnpaidCache = {};
 
   return rows.map(inv => {
+    inv.discountAmount = billingItems.invoiceDiscount(JSON.parse(inv.line_items || '[]'));
     if (inv.status === 'unpaid') {
       const cid = inv.customer_id;
       if (!customerUnpaidCache[cid]) {
