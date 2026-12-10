@@ -277,7 +277,7 @@
                   <option value="1" <%= (typeof radiusStatus.isolirIpPoolEnabled === 'undefined' || radiusStatus.isolirIpPoolEnabled) ? 'selected' : '' %>>Aktif - RADIUS Alokasikan IP Isolir Khusus Secara Otomatis</option>
                   <option value="0" <%= (typeof radiusStatus.isolirIpPoolEnabled !== 'undefined' && !radiusStatus.isolirIpPoolEnabled) ? 'selected' : '' %>>Non-Aktif - Hanya Kirim Mikrotik-Group / Framed-Pool</option>
                 </select>
-                <small class="text-muted" style="font-size:11px;display:block;margin-top:4px;">Pelanggan terisolir akan mendapatkan IP khusus dari subnet isolir RADIUS tanpa perlu user/pool di MikroTik.</small>
+                <small class="text-muted" style="font-size:11px;display:block;margin-top:4px;">Aktif: billing mencadangkan satu IP per sesi dari rentang isolir. Gunakan rentang khusus yang tidak dialokasikan oleh DHCP atau pool lain.</small>
               </div>
 
               <div class="form-row">
@@ -300,7 +300,7 @@
               <div class="fg">
                 <label class="fl">Nama Pool / Group Isolir RADIUS (Attribute)</label>
                 <input type="text" name="radius_isolir_pool" class="fc" value="<%= radiusStatus.isolirPool %>" required>
-                <small class="text-muted" style="font-size:11px;display:block;margin-top:4px;">Atribut Mikrotik-Group / Framed-Pool tambahan untuk pelanggan terisolir.</small>
+                <small class="text-muted" style="font-size:11px;display:block;margin-top:4px;">Saat alokasi RADIUS nonaktif, gunakan nama pool isolir MikroTik atau profil PPP isolir dengan remote-address yang terisi.</small>
               </div>
             </div>
           </div>

@@ -8195,6 +8195,11 @@ router.post('/radius-settings', requireAdminSession, restrictToAdmin, async (req
       radius_framed_pool
     } = req.body;
 
+    if (radius_isolir_action === 'pool' && radius_isolir_ip_pool_enabled === '1' &&
+        !radiusSvc.validIsolationRange(String(radius_isolir_ip_pool_start || '').trim(), String(radius_isolir_ip_pool_end || '').trim())) {
+      throw new Error('Masukkan rentang IPv4 isolir yang valid, dari alamat awal hingga alamat akhir.');
+    }
+
     saveSettings({
       radius_enabled: radius_enabled === '1' ? '1' : '0',
       radius_secret: String(radius_secret || 'secret123').trim(),

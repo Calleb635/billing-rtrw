@@ -59,7 +59,7 @@ function findUserCredentials(username) {
   // 1. Cek tabel customers (pppoe_username atau hotspot_username atau name atau phone)
   try {
     const cust = db.prepare(`
-      SELECT c.id, c.router_id, c.name, c.pppoe_username, c.pppoe_password, c.status, c.static_ip, c.pppoe_remote_address, c.package_id,
+      SELECT c.id, c.router_id, c.name, c.pppoe_username, c.pppoe_password, c.status, c.static_ip, c.pppoe_remote_address, c.isolir_profile, c.package_id,
              c.hotspot_username, c.hotspot_password,
              p.name as package_name, p.speed_up, p.speed_down, p.speed_up_upto, p.speed_down_upto
       FROM customers c
@@ -91,6 +91,7 @@ function findUserCredentials(username) {
       return {
         type: 'customer',
         routerId: cust.router_id,
+        isolirProfile: cust.isolir_profile,
         pppLogin: cleanUsername === cust.pppoe_username,
         id: cust.id,
         username: cleanUsername,
@@ -204,7 +205,7 @@ function handleAuthMessage(msg, rinfo) {
   const isolirPool = getSetting('radius_isolir_pool', 'isolir');
 
   // Penanganan Status Terisolir / Non-Aktif
-  if (user.status === 'suspended' || user.status === 'isolir' || user.status === 'inactive') {
+  if (['suspended', 'isolir', 'isolated', 'inactive'].includes(String(user.status).trim().toLowerCase())) {
     if (isolirAction === 'reject') {
       logger.warn(`[RADIUS Auth] Reject '${username}' - Status terisolir`);
       sendAuthResponse(CODES.ACCESS_REJECT, reqPacket, [], secret, rinfo);
@@ -216,22 +217,35 @@ function handleAuthMessage(msg, rinfo) {
       ];
 
       const isolirRateLimit = getSetting('radius_isolir_rate_limit', '512k/512k');
-      const isolirIpPoolEnabled = getSetting('radius_isolir_ip_pool_enabled', '1') === '1';
+      const isolirIpPoolEnabled = ['1', 'true'].includes(String(getSetting('radius_isolir_ip_pool_enabled', '1')));
       const isolirIpPoolStart = getSetting('radius_isolir_ip_pool_start', '10.10.99.2');
       const isolirIpPoolEnd = getSetting('radius_isolir_ip_pool_end', '10.10.99.254');
 
-      let allocatedIsolirIp = null;
-      if (isolirIpPoolEnabled && isolirIpPoolStart && isolirIpPoolEnd) {
-        allocatedIsolirIp = allocateDynamicIp(username, isolirIpPoolStart, isolirIpPoolEnd, nasIp);
-        if (allocatedIsolirIp) {
-          isolirAttrs.push({ type: ATTR_TYPES.FRAMED_IP_ADDRESS, value: allocatedIsolirIp, isIp: true });
-          isolirAttrs.push({ type: ATTR_TYPES.FRAMED_IP_NETMASK, value: '255.255.255.255', isIp: true });
-          logger.info(`[RADIUS Auth] Isolir Dynamic IP '${allocatedIsolirIp}' dialokasikan untuk '${username}'`);
-        } else if (isolirPool) {
-          isolirAttrs.push({ type: ATTR_TYPES.FRAMED_POOL, value: isolirPool });
+      const isPpp = reqPacket.parsedAttrs.framedProtocol === 1 ||
+        (reqPacket.parsedAttrs.framedProtocol === undefined && user.pppLogin);
+      const snapshot = isPpp ? findPppSnapshot(nasIp, user, reqPacket.parsedAttrs.nasIp) : null;
+      const profile = [user.isolirProfile, isolirPool].find(name => snapshot?.profiles.has(name));
+      if (profile) {
+        isolirAttrs.push({ type: ATTR_TYPES.VENDOR_SPECIFIC, vendorId: MIKROTIK_VENDOR_ID,
+          vendorType: MIKROTIK_VSAS.GROUP, value: profile });
+      }
+
+      try {
+        if (isolirIpPoolEnabled) {
+          const ip = reserveIsolationIp.immediate(username, nasIp, reqPacket.parsedAttrs.callingStationId || '', isolirIpPoolStart, isolirIpPoolEnd);
+          isolirAttrs.push({ type: ATTR_TYPES.FRAMED_IP_ADDRESS, value: ip, isIp: true });
+          logger.info(`[RADIUS Auth] Isolir '${username}' IP=${ip} NAS=${nasIp}`);
+        } else {
+          const remote = snapshot?.profiles.get(profile);
+          const pool = snapshot?.pools.has(remote) ? remote :
+            ((!snapshot || snapshot.pools.has(isolirPool)) ? isolirPool : '');
+          if (pool) isolirAttrs.push({ type: ATTR_TYPES.FRAMED_POOL, value: pool });
+          else if (!remoteIPv4(remote)) throw new Error('Profil/pool isolir MikroTik tidak menyediakan remote-address');
         }
-      } else if (isolirPool) {
-        isolirAttrs.push({ type: ATTR_TYPES.FRAMED_POOL, value: isolirPool });
+      } catch (error) {
+        logger.warn(`[RADIUS Auth] Reject isolir '${username}': ${error.message}`);
+        sendAuthResponse(CODES.ACCESS_REJECT, reqPacket, [], secret, rinfo);
+        return;
       }
 
       if (isolirRateLimit) {
@@ -253,8 +267,8 @@ function handleAuthMessage(msg, rinfo) {
   try {
     db.prepare(`
       DELETE FROM radius_accounting
-      WHERE username = ? AND session_id LIKE 'auth-%'
-    `).run(username);
+      WHERE username = ? AND nas_ip = ? AND session_id LIKE 'auth-%' AND calling_station_id = ?
+    `).run(username, nasIp, reqPacket.parsedAttrs.callingStationId || '');
   } catch (e) {}
 
   // 3. Cek Batasan Sesi Login Ganda (Simultaneous-Use / Multi-Login)
@@ -460,7 +474,7 @@ function handleAcctMessage(msg, rinfo) {
                 ORDER BY id DESC LIMIT 1`).get(username, nasIp, callingStationId);
               effectiveFramedIp = remoteIPv4(pending?.framed_ip);
             }
-            db.prepare(`DELETE FROM radius_accounting WHERE username = ? AND nas_ip = ? AND session_id LIKE 'auth-%'`).run(username, nasIp);
+            db.prepare(`DELETE FROM radius_accounting WHERE username = ? AND nas_ip = ? AND session_id LIKE 'auth-%' AND calling_station_id = ?`).run(username, nasIp, callingStationId);
             db.prepare(`
               UPDATE radius_accounting SET status_type = 2, terminate_cause = 1, updated_at = NOW_LOCAL()
               WHERE username = ? AND nas_ip = ? AND session_id != ? AND status_type IN (1, 3)
@@ -535,7 +549,8 @@ function startPppConfigRefresh() {
   const snapshots = pppRouterConfigs;
   let busy = false;
   async function refresh() {
-    if (busy || String(getSetting('radius_ip_pool_enabled', '1')) === '1') return;
+    if (busy || (String(getSetting('radius_ip_pool_enabled', '1')) === '1' &&
+        getSetting('radius_isolir_action', 'pool') === 'reject')) return;
     busy = true;
     try {
       const mikrotik = require('./mikrotikService');
@@ -559,13 +574,18 @@ function startPppConfigRefresh() {
   pppConfigTimer.unref();
 }
 
-function resolvePppAddress(nasIp, user, fallbackPool, nasAddress) {
+function findPppSnapshot(nasIp, user, nasAddress) {
   const configs = [...pppRouterConfigs.values()];
   const snapshot = configs.find(row => row.host === nasIp) ||
     configs.find(row => row.host === nasAddress) || pppRouterConfigs.get(user.routerId) ||
     pppRouterConfigs.get('settings_json');
+  return snapshot && Date.now() - snapshot.updated <= 180000 ? snapshot : null;
+}
+
+function resolvePppAddress(nasIp, user, fallbackPool, nasAddress) {
+  const snapshot = findPppSnapshot(nasIp, user, nasAddress);
   const fallback = String(fallbackPool || '').trim();
-  if (!snapshot || Date.now() - snapshot.updated > 180000) {
+  if (!snapshot) {
     return { group: '', pool: fallback };
   }
   const packageName = String(user.packageName || '').trim();
@@ -712,7 +732,27 @@ function intToIp(int) {
   ].join('.');
 }
 
-function allocateDynamicIp(username, startIpStr, endIpStr, nasIp) {
+function validIsolationRange(start, end) {
+  return Boolean(remoteIPv4(start) && remoteIPv4(end) && ipToInt(start) <= ipToInt(end) &&
+    Number(start.split('.')[0]) > 0 && Number(end.split('.')[0]) < 224 &&
+    !(ipToInt(start) <= 0x7fffffff && ipToInt(end) >= 0x7f000000));
+}
+
+const reserveIsolationIp = db.transaction((username, nasIp, station, start, end) => {
+  if (!validIsolationRange(start, end)) throw new Error('Rentang IPv4 isolir tidak valid');
+  db.prepare(`DELETE FROM radius_accounting WHERE session_id LIKE 'auth-iso-%'
+    AND updated_at < datetime(NOW_LOCAL(), '-1 minute')`).run();
+  const ip = allocateDynamicIp(username, start, end, nasIp, station);
+  if (!ip) throw new Error('Tidak ada IP isolir yang tersedia untuk dialokasikan');
+  db.prepare(`DELETE FROM radius_accounting WHERE username=? AND nas_ip=? AND calling_station_id=?
+    AND session_id LIKE 'auth-iso-%'`).run(username, nasIp, station);
+  db.prepare(`INSERT INTO radius_accounting
+    (username, nas_ip, framed_ip, session_id, status_type, calling_station_id, updated_at)
+    VALUES (?, ?, ?, ?, 1, ?, NOW_LOCAL())`).run(username, nasIp, ip, 'auth-iso-' + require('node:crypto').randomUUID(), station);
+  return ip;
+});
+
+function allocateDynamicIp(username, startIpStr, endIpStr, nasIp, station = null) {
   try {
     const startInt = ipToInt(startIpStr);
     const endInt = ipToInt(endIpStr);
@@ -721,9 +761,10 @@ function allocateDynamicIp(username, startIpStr, endIpStr, nasIp) {
     // Direct check if user has active session with framed_ip within requested pool range
     const userSession = db.prepare(`
       SELECT framed_ip FROM radius_accounting
-      WHERE username = ? AND status_type IN (1, 3) AND framed_ip IS NOT NULL AND framed_ip != ''
+      WHERE username = ? AND nas_ip = ? AND (? IS NULL OR calling_station_id = ?)
+        AND status_type IN (1, 3) AND framed_ip IS NOT NULL AND framed_ip != ''
       ORDER BY id DESC LIMIT 1
-    `).get(username);
+    `).get(username, nasIp, station, station);
     if (userSession && userSession.framed_ip) {
       const sessInt = ipToInt(userSession.framed_ip);
       if (sessInt >= startInt && sessInt <= endInt) {
@@ -771,7 +812,7 @@ function getStatus() {
     isolirAction: getSetting('radius_isolir_action', 'pool'),
     isolirPool: getSetting('radius_isolir_pool', 'isolir'),
     isolirRateLimit: getSetting('radius_isolir_rate_limit', '512k/512k'),
-    isolirIpPoolEnabled: getSetting('radius_isolir_ip_pool_enabled', '1') === '1',
+    isolirIpPoolEnabled: ['1', 'true'].includes(String(getSetting('radius_isolir_ip_pool_enabled', '1'))),
     isolirIpPoolStart: getSetting('radius_isolir_ip_pool_start', '10.10.99.2'),
     isolirIpPoolEnd: getSetting('radius_isolir_ip_pool_end', '10.10.99.254'),
     limitSimultaneous: getSetting('radius_limit_simultaneous', '1') === '1',
@@ -874,6 +915,7 @@ async function disconnectSession(username, sessionId, nasIp) {
 }
 
 module.exports = {
+  validIsolationRange,
   start,
   stop,
   getStatus,
