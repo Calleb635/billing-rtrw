@@ -1,3 +1,4 @@
+const { getNowLocal } = require('../config/settingsManager');
 const { invoiceItems } = require('./billingItemsService');
 /**
  * Service: PDF Invoice Generator
@@ -39,7 +40,8 @@ function generateInvoicePdfBuffer(invoice, customer, settings = {}) {
         : (settings.company_phone || '-');
       const managerName = settings.company_manager || 'Admin Pusat';
 
-      const year = new Date().getFullYear();
+      const printedAt = getNowLocal();
+      const year = printedAt.slice(0, 4);
       const invNo = `INV-${String(invoice.id).padStart(4, '0')}-${year}`;
       const isPaid = (invoice.status === 'paid');
 
@@ -118,7 +120,7 @@ function generateInvoicePdfBuffer(invoice, customer, settings = {}) {
       doc.fillColor(mutedText).fontSize(8).font('Helvetica-Bold').text('INFORMASI TRANSAKSI', 317, y + 10);
       
       doc.fillColor(mutedText).fontSize(8.5).font('Helvetica').text('Tanggal:', 317, y + 24);
-      const paidDateStr = isPaid && invoice.paid_at ? String(invoice.paid_at).slice(0, 10) : new Date().toISOString().slice(0, 10);
+      const paidDateStr = isPaid && invoice.paid_at ? String(invoice.paid_at).slice(0, 10) : printedAt.slice(0, 10);
       doc.fillColor(darkText).fontSize(9).font('Helvetica-Bold').text(paidDateStr, 370, y + 24);
 
       doc.fillColor(mutedText).fontSize(8.5).font('Helvetica').text('Periode:', 317, y + 38);
@@ -186,7 +188,7 @@ function generateInvoicePdfBuffer(invoice, customer, settings = {}) {
       // Footer Info Left
       doc.fillColor(darkText).fontSize(9).font('Helvetica-Bold').text(companyName, 40, y);
       doc.fillColor(mutedText).fontSize(8).font('Helvetica').text(companyAddress, 40, y + 13);
-      doc.fillColor(mutedText).fontSize(7.5).text(`Dicetak Otomatis pada ${new Date().toLocaleString('id-ID')}`, 40, y + 25);
+      doc.fillColor(mutedText).fontSize(7.5).text(`Dicetak Otomatis pada ${printedAt}`, 40, y + 25);
 
       // Signature Right
       doc.fillColor(mutedText).fontSize(8).font('Helvetica').text('Hormat Kami,', 440, y, { width: 115, align: 'center' });
