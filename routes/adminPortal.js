@@ -8202,7 +8202,7 @@ router.post('/radius-settings', requireAdminSession, restrictToAdmin, async (req
       radius_ip_pool_enabled: radius_ip_pool_enabled === '1' ? '1' : '0',
       radius_ip_pool_start: String(radius_ip_pool_start || '10.10.10.2').trim(),
       radius_ip_pool_end: String(radius_ip_pool_end || '10.10.10.254').trim(),
-      radius_framed_pool: String(radius_framed_pool || 'pool-pppoe').trim()
+      radius_framed_pool: String(radius_framed_pool ?? '').trim()
     });
 
     // Kontrol background service UDP RADIUS

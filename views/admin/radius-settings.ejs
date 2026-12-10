@@ -335,7 +335,8 @@
 
               <div class="fg">
                 <label class="fl">Nama Framed Pool Default (Fallback)</label>
-                <input type="text" name="radius_framed_pool" class="fc" value="<%= radiusStatus.framedPool %>" required>
+                <input type="text" name="radius_framed_pool" class="fc" value="<%= radiusStatus.framedPool %>" placeholder="Nama persis di /ip pool (opsional)">
+                <small class="text-muted">Kosongkan untuk mengikuti profil PPP server saat data router belum tersedia. Jika diisi, nama pool ini juga digunakan saat API router tidak tersedia.</small>
               </div>
             </div>
           </div>

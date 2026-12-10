@@ -288,9 +288,9 @@ function handleAuthMessage(msg, rinfo) {
   const ipPoolEnabled = poolMode === '1';
   const ipPoolStart = getSetting('radius_ip_pool_start', '10.10.10.2');
   const ipPoolEnd = getSetting('radius_ip_pool_end', '10.10.10.254');
-  const framedPool = getSetting('radius_framed_pool', 'pool-pppoe');
+  const framedPool = getSetting('radius_framed_pool', ipPoolEnabled ? 'pool-pppoe' : '');
 
-  const routerAddress = profileAddress ? resolvePppAddress(nasIp, user, framedPool) : null;
+  const routerAddress = profileAddress ? resolvePppAddress(nasIp, user, poolMode === 'router' ? '' : framedPool, reqPacket.parsedAttrs.nasIp) : null;
   let allocatedIp = null;
   if (routerAddress) {
     if (routerAddress.pool) responseAttrs.push({ type: ATTR_TYPES.FRAMED_POOL, value: routerAddress.pool });
@@ -524,6 +524,13 @@ function handleAcctMessage(msg, rinfo) {
 let pppConfigTimer = null;
 let pppRouterConfigs = new Map();
 
+function radiusRouters(mikrotik) {
+  const routers = mikrotik.getAllRouters().filter(router => Number(router.is_active));
+  if (routers.length) return routers;
+  const host = getSetting('mikrotik_host', '');
+  return host ? [{ id: 'settings_json', host, is_active: 1 }] : [];
+}
+
 function startPppConfigRefresh() {
   const snapshots = pppRouterConfigs;
   let busy = false;
@@ -532,7 +539,7 @@ function startPppConfigRefresh() {
     busy = true;
     try {
       const mikrotik = require('./mikrotikService');
-      const routers = mikrotik.getAllRouters().filter(router => Number(router.is_active));
+      const routers = radiusRouters(mikrotik);
       await Promise.all(routers.map(async router => {
         try {
           const config = await mikrotik.getRadiusPppAddressConfig(router.id);
@@ -552,17 +559,23 @@ function startPppConfigRefresh() {
   pppConfigTimer.unref();
 }
 
-function resolvePppAddress(nasIp, user, fallbackPool) {
-  const snapshot = [...pppRouterConfigs.values()].find(row => row.host === nasIp) || pppRouterConfigs.get(user.routerId);
-  if (!snapshot || Date.now() - snapshot.updated > 180000) return { group: '', pool: '' };
-  const group = snapshot.profiles.has(user.packageName) ? user.packageName : '';
-  const profile = group || snapshot.defaultProfile;
-  if (!profile || !snapshot.profiles.has(profile)) return { group, pool: '' };
-  const remote = snapshot.profiles.get(profile);
-  // A literal IPv4 belongs to the selected profile. In that case let RouterOS apply it.
-  const pool = snapshot.pools.has(remote) ? remote :
-    (!remoteIPv4(remote) && snapshot.pools.has(fallbackPool) ? fallbackPool : '');
-  return { group, pool };
+function resolvePppAddress(nasIp, user, fallbackPool, nasAddress) {
+  const configs = [...pppRouterConfigs.values()];
+  const snapshot = configs.find(row => row.host === nasIp) ||
+    configs.find(row => row.host === nasAddress) || pppRouterConfigs.get(user.routerId) ||
+    pppRouterConfigs.get('settings_json');
+  const fallback = String(fallbackPool || '').trim();
+  if (!snapshot || Date.now() - snapshot.updated > 180000) {
+    return { group: '', pool: fallback };
+  }
+  const packageName = String(user.packageName || '').trim();
+  const group = snapshot.profiles.has(packageName) ? packageName : '';
+  const remote = String(snapshot.profiles.get(group || snapshot.defaultProfile) || '').trim();
+  if (snapshot.pools.has(remote)) return { group, pool: remote };
+  if (remoteIPv4(remote)) return { group, pool: '' }; // RouterOS applies the profile address.
+  if (fallback && snapshot.pools.has(fallback)) return { group, pool: fallback };
+  const defaultRemote = snapshot.profiles.get(snapshot.defaultProfile);
+  return { group, pool: snapshot.pools.has(defaultRemote) ? defaultRemote : '' };
 }
 
 function start() {
@@ -766,7 +779,7 @@ function getStatus() {
     ipPoolEnabled: String(getSetting('radius_ip_pool_enabled', '1')) === '1',
     ipPoolStart: getSetting('radius_ip_pool_start', '10.10.10.2'),
     ipPoolEnd: getSetting('radius_ip_pool_end', '10.10.10.254'),
-    framedPool: getSetting('radius_framed_pool', 'pool-pppoe')
+    framedPool: getSetting('radius_framed_pool', '')
   };
 }
 
@@ -790,11 +803,12 @@ async function getOnlineSessionsWithAddresses() {
   const missing = sessions.filter(session => !remoteIPv4(session.framed_ip));
   if (!missing.length) return sessions;
   const mikrotik = require('./mikrotikService');
-  const routers = mikrotik.getAllRouters();
+  const routers = radiusRouters(mikrotik);
   const byRouter = new Map();
   for (const session of missing) {
     const router = routers.find(row => row.host === session.nas_ip) ||
-      routers.find(row => row.id === session.customer_router_id);
+      routers.find(row => row.id === session.customer_router_id) ||
+      routers.find(row => row.id === 'settings_json');
     if (!router || !Number(router.is_active)) continue;
     if (!byRouter.has(router.id)) byRouter.set(router.id, []);
     byRouter.get(router.id).push(session);
