@@ -523,7 +523,34 @@ function findCustomerByAny(val) {
   return null;
 }
 
-async function suspendCustomer(id) {
+function isManualRadiusPpp(customer, manual) {
+  return manual && Number(customer.is_radius) === 1 && String(getSetting('radius_enabled', '0')) === '1' &&
+    (customer.connection_type || 'pppoe') === 'pppoe' && Boolean(customer.pppoe_username);
+}
+
+async function reconnectRadiusCustomer(customer, routerId) {
+  try {
+    if (!routerId && getSetting('multi_router_mode', 'disabled') !== 'active' && getSetting('mikrotik_host', '')) {
+      routerId = 'settings_json';
+    }
+    if (!routerId) throw new Error('Pilih router MikroTik pada data pelanggan.');
+    const nas = routerId === 'settings_json' ? getSetting('mikrotik_host', '') :
+      db.prepare('SELECT host FROM routers WHERE id=?').get(routerId)?.host;
+    const username = customer.pppoe_username.trim();
+    // Snapshot old rows only. A fast redial can create new accounting rows during the API call.
+    const previous = db.prepare(`SELECT id FROM radius_accounting WHERE username=? AND nas_ip=?
+      AND session_id NOT LIKE 'auth-%' AND status_type IN (1,3)`).all(username, nas || '');
+    const mikrotik = require('./mikrotikService');
+    await mikrotik.kickPppoeUser(username, routerId, { strict: true });
+    const close = db.prepare(`UPDATE radius_accounting SET status_type=2, updated_at=NOW_LOCAL()
+      WHERE id=? AND status_type IN (1,3)`);
+    db.transaction(() => { for (const row of previous) close.run(row.id); })();
+  } catch (error) {
+    throw new Error('Status pelanggan sudah tersimpan. Periksa sesi PPPoE pada router lalu ulangi tindakan jika perlu. ' + error.message);
+  }
+}
+
+async function suspendCustomer(id, { manual = false } = {}) {
   const customer = getCustomerById(id);
   if (!customer) throw new Error('Pelanggan tidak ditemukan');
   
@@ -532,55 +559,61 @@ async function suspendCustomer(id) {
   // Get effective router_id (respects multi-router mode setting)
   const effectiveRouterId = getEffectiveRouterId(customer.router_id);
 
-  // Validate router_id is present if customer has MikroTik connection
-  const hasMikrotikConnection = customer.connection_type === 'pppoe' && customer.pppoe_username
-    || customer.connection_type === 'static' && customer.static_ip
-    || customer.connection_type === 'hotspot' && customer.hotspot_username;
-  
-  if (hasMikrotikConnection && !effectiveRouterId) {
-    logger.warn(`[suspendCustomer] Pelanggan "${customer.name}" (ID: ${id}) memiliki koneksi ${customer.connection_type} tapi router_id NULL dan tidak ada default router. Isolir lokal hanya, MikroTik tidak diupdate.`);
-    updateCustomer(id, { ...customer, status: 'suspended' });
-    return;
-  }
-
-  // UPDATE MIKROTIK DULU sebelum update database status (priority: network change)
-  try {
-    if (customer.connection_type === 'static' && customer.static_ip) {
-      const pkg = getPackageById(customer.package_id);
-      let limit = '5M/5M';
-      if (pkg) {
-        const up = Number(pkg.speed_up || 0) || 0;
-        const down = Number(pkg.speed_down || 0) || 0;
-        const upMbps = up > 0 ? Math.max(1, Math.round(up / 1000)) : 5;
-        const downMbps = down > 0 ? Math.max(1, Math.round(down / 1000)) : 5;
-        limit = `${upMbps}M/${downMbps}M`;
-      }
-      await mikrotikSvc.manageStaticIp({
-        ip: customer.static_ip,
-        name: customer.name,
-        limit: limit,
-        isolate: true
-      }, effectiveRouterId);
-    } else if (customer.pppoe_username) {
-      const isolirProfile = customer.isolir_profile || 'isolir';
-      await mikrotikSvc.setPppoeProfile(customer.pppoe_username, isolirProfile, effectiveRouterId);
-      if (effectiveRouterId) {
-        try {
-          await mikrotikSvc.ensurePppProfileIsolirAddressListHook(isolirProfile, effectiveRouterId);
-        } catch (e) {
-          logger.warn(`[suspendCustomer] Hook profil isolir "${isolirProfile}" di router ${effectiveRouterId}: ${e.message}`);
-        }
-      }
-    } else if (customer.connection_type === 'hotspot' && customer.hotspot_username) {
-      await mikrotikSvc.setHotspotUserDisabled(customer.hotspot_username, true, effectiveRouterId);
+  if (isManualRadiusPpp(customer, manual)) {
+    db.prepare('UPDATE customers SET status=? WHERE id=?').run('suspended', id);
+    await reconnectRadiusCustomer(customer, effectiveRouterId);
+  } else {
+    // Validate router_id is present if customer has MikroTik connection
+    const hasMikrotikConnection = customer.connection_type === 'pppoe' && customer.pppoe_username
+      || customer.connection_type === 'static' && customer.static_ip
+      || customer.connection_type === 'hotspot' && customer.hotspot_username;
+    
+    if (hasMikrotikConnection && !effectiveRouterId) {
+      logger.warn(`[suspendCustomer] Pelanggan "${customer.name}" (ID: ${id}) memiliki koneksi ${customer.connection_type} tapi router_id NULL dan tidak ada default router. Isolir lokal hanya, MikroTik tidak diupdate.`);
+      updateCustomer(id, { ...customer, status: 'suspended' });
+      return;
     }
-  } catch (mikrotikErr) {
-    logger.error(`[suspendCustomer] GAGAL ubah profil di MikroTik: ${mikrotikErr.message}. Tetap update status ke database.`);
-    // Continue execution - update database status despite MikroTik error (graceful degradation)
-  }
 
-  // Update database status SETELAH MikroTik berhasil (atau gagal tapi continue)
-  updateCustomer(id, { ...customer, status: 'suspended' });
+    // UPDATE MIKROTIK DULU sebelum update database status (priority: network change)
+    try {
+      if (customer.connection_type === 'static' && customer.static_ip) {
+        const pkg = getPackageById(customer.package_id);
+        let limit = '5M/5M';
+        if (pkg) {
+          const up = Number(pkg.speed_up || 0) || 0;
+          const down = Number(pkg.speed_down || 0) || 0;
+          const upMbps = up > 0 ? Math.max(1, Math.round(up / 1000)) : 5;
+          const downMbps = down > 0 ? Math.max(1, Math.round(down / 1000)) : 5;
+          limit = `${upMbps}M/${downMbps}M`;
+        }
+        await mikrotikSvc.manageStaticIp({
+          ip: customer.static_ip,
+          name: customer.name,
+          limit: limit,
+          isolate: true
+        }, effectiveRouterId);
+      } else if (customer.pppoe_username) {
+        const isolirProfile = customer.isolir_profile || 'isolir';
+        await mikrotikSvc.setPppoeProfile(customer.pppoe_username, isolirProfile, effectiveRouterId, { reconnect: manual });
+        if (effectiveRouterId) {
+          try {
+            await mikrotikSvc.ensurePppProfileIsolirAddressListHook(isolirProfile, effectiveRouterId);
+          } catch (e) {
+            logger.warn(`[suspendCustomer] Hook profil isolir "${isolirProfile}" di router ${effectiveRouterId}: ${e.message}`);
+          }
+        }
+      } else if (customer.connection_type === 'hotspot' && customer.hotspot_username) {
+        await mikrotikSvc.setHotspotUserDisabled(customer.hotspot_username, true, effectiveRouterId);
+      }
+    } catch (mikrotikErr) {
+      if (manual && customer.pppoe_username) throw mikrotikErr;
+      logger.error(`[suspendCustomer] GAGAL ubah profil di MikroTik: ${mikrotikErr.message}. Tetap update status ke database.`);
+      // Continue execution - update database status despite MikroTik error (graceful degradation)
+    }
+
+    // Update database status SETELAH MikroTik berhasil (atau gagal tapi continue)
+    updateCustomer(id, { ...customer, status: 'suspended' });
+  }
 
   // WhatsApp Notification
   if (customer.phone) {
@@ -661,7 +694,7 @@ function _handleUnsuspendInvoice(id, customer, wasSuspended, targetStatus) {
   }
 }
 
-async function activateCustomer(id, targetStatus = 'active') {
+async function activateCustomer(id, targetStatus = 'active', { manual = false } = {}) {
   const customer = getCustomerById(id);
   if (!customer) throw new Error('Pelanggan tidak ditemukan');
   
@@ -669,6 +702,13 @@ async function activateCustomer(id, targetStatus = 'active') {
 
   // Get effective router_id (respects multi-router mode setting)
   const effectiveRouterId = getEffectiveRouterId(customer.router_id);
+
+  if (isManualRadiusPpp(customer, manual)) {
+    db.prepare('UPDATE customers SET status=? WHERE id=?').run(targetStatus, id);
+    _handleUnsuspendInvoice(id, customer, wasSuspended, targetStatus);
+    await reconnectRadiusCustomer(customer, effectiveRouterId);
+    return true;
+  }
 
   // Validate router_id is present if customer has MikroTik connection
   const hasMikrotikConnection = customer.connection_type === 'pppoe' && customer.pppoe_username
@@ -711,7 +751,7 @@ async function activateCustomer(id, targetStatus = 'active') {
         logger.warn(`[activateCustomer] Profile kosong untuk PPPoE user "${customer.pppoe_username}". Gunakan profile 'default'.`);
       }
       
-      await mikrotikSvc.setPppoeProfile(customer.pppoe_username, targetProfile, effectiveRouterId);
+      await mikrotikSvc.setPppoeProfile(customer.pppoe_username, targetProfile, effectiveRouterId, { reconnect: manual });
     } else if (customer.connection_type === 'hotspot' && customer.hotspot_username) {
       const pkg = getPackageById(customer.package_id);
       const targetProfile = String(customer.hotspot_profile || '').trim() || (pkg ? pkg.name : '');
@@ -724,6 +764,7 @@ async function activateCustomer(id, targetStatus = 'active') {
       }, effectiveRouterId);
     }
   } catch (mikrotikErr) {
+    if (manual && customer.pppoe_username) throw mikrotikErr;
     logger.error(`[activateCustomer] GAGAL ubah profil di MikroTik: ${mikrotikErr.message}. Tetap update status ke database.`);
     // Continue execution - update database status despite MikroTik error (graceful degradation)
   }

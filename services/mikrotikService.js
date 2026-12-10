@@ -494,7 +494,7 @@ async function getPppoeUsers(routerId = null) {
 }
 
 // Function to isolate a user
-async function setPppoeProfile(username, profileName, routerId = null) {
+async function setPppoeProfile(username, profileName, routerId = null, { reconnect = false } = {}) {
   let conn = null;
   try {
     conn = await getConnection(routerId);
@@ -517,10 +517,9 @@ async function setPppoeProfile(username, profileName, routerId = null) {
       logger.info(`[MikroTik] Changing profile for ${username}: ${currentProfile} -> ${profileName}`);
       await secretMenu.set({ profile: profileName }, secretId);
       
-      // Disconnect active connection so they reconnect with new profile
-      await kickPppoeUser(username, routerId);
-    } else {
-      logger.info(`[MikroTik] Profile for ${username} is already ${profileName}. Skipping update and kick.`);
+    }
+    if (currentProfile !== profileName || reconnect) {
+      await kickPppoeUser(username, routerId, { strict: reconnect });
     }
 
     return true;
@@ -532,7 +531,7 @@ async function setPppoeProfile(username, profileName, routerId = null) {
   }
 }
 
-async function kickPppoeUser(username, routerId = null) {
+async function kickPppoeUser(username, routerId = null, { strict = false } = {}) {
   const normalizedUsername = String(username || '').trim();
   if (!normalizedUsername) {
     logger.warn('[MikroTik] kickPppoeUser called without username. Skipping.');
@@ -548,6 +547,7 @@ async function kickPppoeUser(username, routerId = null) {
       for (const s of sessions) {
         const sessionId = s['.id'] || s.id;
         if (!sessionId) {
+          if (strict) throw new Error(`ID sesi PPPoE ${normalizedUsername} tidak tersedia`);
           logger.warn(`[MikroTik] Skipping PPPoE active remove because session id missing for user: ${normalizedUsername}`);
           continue;
         }
@@ -561,6 +561,7 @@ async function kickPppoeUser(username, routerId = null) {
     return false;
   } catch (e) {
     logger.error(`Error kicking PPPoE user ${normalizedUsername}:`, e);
+    if (strict) throw e;
     return false;
   } finally {
     if (conn && conn.api) conn.api.close();
