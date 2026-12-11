@@ -4161,6 +4161,7 @@ router.post('/sidebar-settings', requireAdminSession, restrictToAdmin, express.u
   res.redirect('/admin/sidebar-settings');
 });
 
+const isolationPage = require('../services/isolationPage');
 const manageIsolationPage = [requireAdminSession, restrictToAdmin, requireSidebarMenuAccess('isolation_page')];
 
 router.get('/halaman-isolir', ...manageIsolationPage, (req, res) => {
@@ -4168,7 +4169,7 @@ router.get('/halaman-isolir', ...manageIsolationPage, (req, res) => {
   req.session.isolationPageToken ||= randomBytes(24).toString('hex');
   res.render('admin/isolation_page', {
     company: company(), activePage: 'isolation_page', msg: flashMsg(req),
-    html: saved ?? fs.readFileSync(path.join(__dirname, '../isolir-page/error.html'), 'utf8'),
+    html: isolationPage.renderPage(saved ?? fs.readFileSync(path.join(__dirname, '../isolir-page/error.html'), 'utf8'), null),
     token: req.session.isolationPageToken
   });
 });
@@ -4181,7 +4182,7 @@ router.post('/halaman-isolir', ...manageIsolationPage, express.urlencoded({ exte
   if (typeof html !== 'string' || !html.trim() || Buffer.byteLength(html) > 65536) {
     return res.status(400).send('Isi halaman dengan HTML hingga 64 KB.');
   }
-  const saved = db.saveAppSetting('isolation_page_html', html);
+  const saved = db.saveAppSetting('isolation_page_html', isolationPage.renderPage(html, null));
   req.session._msg = saved
     ? { type: 'success', text: 'Halaman isolir sudah diterbitkan.' }
     : { type: 'error', text: 'Halaman isolir gagal disimpan.' };

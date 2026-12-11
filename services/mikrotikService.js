@@ -1498,7 +1498,7 @@ async function generateIsolirPortalScript() {
     }
   }
 
-  const httpServicePort = isHttps ? 80 : port;
+  const httpServicePort = Number(process.env.ISOLIR_PORT || 3002);
   const httpsServicePort = isHttps ? port : 443;
 
   const lines = [
@@ -1636,7 +1636,7 @@ async function setupIsolirFirewall(routerId = null) {
 
     /** IP portal (app_url) untuk rule allow/NAT — pelanggan isolir tetap bisa DNS + ke server billing saja */
     let billingIp = '';
-    let httpNatPort = 80;
+    const httpNatPort = Number(process.env.ISOLIR_PORT || 3002);
     let httpsNatPort = 443;
     try {
       const raw = String(settings.app_url || '').trim();
@@ -1644,7 +1644,6 @@ async function setupIsolirFirewall(routerId = null) {
       const u = new URL(normalized || 'http://127.0.0.1:4555');
       const isHttps = u.protocol === 'https:';
       const port = u.port ? parseInt(u.port, 10) : (isHttps ? 443 : 80);
-      httpNatPort = isHttps ? 80 : port;
       httpsNatPort = isHttps ? port : 443;
       let host = u.hostname;
       if (host && !/^(\d{1,3}\.){3}\d{1,3}$/.test(host)) host = await resolveIpv4(host);

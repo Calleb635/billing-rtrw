@@ -2617,6 +2617,7 @@ function startIsolationPage(billingPort) {
     return;
   }
 
+  const isolation = require('./services/isolationPage');
   const page = express();
   const directory = path.join(__dirname, 'isolir-page');
   page.disable('x-powered-by');
@@ -2624,11 +2625,26 @@ function startIsolationPage(billingPort) {
     res.set('Cache-Control', 'no-store');
     next();
   });
-  page.get(['/', '/error.html'], (req, res) => {
+  page.use((req, res, next) => {
+    const local = isolation.cleanIp(req.socket.localAddress);
+    let hostname = local.includes(':') ? '[' + local + ']' : local;
+    try {
+      const configured = String(getSetting('app_url', '') || '').trim();
+      if (configured) hostname = new URL(configured.includes('://') ? configured : 'http://' + configured).hostname;
+    } catch (_) {}
+    const aliases = [hostname, local, 'localhost', '127.0.0.1'].map(host => host + ':' + port);
+    if (!aliases.includes(req.get('host'))) return res.redirect(302, 'http://' + hostname + ':' + port + '/');
+    next();
+  });
+  page.get(['/', '/error.html'], async (req, res, next) => {
     res.set('Content-Security-Policy', "sandbox allow-popups allow-popups-to-escape-sandbox; script-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'");
-    const html = db.getAppSetting('isolation_page_html');
-    if (typeof html === 'string') return res.type('html').send(html);
-    return res.sendFile(path.join(directory, 'error.html'));
+    res.set('Referrer-Policy', 'no-referrer');
+    try {
+      const customer = await isolation.lookupCustomer(req.socket.remoteAddress).catch(() => null);
+      if (customer?.active) return res.type('text').send('Layanan Anda tidak sedang diisolir.');
+      const html = db.getAppSetting('isolation_page_html') ?? fs.readFileSync(path.join(directory, 'error.html'), 'utf8');
+      return res.type('html').send(isolation.renderPage(html, customer));
+    } catch (err) { return next(err); }
   });
   page.use(express.static(directory, { index: false, redirect: false }));
   page.use((req, res) => {

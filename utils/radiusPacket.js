@@ -57,6 +57,7 @@ const MIKROTIK_VSAS = {
   XMIT_LIMIT: 2,
   GROUP: 3,
   RATE_LIMIT: 8,
+  ADDRESS_LIST: 19,
   REALM: 9
 };
 

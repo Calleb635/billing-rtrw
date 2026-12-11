@@ -26,6 +26,7 @@
         <div class="card-bd">
           <input type="hidden" name="token" value="<%= token %>">
           <table class="dtbl"><thead><tr><th>Bagian</th><th>Isi halaman</th></tr></thead><tbody id="fields"></tbody></table>
+          <p class="hint">Identitas pelanggan dan total tagihan belum lunas diisi oleh billing. Bagian ini ditambahkan otomatis saat halaman ditampilkan.</p>
           <details style="margin:16px 0"><summary>Edit HTML dan CSS</summary>
             <textarea class="fc source" rows="14" id="html" name="html" aria-label="Kode HTML dan CSS" required><%= html %></textarea>
           </details>
@@ -44,15 +45,17 @@ const preview = document.getElementById('preview');
 const fields = document.getElementById('fields');
 const parts = [
   ['Nama ISP', '.isp-title'], ['Status', '.badge'], ['Judul', 'h1'], ['Pesan', '.desc'],
-  ['Identitas pelanggan', '.info-grid > div:first-child .meta-val'],
-  ['Total tagihan', '.info-grid > div:nth-child(2) .meta-val'],
   ['Metode pembayaran', '.pay-item'],
   ['Teks tombol', '.btn-wa'], ['Tautan WhatsApp', '.btn-wa', 'href'], ['Catatan', '.footer']
 ];
 let timer;
 function updatePreview() {
   clearTimeout(timer);
-  timer = setTimeout(() => { preview.srcdoc = source.value; }, 200);
+  timer = setTimeout(() => { const doc = new DOMParser().parseFromString(source.value, 'text/html');
+    const panel = doc.querySelector('.info-grid') || doc.body.appendChild(doc.createElement('div'));
+    panel.className = 'info-grid';
+    panel.innerHTML = '<div><div class="meta-label">Identitas pelanggan</div><div class="meta-val">Contoh pelanggan (#1)</div></div><div><div class="meta-label">Total tagihan belum lunas</div><div class="meta-val">Rp 150.000</div></div>';
+    preview.srcdoc = '<!doctype html>' + doc.documentElement.outerHTML; }, 200);
 }
 function readSource() {
   const doc = new DOMParser().parseFromString(source.value, 'text/html');

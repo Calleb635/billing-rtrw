@@ -212,6 +212,8 @@ function handleAuthMessage(msg, rinfo) {
       return;
     } else {
       const isolirAttrs = [
+        { type: ATTR_TYPES.VENDOR_SPECIFIC, vendorId: MIKROTIK_VENDOR_ID,
+          vendorType: MIKROTIK_VSAS.ADDRESS_LIST, value: 'LIST_ISOLIR' },
         { type: ATTR_TYPES.SERVICE_TYPE, value: 2 },
         { type: ATTR_TYPES.FRAMED_PROTOCOL, value: 1 }
       ];

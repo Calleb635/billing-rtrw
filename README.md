@@ -217,6 +217,10 @@ Proses billing juga menyajikan halaman isolir melalui HTTP. Jika billing berjala
 
 Tampilan berasal dari `isolir-page/error.html`. Simpan gambar dan CSS lokal di dalam direktori yang sama sesuai path pada HTML. File disajikan sebagai HTML statis. Variabel template khusus RouterOS perlu diganti dengan teks atau URL yang sesuai jika menyalin halaman dari MikroTik.
 
+Identitas dan total tagihan belum lunas diambil dari database berdasarkan alamat sumber dan sesi PPPoE/Hotspot aktif atau IP statis pelanggan. Pertahankan IP sumber pelanggan pada jalur ke port isolir (tanpa masquerade atau reverse proxy). Jika identitas tidak dapat dipastikan, halaman menampilkan pemberitahuan umum.
+
+Setelah mengatur IP server pada app_url dan port isolir, terapkan kembali Setup Firewall pada setiap router. Aturan HTTP untuk LIST_ISOLIR memakai port isolir. Untuk pelanggan RADIUS gunakan mode isolir yang mengizinkan sesi dengan profil/pool isolir. Pengalihan berlaku saat pelanggan membuat koneksi HTTP baru.
+
 Agar pelanggan terisolir melihat halaman ini, arahkan trafik HTTP dari pool isolir di MikroTik ke alamat server dan port isolir. Pastikan pelanggan di pool tersebut dapat menjangkau port tujuan.
 
 ## Akses portal (setelah server jalan)
