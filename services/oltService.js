@@ -68,6 +68,17 @@ const BRAND_PROFILES = {
   ],
   hsgq: [
     {
+      name: 'HSGQ_GPON_50224',
+      probe_oid: '1.3.6.1.4.1.50224.3.12.2.1.15',
+      status_table: '1.3.6.1.4.1.50224.3.12.2.1.3',
+      name_table: '1.3.6.1.4.1.50224.3.12.2.1.2',
+      sn_table: '1.3.6.1.4.1.50224.3.12.2.1.15',
+      distance_table: '1.3.6.1.4.1.50224.3.12.2.1.19',
+      distance_tenths_meter: false,
+      firmware_table: '1.3.6.1.4.1.50224.3.12.2.1.13',
+      uptime_table: '1.3.6.1.4.1.50224.3.12.2.1.23'
+    },
+    {
       name: 'HSGQ_EPON',
       status_table: '1.3.6.1.4.1.3320.101.10.1.1.26',
       name_table:   '1.3.6.1.4.1.3320.101.10.1.1.79',
@@ -1927,7 +1938,9 @@ async function getOltStatsInternal(id, full = false) {
 
         const detectedBrandKey = activeProfile.__brandKey || brandKey;
         stats.activeProfile = activeProfile;
-        stats.systemOids = SYSTEM_OIDS[detectedBrandKey] || null;
+        stats.systemOids = activeProfile.name === 'HSGQ_GPON_50224'
+          ? { cpu: '1.3.6.1.4.1.50224.3.1.1.17.0', ram: '1.3.6.1.4.1.50224.3.1.1.18.0' }
+          : SYSTEM_OIDS[detectedBrandKey] || null;
         stats.cardOids = CARD_OIDS[detectedBrandKey] || null;
         stats.snmpConfig = {
           host: olt.host,
@@ -1935,10 +1948,16 @@ async function getOltStatsInternal(id, full = false) {
           community: olt.snmp_community || 'public',
           brand: olt.brand
         };
-        const onlineVals = getOnlineValues(detectedBrandKey, activeProfile);
+        const nativeHsgq = activeProfile.name === 'HSGQ_GPON_50224';
+        const onlineVals = nativeHsgq ? [1] : getOnlineValues(detectedBrandKey, activeProfile);
 
         // Start system metrics concurrently
-        const systemMetricsPromise = fetchSystemMetrics(session, detectedBrandKey, stats, olt);
+        const systemMetricsPromise = nativeHsgq
+          ? snmpGet(session, [stats.systemOids.cpu, stats.systemOids.ram]).then(([cpu, ram]) => {
+              if (cpu != null) stats.cpu = String(cpu) + '%';
+              if (ram != null) stats.ram = String(ram) + '%';
+            })
+          : fetchSystemMetrics(session, detectedBrandKey, stats, olt);
 
         // 4. Mode Counter (ZTE)
         if (activeProfile.is_counter) {
@@ -1962,7 +1981,7 @@ async function getOltStatsInternal(id, full = false) {
           slowWalk(session, activeProfile.name_table)
         ]);
 
-        let snMap = {};
+        let snMap = nativeHsgq ? await slowWalk(session, activeProfile.sn_table) : {};
         let rxMap = {};
         let txMap = {};
         let distMap = {};
@@ -2073,9 +2092,9 @@ async function getOltStatsInternal(id, full = false) {
           } else {
             // --- Standard path for all other brands ---
             const tasks = [];
-            tasks.push(() => fetchCardMetrics(session, detectedBrandKey, stats));
+            if (!nativeHsgq) tasks.push(() => fetchCardMetrics(session, detectedBrandKey, stats));
             tasks.push(() => fetchUnauthOnus(session, activeProfile, stats));
-            tasks.push(() => pickSnTable(session, activeProfile).then(res => snMap = res.map || {}));
+            if (!nativeHsgq) tasks.push(() => pickSnTable(session, activeProfile).then(res => snMap = res.map || {}));
             if (activeProfile.rx_power_table) {
               tasks.push(() => slowWalk(session, activeProfile.rx_power_table).then(res => rxMap = res));
             }
@@ -2112,7 +2131,7 @@ async function getOltStatsInternal(id, full = false) {
 
         await systemMetricsPromise;
 
-        const allIndices = new Set([...Object.keys(statusMap), ...Object.keys(nameMap)]);
+        const allIndices = new Set([...Object.keys(statusMap), ...Object.keys(nameMap), ...(nativeHsgq ? Object.keys(snMap) : [])]);
         stats.onus_total = allIndices.size;
         
         const onus = [];
@@ -2142,7 +2161,9 @@ async function getOltStatsInternal(id, full = false) {
           const fwVal = getByIdx(fwMap, idx);
           const upVal = getByIdx(upMap, idx);
 
-          const sn   = snVal ? decodeSn(snVal) : '-';
+          const sn = nativeHsgq && Buffer.isBuffer(snVal) && snVal.length === 8
+            ? snVal.toString('ascii', 0, 4) + snVal.toString('hex', 4).toUpperCase()
+            : (snVal ? decodeSn(snVal) : '-');
           const rx   = decodeRxPower(detectedBrandKey, rxVal);
           const tx   = decodeRxPower(detectedBrandKey, txVal);
           const distInt = bufferToInt(distVal);
@@ -2155,8 +2176,9 @@ async function getOltStatsInternal(id, full = false) {
           const onuUptime = upVal ? decodeUptime(bufferToInt(upVal)) : '-';
           const onuId = hiosoOnuIdFromIndex(idx);
           
+          const statusKnown = !nativeHsgq || stInt === 0 || stInt === 1;
           if (isUp) stats.onus_online++;
-          else stats.onus_offline++;
+          else if (statusKnown) stats.onus_offline++;
 
           if (rx !== 'N/A') {
             const n = parseFloat(rx);
@@ -2175,8 +2197,8 @@ async function getOltStatsInternal(id, full = false) {
               id: onuId || '-',
               name,
               sn,
-              status: isUp ? 'Online' : 'Offline',
-              offline_reason: isUp ? null : (offlineReason || null),
+              status: statusKnown ? (isUp ? 'Online' : 'Offline') : 'Tidak diketahui',
+              offline_reason: isUp || !statusKnown ? null : (offlineReason || null),
               tx: txShown,
               rx: rxShown,
               distance,

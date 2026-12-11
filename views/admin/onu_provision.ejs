@@ -741,18 +741,22 @@ async function scanConfiguredONUs() {
       headers: { 'Content-Type': 'application/json' }
     });
     
+    if (!response.headers.get('content-type')?.includes('application/json')) {
+      throw new Error(response.redirected ? 'Sesi admin berakhir. Silakan masuk kembali.' : 'Server gagal memuat daftar ONU (HTTP ' + response.status + ').');
+    }
     const data = await response.json();
+    if (!response.ok || !data.success) throw new Error(data.error || 'Gagal membaca daftar ONU.');
     
     if (data.success && data.onus && data.onus.length > 0) {
       let html = '';
       data.onus.forEach(onu => {
-        const vendorClass = (onu.vendor || 'ZTE').toLowerCase();
+        const vendorClass = String(onu.vendor || 'unknown').toLowerCase();
         html += `
           <div class="onu-card">
             <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:12px">
               <div>
-                <span class="vendor-badge vendor-${vendorClass}">${onu.vendor || 'ZTE'}</span>
-                <span class="onu-status ${onu.status.toLowerCase() === 'online' ? 'online' : 'offline'}">${onu.status}</span>
+                <span class="vendor-badge vendor-${vendorClass}">${onu.vendor || '—'}</span>
+                <span class="onu-status ${String(onu.status || '').toLowerCase() === 'online' ? 'online' : 'offline'}">${onu.status}</span>
                 <span style="margin-left: 8px; font-weight: 700; color: #e2e8f0;">${onu.name}</span>
               </div>
               <div style="display:flex;gap:6px">
@@ -808,11 +812,10 @@ async function scanConfiguredONUs() {
       });
       listDiv.innerHTML = html;
     } else {
-      const errorMsg = data.error || 'Tidak ada ONU terkonfigurasi yang ditemukan';
-      listDiv.innerHTML = `<div class="hint" style="text-align:center;padding:40px"><i class="bi bi-info-circle" style="font-size:32px;color:#f59e0b"></i><p>\${errorMsg}</p></div>`;
+      listDiv.textContent = 'Tidak ada ONU terkonfigurasi yang ditemukan.';
     }
   } catch (error) {
-    listDiv.innerHTML = '<div class="alert alert-d"><i class="bi bi-exclamation-circle"></i> Error: ' + error.message + '</div>';
+    listDiv.textContent = 'Gagal memuat ONU terkonfigurasi. ' + error.message;
   }
 }
 

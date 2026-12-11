@@ -7997,8 +7997,10 @@ router.post('/onu-provision/scan-configured', requireAdminSession, restrictToAdm
       });
     }
     
-    const oltSvc = require('../services/oltService');
     const stats = await oltSvc.getOltStats(olt.id, true);
+    if (!stats || stats.error) {
+      return res.json({ success: false, error: stats?.error || 'OLT tidak ditemukan.' });
+    }
     
     res.json({ success: true, onus: stats.onus || [], oltId: olt.id });
   } catch (error) {
