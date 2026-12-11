@@ -1,0 +1,48 @@
+name: Uji instalasi Ubuntu 22.04
+on:
+  push:
+    branches: ['test/ubuntu-2204-install-62af1c2']
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install billing di Ubuntu kosong
+        run: |
+          docker run -d --name billing -p 127.0.0.1:3001:3001 -v "$PWD:/billing:ro" ubuntu:22.04 sleep infinity
+          docker exec billing bash -ec '
+            . /etc/os-release
+            test "$VERSION_ID" = 22.04
+            if command -v node || command -v npm || command -v pm2; then exit 1; fi
+            cp -r /billing /tmp/billing
+            cd /tmp/billing
+            DEBIAN_FRONTEND=noninteractive bash install.sh
+          '
+      - name: Verifikasi executable npm, daemon PM2, dan billing
+        run: |
+          docker exec billing bash -ec '
+            cd /tmp/billing
+            . /root/.nvm/nvm.sh
+            nvm use 24
+            expected=$(node -p process.execPath)
+            npm_node=$(npm run --silent env | sed -n "s/^npm_node_execpath=//p")
+            pm2_node=$(readlink -f "/proc/$(cat /root/.pm2/pm2.pid)/exe")
+            app_node=$(readlink -f "/proc/$(pm2 pid billing-rtrw)/exe")
+            echo "Node $(node -v) | npm $npm_node | PM2 $pm2_node | billing $app_node"
+            test "$expected" = "$npm_node"
+            test "$expected" = "$pm2_node"
+            test "$expected" = "$app_node"
+          '
+          curl -fsSL http://localhost:3001/admin | grep -F 'id="login-username"' >/dev/null
+      - name: Pratinjau halaman login
+        run: |
+          google-chrome --headless --no-sandbox --disable-dev-shm-usage --window-size=1440,900 --virtual-time-budget=5000 --screenshot="$PWD/login-admin.png" http://localhost:3001/admin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pratinjau-login-admin
+          path: login-admin.png
