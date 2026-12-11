@@ -10,7 +10,8 @@
   <link rel="stylesheet" href="/css/admin.css">
   <style>
     body {
-      background: radial-gradient(circle at top right, #1e1b4b, #0d1117);
+      min-height: 100vh;
+      background: radial-gradient(ellipse at top left, #164e63, transparent 55%), radial-gradient(ellipse at bottom right, #312e81, transparent 60%), #101827;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -24,7 +25,7 @@
     }
 
     .login-card {
-      background: rgba(22, 27, 34, 0.8);
+      background: #101e30;
       backdrop-filter: blur(12px);
       border: 1px solid rgba(255, 255, 255, 0.08);
       border-radius: 20px;
@@ -40,7 +41,7 @@
     .login-icon {
       width: 64px;
       height: 64px;
-      background: linear-gradient(135deg, var(--primary), #818cf8);
+      background: linear-gradient(135deg, #0e7490, #4338ca);
       border-radius: 16px;
       display: flex;
       align-items: center;
@@ -51,7 +52,7 @@
     }
 
     .login-title {
-      font-size: 20px;
+      font-size: clamp(22px, 4vw, 30px);
       font-weight: 700;
       color: #fff;
       margin-bottom: 4px;
@@ -61,6 +62,11 @@
       font-size: 13px;
       color: var(--muted);
     }
+
+    .login-card .fl, .login-icon { color: #eef6ff; }
+    .login-card .back-btn, .login-sub { color: #adc4d7; }
+    .login-card .btn-p { background: linear-gradient(110deg, #0e7490, #4338ca); color: white; }
+    @media (prefers-reduced-motion: reduce) { .login-box { animation: none; } }
 
     @keyframes fadeIn {
       from {
@@ -126,18 +132,18 @@
 
           <form method="POST" action="/admin/login">
             <div class="fg">
-              <label class="fl"><%= t('admin.login.username', 'Username') %></label>
+              <label class="fl" for="login-username"><%= t('admin.login.username', 'Username') %></label>
               <div style="position:relative">
                 <i class="bi bi-person" style="position:absolute;left:13px;top:10px;color:var(--muted)"></i>
-                <input class="fc" name="username" placeholder="admin" required style="padding-left:40px">
+                <input class="fc" id="login-username" name="username" autocomplete="username" placeholder="admin" required style="padding-left:40px">
               </div>
             </div>
 
             <div class="fg" style="margin-bottom:24px">
-              <label class="fl"><%= t('admin.login.password', 'Password') %></label>
+              <label class="fl" for="login-password"><%= t('admin.login.password', 'Password') %></label>
               <div style="position:relative">
                 <i class="bi bi-key" style="position:absolute;left:13px;top:10px;color:var(--muted)"></i>
-                <input class="fc" type="password" name="password" placeholder="••••••••" required
+                <input class="fc" type="password" id="login-password" name="password" autocomplete="current-password" placeholder="••••••••" required
                   style="padding-left:40px">
               </div>
             </div>

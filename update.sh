@@ -17,17 +17,8 @@ NC='\033[0m'
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
-# Muat NVM / Node / PM2 ke PATH jika belum ada
-if ! command -v pm2 &>/dev/null; then
-  export NVM_DIR="$HOME/.nvm"
-  [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh" 2>/dev/null || true
-  if [ -d "$HOME/.nvm/versions/node" ]; then
-    LATEST_NODE=$(ls -1d "$HOME/.nvm/versions/node"/* 2>/dev/null | tail -n 1)
-    if [ -n "$LATEST_NODE" ] && [ -d "$LATEST_NODE/bin" ]; then
-      export PATH="$LATEST_NODE/bin:$PATH"
-    fi
-  fi
-fi
+set -o pipefail
+. scripts/use-node24.sh
 
 echo ""
 echo -e "${CYAN}${BOLD}╔══════════════════════════════════════════════════╗${NC}"
@@ -70,32 +61,25 @@ git update-index --skip-worktree data/wa-lid-map.json 2>/dev/null || true
 # 4. Cek apakah package.json mengalami perubahan
 PKG_CHANGED=false
 if [ "$HEAD_BEFORE" != "old" ] && [ "$HEAD_BEFORE" != "$HEAD_AFTER" ]; then
-  if git diff --name-only "$HEAD_BEFORE" "$HEAD_AFTER" 2>/dev/null | grep -q "package.json"; then
+  if git diff --name-only "$HEAD_BEFORE" "$HEAD_AFTER" 2>/dev/null | grep -Eq '^(package(-lock)?\.json|\.npmrc)$'; then
     PKG_CHANGED=true
   fi
 fi
 
 # 5. Update npm HANYA jika package.json berubah
-if [ "$PKG_CHANGED" = true ]; then
-  echo -e "${YELLOW}[INFO]${NC} Deteksi perubahan package.json. Memperbarui dependensi NPM..."
-  UV_THREADPOOL_SIZE=2 npm install --omit=dev --no-audit --no-fund --prefer-offline
-  echo -e "${GREEN}[OK]${NC} Dependensi berhasil diperbarui."
-else
-  echo -e "${GREEN}[OK]${NC} package.json tidak berubah. Melewati 'npm install' (Hemat CPU & Cepat)."
+if [ "$PKG_CHANGED" = true ] || ! "$billing_node" -e "new (require('better-sqlite3'))(':memory:').close()" 2>/dev/null; then
+  GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=url.https://github.com/.insteadOf \
+    GIT_CONFIG_VALUE_0=ssh://git@github.com/ "$billing_bin/npm" ci --omit=dev --no-audit --no-fund
 fi
-
-# 6. Reload aplikasi secara halus via PM2
-echo -e "${BLUE}[INFO]${NC} Menerapkan pembaruan ke PM2..."
-if command -v pm2 &>/dev/null; then
-  PM2_APP="billing"
-  if pm2 describe app-customer &>/dev/null; then
-    PM2_APP="app-customer"
-  fi
-  pm2 reload "$PM2_APP" 2>/dev/null || pm2 restart "$PM2_APP" 2>/dev/null || pm2 reload all 2>/dev/null || true
-  echo -e "${GREEN}[OK]${NC} Aplikasi ($PM2_APP) berhasil dimuat ulang oleh PM2."
-else
-  echo -e "${YELLOW}[WARN]${NC} PM2 tidak ditemukan di PATH. Silakan restart service secara manual jika perlu."
-fi
+"$billing_node" -e "new (require('better-sqlite3'))(':memory:').close()"
+if [ ! -x "$billing_bin/pm2" ]; then "$billing_bin/npm" install --global pm2@7; fi
+export BILLING_NODE="$billing_node"
+export BILLING_PM2_NAME=billing-rtrw
+for candidate in billing-rtrw app-customer billing; do
+  if "$billing_bin/pm2" describe "$candidate" >/dev/null 2>&1; then BILLING_PM2_NAME="$candidate"; break; fi
+done
+"$billing_bin/pm2" startOrRestart ecosystem.config.js --only "$BILLING_PM2_NAME" --update-env
+"$billing_bin/pm2" save
 
 echo ""
 echo -e "${GREEN}${BOLD}Pembaruan Aplikasi Selesai dengan Aman!${NC}"

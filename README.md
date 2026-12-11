@@ -6,7 +6,7 @@ Sistem manajemen ISP yang mengintegrasikan **penagihan**, **GenieACS**, **OLT (S
 
 [![GitHub license](https://img.shields.io/github/license/alijayanet/billing-rtrw)](https://github.com/alijayanet/billing-rtrw/blob/main/LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/alijayanet/billing-rtrw)](https://github.com/alijayanet/billing-rtrw/stargazers)
-[![Node.js Version](https://img.shields.io/badge/node-%3E%3D20.0.0-brightgreen)](https://nodejs.org/)
+[![Node.js Version](https://img.shields.io/badge/node-24.x-brightgreen)](https://nodejs.org/)
 
 ---
 
@@ -129,7 +129,7 @@ Sistem manajemen ISP yang mengintegrasikan **penagihan**, **GenieACS**, **OLT (S
 
 ## Ringkasan tech stack
 
-- **Runtime**: Node.js **≥ 20** (disarankan LTS terbaru 20.x)
+- **Runtime**: Node.js **24.x**
 - **Backend**: Express.js
 - **Database**: SQLite lewat **better-sqlite3** (file utama: `database/billing.db` — dibuat/dimigrasi otomatis saat pertama jalan)
 - **Tampilan**: EJS, Bootstrap 5, Bootstrap Icons
@@ -140,18 +140,18 @@ Sistem manajemen ISP yang mengintegrasikan **penagihan**, **GenieACS**, **OLT (S
 
 ## Instalasi
 
-### Prasyarat
-- Node.js **20 atau lebih baru** (`engines` di `package.json`)
-- Akses jaringan ke GenieACS / MikroTik jika fitur tersebut dipakai
+### Ubuntu baru
 
-### Langkah
+Jalankan dengan akun Linux yang akan mengelola PM2. Installer menggunakan NVM untuk memilih Node.js 24, memasang dependensi sesuai lockfile, menguji SQLite, dan menjalankan panel admin.
 
 ```bash
-git clone https://github.com/alijayanet/billing-rtrw.git
+sudo apt-get update && sudo apt-get install -y git
+git clone --branch main https://github.com/Calleb635/billing-rtrw.git
 cd billing-rtrw
-cp env-example.txt .env
-npm install
+bash install.sh
 ```
+
+Jika sudah masuk sebagai root, jalankan perintah apt-get tanpa sudo. Setelah muncul pesan **Billing siap**, buka `http://IP-SERVER:3001/admin` (atau port yang ditampilkan). Untuk terminal baru gunakan `nvm use` dari folder proyek. Untuk mengaktifkan PM2 setelah reboot, jalankan `pm2 startup` dan ikuti perintah systemd yang dicetak untuk akun tersebut.
 
 ### Konfigurasi
 
@@ -173,12 +173,9 @@ npm run dev
 
 Entry point aplikasi adalah **`app-customer.js`** (bukan `app.js`).
 
-### PM2 (proses daemon)
+### PM2
 
-```bash
-npm install pm2 -g
-pm2 start app-customer.js --name billing-rtrw
-```
+Installer menyimpan proses bernama `billing-rtrw`. Periksa dengan `pm2 status` atau `pm2 logs billing-rtrw --lines 30 --nostream`.
 
 ---
 
@@ -287,7 +284,7 @@ Di menu **Setup Server & Printer Bluetooth**, Anda juga dapat menghubungkan prin
 ## Catatan platform
 
 - **Linux (Ubuntu / Armbian)**: pola di atas langsung dipakai.
-- **Windows**: sama (`npm install` / `npm start`); pastikan Node 20+ dan firewall mengizinkan port yang dipakai aplikasi.
+- **Windows**: sama (`npm install` / `npm start`); pastikan Node 24.x dan firewall mengizinkan port yang dipakai aplikasi.
 
 ---
 
