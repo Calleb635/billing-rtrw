@@ -10,6 +10,11 @@
     .editor-layout { display:grid; grid-template-columns:minmax(0, 1fr) minmax(280px, .85fr); gap:18px; align-items:start }
     .editor-layout textarea { width:100%; resize:vertical }
     .editor-layout iframe { display:block; width:100%; height:580px; border:0; background:white }
+    .isolation-guide summary { cursor:pointer; }
+    .isolation-guide h3 { margin:18px 0 6px; font-size:15px; }
+    .isolation-guide p, .isolation-guide li { margin:6px 0; line-height:1.55; }
+    .isolation-guide ol { padding-left:20px; }
+    .isolation-guide pre { overflow-x:auto; padding:10px; background:var(--bg3); border-radius:6px; }
     .source { font-family:monospace; margin:10px 0 }
     @media(max-width:900px) { .editor-layout { grid-template-columns:minmax(0,1fr) } }
   </style>
@@ -20,6 +25,7 @@
   <div class="topbar"><div class="tb-title"><button class="hb-menu" onclick="toggleSidebar()" aria-label="Buka menu"><i class="bi bi-list"></i></button>Halaman Isolir</div></div>
   <main class="page">
     <% if (msg) { %><div class="alert alert-<%= msg.type === 'success' ? 's' : 'd' %>"><%= msg.text %></div><% } %>
+    <%- include('partials/isolation_router_guide', { isolationPort }) %>
     <div class="editor-layout">
       <form class="card" action="/admin/halaman-isolir" method="post">
         <div class="card-hd"><h6>Edit halaman isolir</h6></div>

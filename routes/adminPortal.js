@@ -4169,6 +4169,7 @@ router.get('/halaman-isolir', ...manageIsolationPage, (req, res) => {
   req.session.isolationPageToken ||= randomBytes(24).toString('hex');
   res.render('admin/isolation_page', {
     company: company(), activePage: 'isolation_page', msg: flashMsg(req),
+    isolationPort: Number(process.env.ISOLIR_PORT || 3002),
     html: isolationPage.renderPage(saved ?? fs.readFileSync(path.join(__dirname, '../isolir-page/error.html'), 'utf8'), null),
     token: req.session.isolationPageToken
   });
