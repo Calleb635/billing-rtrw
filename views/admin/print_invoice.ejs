@@ -576,6 +576,12 @@
             <span class="label">Periode Tagihan</span>
             <span class="value"><%= periodStr %></span>
           </div>
+          <% if (invoice.usage_period) { %>
+          <div class="summary-item">
+            <span class="label">Periode pemakaian</span>
+            <span class="value"><%= invoice.usage_period %></span>
+          </div>
+          <% } %>
           <div class="summary-item" style="margin-top:6px;">
             <span class="label">Kasir / Penerima</span>
             <span class="value"><%= invoice.paid_by_name || 'Sistem' %></span>

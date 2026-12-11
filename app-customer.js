@@ -420,7 +420,7 @@ const markInvoicePaidAppendNote = db.prepare(`
 `);
 
 const settleMatchedQrisInvoice = db.transaction((invoice, amount, notifId, note) => {
-  const unpaid = db.prepare("SELECT id, amount, billing_kind, qris_unique_code, qris_amount_unique FROM invoices WHERE customer_id = ? AND status = 'unpaid'").all(invoice.customer_id);
+  const unpaid = db.prepare("SELECT id, amount, billing_kind, qris_unique_code, qris_amount_unique FROM invoices WHERE customer_id = ? AND status = 'unpaid' ORDER BY period_year, period_month, id").all(invoice.customer_id);
   const matched = unpaid.find(item => item.id === invoice.id);
   if (!matched) return [];
   if (Number(matched.qris_amount_unique ?? matched.amount) !== amount) return [];
@@ -432,8 +432,8 @@ const settleMatchedQrisInvoice = db.transaction((invoice, amount, notifId, note)
   for (const item of covered) {
     markInvoicePaidAppendNote.run('QRIS', note, note, notifId || null, item.id);
   }
-  const periods = covered.filter(item => item.billing_kind === 'monthly').length;
-  if (periods) billingSvc.extendPrepaidPeriod(invoice.customer_id, periods);
+  const monthlyIds = covered.filter(item => item.billing_kind === 'monthly').map(item => item.id);
+  if (monthlyIds.length) billingSvc.extendPrepaidPeriod(invoice.customer_id, monthlyIds.length, monthlyIds);
   if (covered.length && notifId) updateWebhookPaymentNotifMatchInvoice.run(invoice.id, notifId);
   return covered;
 });

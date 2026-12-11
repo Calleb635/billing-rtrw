@@ -94,25 +94,68 @@ function computeInvoiceAmountAndMeta(customer, pkg, periodMonth, periodYear) {
   return {
     amount: Math.max(0, Math.round(finalAmount)),
     bumpPromo: usePromo,
+    prorated: prorateEnabled && isFirstEverInvoice && billableDays != null,
     notesAuto
   };
 }
 
-function insertMonthlyInvoice(customerId, pkg, month, year, amount, notes) {
+const usageDateFormat = new Intl.DateTimeFormat('id-ID', {
+  day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'
+});
+
+function invoiceUsagePeriod(customer, pkg, month, year, prorated) {
+  const dateInMonth = (offset, day) => {
+    const last = new Date(Date.UTC(year, Number(month) + offset, 0));
+    last.setUTCDate(Math.min(day, last.getUTCDate()));
+    return last;
+  };
+  const installed = parseInstallYMD(customer.install_date);
+  let start;
+  let end;
+  if (prorated && installed) {
+    start = dateInMonth(0, installed.d);
+    end = dateInMonth(0, 31);
+  } else if (pkg.billing_type === 'prepaid') {
+    const expiry = parseInstallYMD(customer.expired_at);
+    const midMonth = expiry && expiry.d < daysInMonth(expiry.y, expiry.m);
+    const day = customer.prepaid_renewal_day || (midMonth ? expiry.d : null);
+    if (pkg.duration_days > 0) {
+      start = dateInMonth(0, expiry?.d || installed?.d || 1);
+      end = new Date(start);
+      end.setUTCDate(end.getUTCDate() + Number(pkg.duration_days));
+    } else {
+      start = dateInMonth(0, day || 1);
+      end = day ? dateInMonth(1, day) : dateInMonth(0, 31);
+    }
+  } else {
+    const day = Number(customer.isolate_day) || 10;
+    start = dateInMonth(-1, day);
+    end = dateInMonth(0, day);
+    if (installed) {
+      const activation = new Date(Date.UTC(installed.y, installed.m - 1, installed.d));
+      if (activation > start && activation <= end) start = activation;
+    }
+  }
+  return usageDateFormat.format(start) + ' – ' + usageDateFormat.format(end);
+}
+
+function insertMonthlyInvoice(customer, pkg, month, year, amount, notes, prorated = false) {
+  const customerId = customer.id;
+  const period = invoiceUsagePeriod(customer, pkg, month, year, prorated);
   const addons = billingItems.snapshotItems(billingItems.getMonthlyItems(customerId));
   const custom = billingItems.customCharges(customerId).map(billingItems.customLine);
   const items = [{ name: pkg.name || 'Paket Internet', kind: 'package', amount }, ...addons, ...custom];
   const result = db.prepare(`
-    INSERT INTO invoices (customer_id, period_month, period_year, amount, notes, line_items)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `).run(customerId, month, year, billingItems.itemTotal(items), notes, JSON.stringify(items));
+    INSERT INTO invoices (customer_id, period_month, period_year, amount, notes, line_items, usage_period)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(customerId, month, year, billingItems.itemTotal(items), notes, JSON.stringify(items), period);
   db.prepare("DELETE FROM customer_custom_charges WHERE customer_id = ? AND frequency = 'once'").run(customerId);
   return result;
 }
 
 function createMonthlyInvoice(customer, pkg, month, year) {
-  const { amount, bumpPromo, notesAuto } = computeInvoiceAmountAndMeta(customer, pkg, month, year);
-  const result = insertMonthlyInvoice(customer.id, pkg, month, year, amount, notesAuto);
+  const { amount, bumpPromo, notesAuto, prorated } = computeInvoiceAmountAndMeta(customer, pkg, month, year);
+  const result = insertMonthlyInvoice(customer, pkg, month, year, amount, notesAuto, prorated);
   if (bumpPromo) {
     db.prepare('UPDATE customers SET promo_cycles_used = COALESCE(promo_cycles_used, 0) + 1 WHERE id = ?').run(customer.id);
     customer.promo_cycles_used = (Number(customer.promo_cycles_used) || 0) + 1;
@@ -209,6 +252,7 @@ function payInvoicesForCustomerMonths(customerId, year, months, paidByName, note
 
   const payInv = db.prepare(`UPDATE invoices SET status='paid', paid_at=NOW_LOCAL(), paid_by_name=?, notes=? WHERE id=?`);
 
+  const paidInvoiceIds = [];
   const summary = { customerName: customer.name, year: y, paidMonths: [], alreadyPaidMonths: [], createdMonths: [], totalAmount: 0, totalMonths: 0 };
   const run = db.transaction(() => {
     for (const m of selectedMonths) {
@@ -224,6 +268,7 @@ function payInvoicesForCustomerMonths(customerId, year, months, paidByName, note
       }
       const finalNotes = [inv.notes, notes].filter(Boolean).join(' | ');
       payInv.run(paidByName || 'Admin', finalNotes, inv.id);
+      paidInvoiceIds.push(inv.id);
       summary.paidMonths.push(m);
       summary.totalAmount += Number(inv.amount) || 0;
       summary.totalMonths += 1;
@@ -232,7 +277,7 @@ function payInvoicesForCustomerMonths(customerId, year, months, paidByName, note
   run.immediate();
 
   if (summary.totalMonths > 0) {
-    renewCustomerPrepaidValidity(cid, summary.totalMonths);
+    renewCustomerPrepaidValidity(cid, summary.totalMonths, paidInvoiceIds);
   }
 
   return summary;
@@ -363,7 +408,7 @@ function getInvoiceById(id) {
 }
 
 // Database-only step so invoice settlement and prepaid validity can commit together.
-const settlePrepaidPeriod = db.transaction((customerId, multiplier) => {
+const settlePrepaidPeriod = db.transaction((customerId, multiplier, invoiceIds) => {
   const customer = db.prepare(`
     SELECT c.*, p.billing_type, p.duration_days
     FROM customers c
@@ -383,6 +428,16 @@ const settlePrepaidPeriod = db.transaction((customerId, multiplier) => {
     const baseDate = /^\d{4}-\d{2}-\d{2}$/.test(expiry) && expiry > today ? expiry : today;
     const periods = Math.max(1, parseInt(multiplier, 10) || 1);
     newExpiredAt = calculateExpiredAt(baseDate, customer.duration_days, periods);
+    if (invoiceIds.length) {
+      const updatePeriod = db.prepare('UPDATE invoices SET usage_period=? WHERE id=? AND customer_id=?');
+      let start = new Date(baseDate + 'T00:00:00Z');
+      for (const invoiceId of invoiceIds) {
+        const end = new Date(start);
+        end.setUTCDate(end.getUTCDate() + Number(customer.duration_days));
+        updatePeriod.run(usageDateFormat.format(start) + ' – ' + usageDateFormat.format(end), invoiceId, customerId);
+        start = end;
+      }
+    }
   } else {
     const period = db.prepare(`
       SELECT period_year, period_month FROM invoices
@@ -407,13 +462,13 @@ const settlePrepaidPeriod = db.transaction((customerId, multiplier) => {
   return { customer, newExpiredAt };
 });
 
-function extendPrepaidPeriod(customerId, multiplier = 1) {
-  return settlePrepaidPeriod.immediate(customerId, multiplier);
+function extendPrepaidPeriod(customerId, multiplier = 1, invoiceIds = []) {
+  return settlePrepaidPeriod.immediate(customerId, multiplier, invoiceIds);
 }
 
-function renewCustomerPrepaidValidity(customerId, multiplier = 1) {
+function renewCustomerPrepaidValidity(customerId, multiplier = 1, invoiceIds = []) {
   try {
-    const renewal = extendPrepaidPeriod(customerId, multiplier);
+    const renewal = extendPrepaidPeriod(customerId, multiplier, invoiceIds);
     if (!renewal) return null;
     const { customer, newExpiredAt } = renewal;
 
@@ -468,7 +523,7 @@ function markAsPaid(invoiceId, paidByName, notes, actor = null) {
   `).run(paidByName || 'Admin', finalNotes, invId);
 
   if (result.changes > 0 && existing.customer_id && existing.billing_kind === 'monthly') {
-    renewCustomerPrepaidValidity(existing.customer_id, 1);
+    renewCustomerPrepaidValidity(existing.customer_id, 1, [invId]);
 
     // Auto-unisolate pascabayar jika semua tagihan sudah lunas
     try {
@@ -763,7 +818,7 @@ function applyInstallProrataCatchUpInvoice(customerId) {
   const finalAmount = baseAmount + taxAmount;
   const notesAuto = `AUTO: ${metaParts.join(' | ')}`;
 
-  const r = insertMonthlyInvoice(cid, pkg, periodMonth, periodYear, finalAmount, notesAuto);
+  const r = insertMonthlyInvoice(customer, pkg, periodMonth, periodYear, finalAmount, notesAuto, true);
   const invoice = db.prepare('SELECT amount FROM invoices WHERE id = ?').get(r.lastInsertRowid);
 
   return {

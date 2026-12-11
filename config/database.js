@@ -1254,6 +1254,10 @@ const migrateBillingItems = db.transaction(() => {
 });
 migrateBillingItems.immediate();
 
+if (!db.prepare('PRAGMA table_info(invoices)').all().some(column => column.name === 'usage_period')) {
+  db.exec('ALTER TABLE invoices ADD COLUMN usage_period TEXT');
+}
+
 module.exports = db;
 module.exports.getAppSetting = getAppSetting;
 module.exports.saveAppSetting = saveAppSetting;
