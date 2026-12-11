@@ -138,18 +138,12 @@
             </div>
           </div>
 
-          <fieldset class="fg" style="margin-bottom:12px">
-            <legend class="fl">Hari pengingat</legend>
+          <div class="fg" style="margin-bottom:12px">
             <input type="hidden" name="schedule_present" value="1">
-            <div style="display:flex;gap:14px;flex-wrap:wrap">
-              <% reminderPresets.forEach(day => { %>
-                <label><input type="checkbox" name="reminder_days" value="<%= day %>" <%= reminderDays.includes(day) ? 'checked' : '' %>> H-<%= day %></label>
-              <% }) %>
-            </div>
-            <label class="fl" for="custom-days" style="margin-top:8px">Hari tambahan (1–365)</label>
-            <input class="fc" id="custom-days" name="custom_days" placeholder="Contoh: 2, 10, 21" value="<%= reminderDays.filter(day => !reminderPresets.includes(day)).join(', ') %>">
-            <small class="text-muted">Boleh pilih beberapa hari. Kosongkan semua untuk jadwal bawaan: H-1 pascabayar, H-2 dan H-1 prabayar.</small>
-          </fieldset>
+            <label class="fl" for="custom-days">Hari pengingat (custom)</label>
+            <input class="fc" type="text" id="custom-days" name="custom_days" aria-describedby="custom-days-help" placeholder="H-5, H-7, H-14" value="<%= reminderDays.map(day => 'H-' + day).join(', ') %>">
+            <small class="text-muted" id="custom-days-help">Ketik jumlah hari dari 1 sampai 365, pisahkan dengan koma. Kosongkan untuk memakai jadwal bawaan (H-1 untuk pascabayar, H-2 dan H-1 untuk prabayar).</small>
+          </div>
 
           <div class="form-row" style="margin-bottom: 12px;">
             <div class="fg">
