@@ -2624,7 +2624,12 @@ function startIsolationPage(billingPort) {
     res.set('Cache-Control', 'no-store');
     next();
   });
-  page.get('/', (req, res) => res.sendFile(path.join(directory, 'error.html')));
+  page.get(['/', '/error.html'], (req, res) => {
+    res.set('Content-Security-Policy', "sandbox allow-popups allow-popups-to-escape-sandbox; script-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'");
+    const html = db.getAppSetting('isolation_page_html');
+    if (typeof html === 'string') return res.type('html').send(html);
+    return res.sendFile(path.join(directory, 'error.html'));
+  });
   page.use(express.static(directory, { index: false, redirect: false }));
   page.use((req, res) => {
     if (req.method === 'GET' && req.accepts('html') && !path.extname(req.path)) {

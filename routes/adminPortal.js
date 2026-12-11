@@ -4161,6 +4161,33 @@ router.post('/sidebar-settings', requireAdminSession, restrictToAdmin, express.u
   res.redirect('/admin/sidebar-settings');
 });
 
+const manageIsolationPage = [requireAdminSession, restrictToAdmin, requireSidebarMenuAccess('isolation_page')];
+
+router.get('/halaman-isolir', ...manageIsolationPage, (req, res) => {
+  const saved = db.getAppSetting('isolation_page_html');
+  req.session.isolationPageToken ||= randomBytes(24).toString('hex');
+  res.render('admin/isolation_page', {
+    company: company(), activePage: 'isolation_page', msg: flashMsg(req),
+    html: saved ?? fs.readFileSync(path.join(__dirname, '../isolir-page/error.html'), 'utf8'),
+    token: req.session.isolationPageToken
+  });
+});
+
+router.post('/halaman-isolir', ...manageIsolationPage, express.urlencoded({ extended: false }), (req, res) => {
+  if (!req.session.isolationPageToken || req.body.token !== req.session.isolationPageToken) {
+    return res.status(403).send('Muat ulang editor sebelum menyimpan.');
+  }
+  const html = req.body.html;
+  if (typeof html !== 'string' || !html.trim() || Buffer.byteLength(html) > 65536) {
+    return res.status(400).send('Isi halaman dengan HTML hingga 64 KB.');
+  }
+  const saved = db.saveAppSetting('isolation_page_html', html);
+  req.session._msg = saved
+    ? { type: 'success', text: 'Halaman isolir sudah diterbitkan.' }
+    : { type: 'error', text: 'Halaman isolir gagal disimpan.' };
+  res.redirect('/admin/halaman-isolir');
+});
+
 router.get('/settings', requireAdminSession, requireSidebarMenuAccess('settings'), (req, res) => {
   const settings = getSettings();
   const protocol = req.headers['x-forwarded-proto'] || req.protocol;

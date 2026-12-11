@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Halaman Isolir | <%= company %></title>
+  <link rel="stylesheet" href="/css/admin.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+  <style>
+    .editor-layout { display:grid; grid-template-columns:minmax(0, 1fr) minmax(280px, .85fr); gap:18px; align-items:start }
+    .editor-layout textarea { width:100%; resize:vertical }
+    .editor-layout iframe { display:block; width:100%; height:580px; border:0; background:white }
+    .source { font-family:monospace; margin:10px 0 }
+    @media(max-width:900px) { .editor-layout { grid-template-columns:minmax(0,1fr) } }
+  </style>
+</head>
+<body>
+<%- include('partials/sidebar', {activePage, company}) %>
+<div class="mw">
+  <div class="topbar"><div class="tb-title"><button class="hb-menu" onclick="toggleSidebar()" aria-label="Buka menu"><i class="bi bi-list"></i></button>Halaman Isolir</div></div>
+  <main class="page">
+    <% if (msg) { %><div class="alert alert-<%= msg.type === 'success' ? 's' : 'd' %>"><%= msg.text %></div><% } %>
+    <div class="editor-layout">
+      <form class="card" action="/admin/halaman-isolir" method="post">
+        <div class="card-hd"><h6>Edit halaman isolir</h6></div>
+        <div class="card-bd">
+          <input type="hidden" name="token" value="<%= token %>">
+          <table class="dtbl"><thead><tr><th>Bagian</th><th>Isi halaman</th></tr></thead><tbody id="fields"></tbody></table>
+          <details style="margin:16px 0"><summary>Edit HTML dan CSS</summary>
+            <textarea class="fc source" rows="14" id="html" name="html" aria-label="Kode HTML dan CSS" required><%= html %></textarea>
+          </details>
+          <button class="btn btn-p" type="submit">Simpan dan terbitkan</button>
+        </div>
+      </form>
+      <section class="card"><div class="card-hd"><h6>Pratinjau</h6></div>
+        <iframe id="preview" sandbox="" referrerpolicy="no-referrer" title="Pratinjau halaman isolir"></iframe>
+      </section>
+    </div>
+  </main>
+</div>
+<script>
+const source = document.getElementById('html');
+const preview = document.getElementById('preview');
+const fields = document.getElementById('fields');
+const parts = [
+  ['Nama ISP', '.isp-title'], ['Status', '.badge'], ['Judul', 'h1'], ['Pesan', '.desc'],
+  ['Identitas pelanggan', '.info-grid > div:first-child .meta-val'],
+  ['Total tagihan', '.info-grid > div:nth-child(2) .meta-val'],
+  ['Metode pembayaran', '.pay-item'],
+  ['Teks tombol', '.btn-wa'], ['Tautan WhatsApp', '.btn-wa', 'href'], ['Catatan', '.footer']
+];
+let timer;
+function updatePreview() {
+  clearTimeout(timer);
+  timer = setTimeout(() => { preview.srcdoc = source.value; }, 200);
+}
+function readSource() {
+  const doc = new DOMParser().parseFromString(source.value, 'text/html');
+  fields.replaceChildren();
+  for (const [label, selector, attribute] of parts) {
+    const element = doc.querySelector(selector);
+    const node = selector === '.pay-item' ? element?.querySelector('strong') || element : element;
+    if (!node) continue;
+    const row = fields.insertRow();
+    const caption = document.createElement('label');
+    const input = document.createElement('textarea');
+    input.id = 'field-' + row.rowIndex;
+    input.rows = label === 'Pesan' ? 3 : 2;
+    input.className = 'fc';
+    input.value = attribute ? node.getAttribute(attribute) || '' : node.textContent.trim();
+    caption.htmlFor = input.id;
+    caption.textContent = label;
+    row.insertCell().append(caption);
+    row.insertCell().append(input);
+    input.addEventListener('input', () => {
+      if (attribute) node.setAttribute(attribute, input.value);
+      else node.textContent = input.value;
+      source.value = '<!doctype html>\n' + doc.documentElement.outerHTML;
+      updatePreview();
+    });
+  }
+  updatePreview();
+}
+source.addEventListener('input', readSource);
+readSource();
+</script>
+</body>
+</html>
