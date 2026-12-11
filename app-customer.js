@@ -1201,7 +1201,8 @@ app.post('/api/webhook/v1/payment-notif', multer().any(), async (req, res) => {
             if (covered.length) {
               matchedInvoiceId = invId;
               if (custId > 0 && covered.some(item => item.billing_kind === 'monthly') &&
-                  ['suspended', 'isolated', 'isolir'].includes(inv.customer_status) && billingSvc.countUnpaidMonthlyInvoices(custId) === 0) {
+                  ['suspended', 'isolated', 'isolir'].includes(inv.customer_status) && billingSvc.countUnpaidMonthlyInvoices(custId) === 0 &&
+                  !billingSvc.hasExpiredPrepaidAccess(custId)) {
                 try { await customerSvc.activateCustomer(custId, 'active', { manual: true }); } catch (e) {
                   logger.error(`[WEBHOOK][payment-notif] Activate customer failed: ${e.message}`);
                 }

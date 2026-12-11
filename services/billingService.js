@@ -363,7 +363,7 @@ function getInvoiceById(id) {
 }
 
 // Database-only step so invoice settlement and prepaid validity can commit together.
-function extendPrepaidPeriod(customerId, multiplier = 1) {
+const settlePrepaidPeriod = db.transaction((customerId, multiplier) => {
   const customer = db.prepare(`
     SELECT c.*, p.billing_type, p.duration_days
     FROM customers c
@@ -375,14 +375,32 @@ function extendPrepaidPeriod(customerId, multiplier = 1) {
     return null;
   }
 
-  const today = getNowLocalISO().slice(0, 10);
-  const expiry = String(customer.expired_at || '').slice(0, 10);
-  const baseDate = /^\d{4}-\d{2}-\d{2}$/.test(expiry) && expiry > today ? expiry : today;
-  const periods = Math.max(1, parseInt(multiplier, 10) || 1);
-  const newExpiredAt = calculateExpiredAt(baseDate, customer.duration_days, periods);
+  let newExpiredAt;
+  if (customer.duration_days > 0) {
+    const today = getNowLocalISO().slice(0, 10);
+    const expiry = String(customer.expired_at || '').slice(0, 10);
+    const baseDate = /^\d{4}-\d{2}-\d{2}$/.test(expiry) && expiry > today ? expiry : today;
+    const periods = Math.max(1, parseInt(multiplier, 10) || 1);
+    newExpiredAt = calculateExpiredAt(baseDate, customer.duration_days, periods);
+  } else {
+    const period = db.prepare(`
+      SELECT period_year, period_month FROM invoices
+      WHERE customer_id = ? AND status = 'paid' AND billing_kind = 'monthly'
+        AND period_month BETWEEN 1 AND 12 AND period_year BETWEEN 2000 AND 9998
+      ORDER BY period_year DESC, period_month DESC LIMIT 1
+    `).get(customerId);
+    if (!period) return null;
+    // Month is 1-based. Day zero gives the final day of the following month.
+    const end = new Date(Date.UTC(period.period_year, Number(period.period_month) + 1, 0));
+    newExpiredAt = end.toISOString().slice(0, 10) + ' 23:59:59';
+  }
 
   db.prepare('UPDATE customers SET expired_at = ? WHERE id = ?').run(newExpiredAt, customerId);
   return { customer, newExpiredAt };
+});
+
+function extendPrepaidPeriod(customerId, multiplier = 1) {
+  return settlePrepaidPeriod.immediate(customerId, multiplier);
 }
 
 function renewCustomerPrepaidValidity(customerId, multiplier = 1) {
@@ -392,7 +410,7 @@ function renewCustomerPrepaidValidity(customerId, multiplier = 1) {
     const { customer, newExpiredAt } = renewal;
 
     // If customer was suspended / isolated, automatically activate & sync
-    if (customer.status === 'suspended') {
+    if (customer.status === 'suspended' && newExpiredAt.slice(0, 10) >= getNowLocalISO().slice(0, 10)) {
       try {
         const customerSvc = require('./customerService');
         customerSvc.activateCustomer(customerId).catch(err => {
@@ -406,6 +424,14 @@ function renewCustomerPrepaidValidity(customerId, multiplier = 1) {
     logger.error(`[Prepaid Renewal] Error renewing customer ${customerId}:`, err);
     return null;
   }
+}
+
+function hasExpiredPrepaidAccess(customerId) {
+  const row = db.prepare(`
+    SELECT c.expired_at FROM customers c JOIN packages p ON p.id = c.package_id
+    WHERE c.id = ? AND p.billing_type = 'prepaid'
+  `).get(customerId);
+  return Boolean(row?.expired_at && row.expired_at.slice(0, 10) < getNowLocalISO().slice(0, 10));
 }
 
 function countUnpaidMonthlyInvoices(customerId) {
@@ -439,7 +465,7 @@ function markAsPaid(invoiceId, paidByName, notes, actor = null) {
     // Auto-unisolate pascabayar jika semua tagihan sudah lunas
     try {
       const unpaidRemaining = countUnpaidMonthlyInvoices(existing.customer_id);
-      if (unpaidRemaining === 0) {
+      if (unpaidRemaining === 0 && !hasExpiredPrepaidAccess(existing.customer_id)) {
         const cust = db.prepare('SELECT id, status FROM customers WHERE id=?').get(existing.customer_id);
         if (cust && (cust.status === 'suspended' || cust.status === 'isolated')) {
           const customerSvc = require('./customerService');
@@ -765,7 +791,7 @@ module.exports = {
   getUnpaidInvoicesByCustomerId,
   renewCustomerPrepaidValidity, extendPrepaidPeriod,
   generateMonthlyInvoices, generateInvoiceForCustomer, createInstallProrataCatchUpInvoice, payInvoiceForCustomerPeriod, payInvoicesForCustomerMonths, getPaidMonthsForCustomerYear, getCustomerBillingYearSummary, getAllInvoices, getInvoiceById,
-  countUnpaidMonthlyInvoices,
+  countUnpaidMonthlyInvoices, hasExpiredPrepaidAccess,
   markAsPaid, markAsUnpaid, deleteInvoice,
   getInvoiceSummary, getMonthlyRevenue,
   getDashboardStats, getRecentPayments, getTopUnpaid,
