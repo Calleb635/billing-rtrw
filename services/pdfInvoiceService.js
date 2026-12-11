@@ -129,6 +129,12 @@ function generateInvoicePdfBuffer(invoice, customer, settings = {}) {
       doc.fillColor(mutedText).fontSize(8.5).font('Helvetica').text('Kasir:', 317, y + 52);
       doc.fillColor(darkText).fontSize(9).font('Helvetica-Bold').text(invoice.paid_by_name || 'Sistem', 370, y + 52);
 
+      if (invoice.billing_type_label) {
+        doc.fillColor(darkText).fontSize(9).font('Helvetica').text(
+          'Jenis penagihan: ' + invoice.billing_type_label, 40, y + 81, { width: 515 }
+        );
+        y += 18;
+      }
       if (invoice.usage_period) {
         doc.fillColor(darkText).fontSize(9).font('Helvetica').text(
           'Periode pemakaian: ' + invoice.usage_period, 40, y + 81, { width: 515 }

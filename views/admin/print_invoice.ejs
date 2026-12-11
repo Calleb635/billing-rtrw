@@ -576,6 +576,12 @@
             <span class="label">Periode Tagihan</span>
             <span class="value"><%= periodStr %></span>
           </div>
+          <% if (invoice.billing_type_label) { %>
+          <div class="summary-item">
+            <span class="label">Jenis penagihan</span>
+            <span class="value"><%= invoice.billing_type_label %></span>
+          </div>
+          <% } %>
           <% if (invoice.usage_period) { %>
           <div class="summary-item">
             <span class="label">Periode pemakaian</span>

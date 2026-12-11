@@ -146,9 +146,9 @@ function insertMonthlyInvoice(customer, pkg, month, year, amount, notes, prorate
   const custom = billingItems.customCharges(customerId).map(billingItems.customLine);
   const items = [{ name: pkg.name || 'Paket Internet', kind: 'package', amount }, ...addons, ...custom];
   const result = db.prepare(`
-    INSERT INTO invoices (customer_id, period_month, period_year, amount, notes, line_items, usage_period)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-  `).run(customerId, month, year, billingItems.itemTotal(items), notes, JSON.stringify(items), period);
+    INSERT INTO invoices (customer_id, period_month, period_year, amount, notes, line_items, usage_period, package_billing_type)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(customerId, month, year, billingItems.itemTotal(items), notes, JSON.stringify(items), period, pkg.billing_type === 'prepaid' ? 'prepaid' : 'postpaid');
   db.prepare("DELETE FROM customer_custom_charges WHERE customer_id = ? AND frequency = 'once'").run(customerId);
   return result;
 }
@@ -396,9 +396,16 @@ function getAllInvoices({ month, year, status, search, invoiceId, limit = 300 } 
   });
 }
 
+const invoiceBillingLabel = `CASE WHEN i.billing_kind = 'monthly' THEN
+  CASE COALESCE(i.package_billing_type, p.billing_type)
+    WHEN 'prepaid' THEN 'Prabayar'
+    WHEN 'postpaid' THEN 'Pascabayar'
+  END || CASE WHEN i.package_billing_type IS NULL THEN ' (paket saat ini)' ELSE '' END
+END AS billing_type_label`;
+
 function getInvoiceById(id) {
   return db.prepare(`
-    SELECT i.*, c.name as customer_name, c.phone as customer_phone, c.address, c.genieacs_tag,
+    SELECT i.*, ${invoiceBillingLabel}, c.name as customer_name, c.phone as customer_phone, c.address, c.genieacs_tag,
            p.name as package_name
     FROM invoices i
     JOIN customers c ON i.customer_id = c.id
@@ -679,7 +686,7 @@ function getInvoicesByAny(val) {
 
   if (customer) {
     return db.prepare(`
-      SELECT i.*,
+      SELECT i.*, ${invoiceBillingLabel},
              c.name as customer_name,
              c.phone as customer_phone,
              c.address as customer_address,
@@ -708,7 +715,7 @@ function getInvoicesByAny(val) {
   if (keyword.length < 3) return [];
   
   return db.prepare(`
-    SELECT i.*,
+    SELECT i.*, ${invoiceBillingLabel},
            c.name as customer_name,
            c.phone as customer_phone,
            c.address as customer_address,
@@ -741,7 +748,7 @@ function getInvoicesByAny(val) {
 
 function getUnpaidInvoicesByCustomerId(customerId, { monthlyOnly = false } = {}) {
   return db.prepare(`
-    SELECT i.*, p.name as package_name
+    SELECT i.*, ${invoiceBillingLabel}, p.name as package_name
     FROM invoices i
     JOIN customers c ON i.customer_id = c.id
     LEFT JOIN packages p ON c.package_id = p.id

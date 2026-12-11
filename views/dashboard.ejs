@@ -1103,7 +1103,7 @@
                             </a>
                           <% } %>
                         </td>
-                        <td class="col-periode fw-bold" style="white-space:nowrap;"><%= inv.period_month %>/<%= inv.period_year %><% if (inv.usage_period) { %><small class="d-block text-wrap">Pemakaian: <%= inv.usage_period %></small><% } %></td>
+                        <td class="col-periode fw-bold" style="white-space:nowrap;"><%= inv.period_month %>/<%= inv.period_year %><% if (inv.billing_type_label) { %><small class="d-block">Jenis penagihan: <%= inv.billing_type_label %></small><% } %><% if (inv.usage_period) { %><small class="d-block text-wrap">Pemakaian: <%= inv.usage_period %></small><% } %></td>
                         <td class="col-paket"><%= inv.package_name || 'Paket Internet' %></td>
                         <td class="col-jumlah">Rp <%= parseInt(itemAmt || 0).toLocaleString('id-ID') %></td>
                         <td style="padding:12px 14px;">
@@ -1136,7 +1136,7 @@
                         <% } else { %>
                           <span class="badge text-white" style="background:#dc2626; border-radius:6px; padding:5px 10px; font-size:10px; font-weight:700;">BELUM BAYAR</span>
                         <% } %>
-                        <span class="fw-bold" style="color:#cbd5e1; font-size:12px;"><i class="bi bi-calendar-event me-1"></i> Periode <%= inv.period_month %>/<%= inv.period_year %></span><% if (inv.usage_period) { %><small class="d-block">Pemakaian: <%= inv.usage_period %></small><% } %>
+                        <span class="fw-bold" style="color:#cbd5e1; font-size:12px;"><i class="bi bi-calendar-event me-1"></i> Periode <%= inv.period_month %>/<%= inv.period_year %></span><% if (inv.billing_type_label) { %><small class="d-block">Jenis penagihan: <%= inv.billing_type_label %></small><% } %><% if (inv.usage_period) { %><small class="d-block">Pemakaian: <%= inv.usage_period %></small><% } %>
                       </div>
 
                       <!-- Service & Amount -->

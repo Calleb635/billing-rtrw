@@ -177,6 +177,9 @@
       <div class="row-item"><span class="label">PPPoE:</span><span class="val"><%= customer.pppoe_username %></span></div>
     <% } %>
     <div class="row-item"><span class="label">Periode:</span><span class="val"><%= invoice.billing_kind === 'one_time' ? 'Sekali bayar' : invoice.period_month + '/' + invoice.period_year %></span></div>
+    <% if (invoice.billing_type_label) { %>
+    <div class="row-item"><span class="label">Jenis penagihan:</span><span class="val"><%= invoice.billing_type_label %></span></div>
+    <% } %>
     <% if (invoice.usage_period) { %>
     <div class="row-item"><span class="label">Pemakaian:</span><span class="val"><%= invoice.usage_period %></span></div>
     <% } %>

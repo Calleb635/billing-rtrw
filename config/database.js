@@ -1258,6 +1258,10 @@ if (!db.prepare('PRAGMA table_info(invoices)').all().some(column => column.name 
   db.exec('ALTER TABLE invoices ADD COLUMN usage_period TEXT');
 }
 
+if (!db.prepare('PRAGMA table_info(invoices)').all().some(column => column.name === 'package_billing_type')) {
+  db.exec("ALTER TABLE invoices ADD COLUMN package_billing_type TEXT");
+}
+
 module.exports = db;
 module.exports.getAppSetting = getAppSetting;
 module.exports.saveAppSetting = saveAppSetting;
