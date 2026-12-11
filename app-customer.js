@@ -2618,6 +2618,17 @@ function startIsolationPage(billingPort) {
   }
 
   const isolation = require('./services/isolationPage');
+  const { isIP } = require('node:net');
+  let publicOrigin;
+  if (process.env.ISOLIR_PUBLIC_URL) {
+    try {
+      const url = new URL(process.env.ISOLIR_PUBLIC_URL);
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) throw new Error();
+      publicOrigin = url.origin;
+    } catch {
+      logger.error('ISOLIR_PUBLIC_URL harus berupa URL HTTP/HTTPS yang valid.');
+    }
+  }
   const page = express();
   const directory = path.join(__dirname, 'isolir-page');
   page.disable('x-powered-by');
@@ -2633,7 +2644,17 @@ function startIsolationPage(billingPort) {
       if (configured) hostname = new URL(configured.includes('://') ? configured : 'http://' + configured).hostname;
     } catch (_) {}
     const aliases = [hostname, local, 'localhost', '127.0.0.1'].map(host => host + ':' + port);
-    if (!aliases.includes(req.get('host'))) return res.redirect(302, 'http://' + hostname + ':' + port + '/');
+    const host = req.get('host') || '';
+    // DST-NAT changes the socket destination, but preserves the browser's Host and port.
+    // An IP literal on an explicit nonstandard port is also a direct portal visit.
+    const literal = /^(\[[0-9a-f:]+\]|[0-9.]+):(\d{1,5})$/i.exec(host);
+    const directIp = literal && isIP(literal[1].replace(/^\[|\]$/g, '')) &&
+      Number(literal[2]) > 0 && Number(literal[2]) <= 65535 && ![80, 443].includes(Number(literal[2]));
+    const publicHost = publicOrigin && new URL(publicOrigin).host;
+    if (!aliases.includes(host) && host.toLowerCase() !== publicHost && !directIp) {
+      const target = publicOrigin || 'http://' + hostname + ':' + port;
+      return res.redirect(302, target + '/');
+    }
     next();
   });
   page.get(['/', '/error.html'], async (req, res, next) => {

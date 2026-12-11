@@ -4,6 +4,8 @@
     <p>Contoh ini memakai server billing <code>192.0.2.10</code>, resolver DNS <code>192.0.2.53</code>, dan pool pelanggan isolir <code>10.10.99.0/24</code>. Setelah menyalin, ganti ketiganya sesuai jaringan Anda. Port halaman isolir pada billing ini adalah <strong><%= isolationPort %></strong>. Gunakan port portal selain 80 dan 8080.</p>
     <p>Gunakan contoh pada proxy khusus isolir. Periksa aturan yang sudah ada melalui WinBox agar tidak menambah duplikat. Pastikan IP pelanggan uji masuk <code>LIST_ISOLIR</code> dan server mempunyai rute balik ke pool tanpa masquerade. Uji akses langsung ke <code>http://192.0.2.10:<%= isolationPort %>/</code>.</p>
 
+    <p>Jika memakai dst-nat dari IP publik port 3111 ke IP lokal server port <%= isolationPort %>, buka <code>http://IP-PUBLIK:3111/</code>. Untuk Web Proxy, gunakan alamat publik beserta port 3111 pada Redirect To atau Action Data. Aturan forward ke server tetap memakai IP lokal dan port <%= isolationPort %>. Untuk mengarahkan kunjungan HTTP transparan ke alamat publik yang sama, isi <code>ISOLIR_PUBLIC_URL</code> di .env dan restart billing.</p>
+
     <h3>Siapkan akses ke proxy • ROS 6 dan 7</h3>
     <p>Pasang sebelum mengaktifkan proxy. Di IP → Firewall → Filter Rules, tempatkan dua aturan input ini sebelum accept/drop umum, dengan accept khusus di atas drop. Jika IPv6 aktif, blokir juga TCP 8080 di IPv6 → Firewall → Input sebelum accept umum.</p>
     <pre><code>/ip firewall filter

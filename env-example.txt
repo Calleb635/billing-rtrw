@@ -1,2 +1,4 @@
 MY_WEBHOOK_SECRET=Qris-Statik-key
 ISOLIR_PORT=3002
+# URL tujuan pengalihan HTTP transparan (opsional)
+# ISOLIR_PUBLIC_URL=http://203.0.113.10:3111
