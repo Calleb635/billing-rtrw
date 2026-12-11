@@ -1,51 +1,77 @@
-<details class="card isolation-guide">
-  <summary class="card-hd"><strong>Panduan MikroTik RouterOS 6 dan 7</strong></summary>
+<details class="card isolation-guide" id="isolation-router-guide">
+  <summary class="card-hd"><strong>Panduan Web Proxy dan Firewall MikroTik ROS 6 / 7</strong></summary>
   <div class="card-bd">
-    <p>Gunakan satu metode pengalihan HTTP per router. Pilih <strong>Firewall langsung</strong> untuk kebanyakan instalasi. Pilih <strong>Web Proxy</strong> bila ingin router mengirim alamat halaman isolir ke browser.</p>
-    <h3>1. Siapkan jaringan</h3>
-    <p>Ganti <code>192.0.2.10</code> di semua contoh dengan IPv4 server billing yang dapat dijangkau pelanggan. Port isolir billing ini adalah <code><%= isolationPort %></code>. Dari pelanggan uji, buka <code>http://192.0.2.10:<%= isolationPort %>/</code>. Contoh mengasumsikan port isolir berbeda dari 80 dan 8080. Server harus mempunyai rute balik ke jaringan pelanggan. Batasi masquerade ke jalur internet agar billing menerima IP pelanggan asli.</p>
-    <pre><code>/system resource print
-/ip firewall address-list print where list=LIST_ISOLIR
-/ip firewall nat print detail
-/ip firewall filter print detail</code></pre>
-    <p>Pastikan IP pelanggan uji muncul di <code>LIST_ISOLIR</code> setelah diisolir. Jika memakai RADIUS, gunakan profil isolir yang mengizinkan sesi tersambung. Siapkan akses DNS ke resolver pelanggan. Jika aturan dengan fungsi yang sama sudah ada, edit aturan tersebut di WinBox agar tidak muncul duplikat.</p>
+    <p>Contoh ini memakai server billing <code>192.0.2.10</code>, resolver DNS <code>192.0.2.53</code>, dan pool pelanggan isolir <code>10.10.99.0/24</code>. Setelah menyalin, ganti ketiganya sesuai jaringan Anda. Port halaman isolir pada billing ini adalah <strong><%= isolationPort %></strong>. Gunakan port portal selain 80 dan 8080.</p>
+    <p>Gunakan contoh pada proxy khusus isolir. Periksa aturan yang sudah ada melalui WinBox agar tidak menambah duplikat. Pastikan IP pelanggan uji masuk <code>LIST_ISOLIR</code> dan server mempunyai rute balik ke pool tanpa masquerade. Uji akses langsung ke <code>http://192.0.2.10:<%= isolationPort %>/</code>.</p>
 
-    <h3>2. Izinkan akses ke halaman isolir</h3>
-    <p>Untuk kedua metode, buka <strong>IP → Firewall → Filter Rules</strong>. Tempatkan aturan berikut sebelum aturan yang memblokir pelanggan, misalnya <code>BLOCK_ISOLIR</code>. Jika Setup Firewall billing sudah mengizinkan tujuan ini, lanjut ke langkah 3.</p>
-    <pre><code>/ip firewall filter add chain=forward src-address-list=LIST_ISOLIR protocol=tcp dst-address=192.0.2.10 dst-port=<%= isolationPort %> action=accept comment="ISOLIR-PANDUAN-PORTAL"</code></pre>
+    <h3>Siapkan akses ke proxy • ROS 6 dan 7</h3>
+    <p>Pasang sebelum mengaktifkan proxy. Di IP → Firewall → Filter Rules, tempatkan dua aturan input ini sebelum accept/drop umum, dengan accept khusus di atas drop. Jika IPv6 aktif, blokir juga TCP 8080 di IPv6 → Firewall → Input sebelum accept umum.</p>
+    <pre><code>/ip firewall filter
+add chain=input src-address-list=LIST_ISOLIR connection-nat-state=dstnat protocol=tcp dst-port=8080 action=accept comment="ISOLIR-PROXY-IN"
+add chain=input protocol=tcp dst-port=8080 action=drop comment="ISOLIR-PROXY-DROP"</code></pre>
 
-    <h3>3A. Firewall langsung</h3>
-    <p>Di panel pengelolaan router billing, <strong>Setup Firewall</strong> membuat atau memperbarui aturan HTTP. Untuk konfigurasi manual, berikut aturan yang setara. Di <strong>IP → Firewall → NAT</strong>, tempatkan di atas aturan HTTP yang tumpang tindih. Setup Firewall pada versi billing ini juga mengelola aturan HTTPS. Periksa aturan port 443 secara terpisah. Contoh HTTP di bawah hanya untuk port 80. Pertahankan kebijakan blokir internet pelanggan isolir yang sudah digunakan.</p>
-    <pre><code>/ip firewall nat add chain=dstnat src-address-list=LIST_ISOLIR protocol=tcp dst-port=80 action=dst-nat to-addresses=192.0.2.10 to-ports=<%= isolationPort %> comment="ISOLIR-PANDUAN-HTTP"</code></pre>
+    <h3>Aktifkan Web Proxy V6</h3>
+    <p>Pilih salah satu blok versi. Untuk ROS 6 dengan kolom <strong>Redirect To</strong>, isi alamat server dan port. Tempatkan aturan GET sebelum penolakan akhir pada daftar akses proxy.</p>
+    <pre><code>/ip proxy access
+add src-address=10.10.99.0/24 method=GET action=deny redirect-to="192.0.2.10:<%= isolationPort %>/"
+add action=deny
+/ip proxy
+set port=8080 enabled=yes</code></pre>
 
-    <h3>3B. Web Proxy transparan</h3>
-    <p>Contoh ini untuk proxy khusus isolir yang belum digunakan layanan lain. Periksa <code>/ip proxy print</code> dan <code>/ip proxy access print</code> lebih dahulu. Gunakan port 8080 yang masih kosong. Siapkan aturan input dan akses berikut sebelum mengaktifkan proxy.</p>
-    <pre><code>/ip firewall filter add chain=input src-address-list=LIST_ISOLIR connection-nat-state=dstnat protocol=tcp dst-port=8080 action=accept comment="ISOLIR-PANDUAN-PROXY-IN"
-/ip firewall filter add chain=input protocol=tcp dst-port=8080 action=drop comment="ISOLIR-PANDUAN-PROXY-DROP"</code></pre>
-    <p>Pindahkan kedua aturan input tersebut ke atas aturan accept/drop umum, dengan accept khusus tepat di atas drop. Jika IPv6 aktif, blokir akses IPv6 ke proxy khusus ini sebelum mengaktifkannya.</p>
-    <pre><code>/ipv6 firewall filter add chain=input protocol=tcp dst-port=8080 action=drop comment="ISOLIR-PANDUAN-PROXY-V6"</code></pre>
-    <p>Letakkan drop IPv6 sebelum accept umum. Di <strong>IP → Web Proxy → Access</strong>, pakai salah satu sintaks berikut sesuai properti yang tersedia pada router. Letakkan pengalihan GET sebelum penolakan akhir.</p>
-    <p><strong>RouterOS 6 atau build yang menyediakan Redirect To</strong></p>
-    <pre><code>/ip proxy access add method=GET action=deny redirect-to=192.0.2.10:<%= isolationPort %>/</code></pre>
-    <p><strong>RouterOS 7 yang menyediakan Action Data</strong></p>
-    <pre><code>/ip proxy access add method=GET action=redirect action-data=http://192.0.2.10:<%= isolationPort %>/</code></pre>
-    <p>Tambahkan aturan akhir proxy, lalu arahkan HTTP ke proxy. Pastikan aturan NAT proxy menjadi aturan pertama yang cocok untuk HTTP dari <code>LIST_ISOLIR</code>. Jika sebelumnya memakai metode 3A, nonaktifkan aturan pengalihan HTTP itu setelah aturan baru siap.</p>
-    <pre><code>/ip proxy access add action=deny
-/ip firewall nat add chain=dstnat src-address-list=LIST_ISOLIR protocol=tcp dst-port=80 action=redirect to-ports=8080 comment="ISOLIR-PANDUAN-PROXY-HTTP"
-/ip proxy set port=8080 enabled=yes</code></pre>
-    <p>Browser akan membuka sendiri alamat server di port <%= isolationPort %>. Dengan begitu billing bisa mencocokkan koneksi pelanggan dengan sesi MikroTik. Pastikan tidak ada pengaturan proxy eksplisit di browser pelanggan.</p>
+    <h3>Aktifkan Web Proxy V7</h3>
+    <p>Untuk build ROS 7 dengan <strong>Action Data</strong>, masukkan URL HTTP lengkap. Jika build Anda menyediakan kolom Redirect To, gunakan blok V6 di atas.</p>
+    <pre><code>/ip proxy access
+add src-address=10.10.99.0/24 method=GET action=redirect action-data="http://192.0.2.10:<%= isolationPort %>/"
+add action=deny
+/ip proxy
+set port=8080 enabled=yes</code></pre>
 
-    <h3>4. Uji dari dua pelanggan</h3>
+    <h3>Alihkan IP isolir ke Web Proxy • ROS 6 dan 7</h3>
+    <p>Alihkan TCP 80 saja. HTTPS pada TCP 443 menggunakan TLS. Koneksi baru ke port halaman isolir langsung menuju billing sehingga IP pelanggan tetap terbaca. Di IP → Firewall → NAT, periksa aturan lama dari Setup Firewall. Nonaktifkan pengalihan HTTP yang tumpang tindih dan pengalihan HTTPS lama untuk LIST_ISOLIR saat beralih ke metode ini.</p>
+    <pre><code>/ip firewall nat
+add chain=dstnat src-address-list=LIST_ISOLIR protocol=tcp dst-port=80 action=redirect to-ports=8080 comment="ISOLIR-WEBPROXY-HTTP"</code></pre>
+
+    <h3>Blokir IP isolir ke internet • ROS 6 dan 7</h3>
+    <p>Untuk kedua versi, gunakan IP → Firewall → <strong>Filter Rules</strong>. Izinkan halaman billing dan resolver yang dipakai pelanggan, lalu blokir sisa trafik forward dari LIST_ISOLIR. Contoh DNS di bawah untuk resolver di luar router. Jika pelanggan memakai DNS router sendiri, izinkan UDP/TCP 53 dari LIST_ISOLIR pada chain input. Bila pelanggan memerlukan payment gateway saat isolir, letakkan izin khususnya sebelum drop.</p>
+    <pre><code>/ip firewall filter
+add chain=forward src-address-list=LIST_ISOLIR dst-address=192.0.2.10 protocol=tcp dst-port=<%= isolationPort %> action=accept comment="ISOLIR-PORTAL"
+add chain=forward src-address-list=LIST_ISOLIR dst-address=192.0.2.53 protocol=udp dst-port=53 action=accept comment="ISOLIR-DNS-UDP"
+add chain=forward src-address-list=LIST_ISOLIR dst-address=192.0.2.53 protocol=tcp dst-port=53 action=accept comment="ISOLIR-DNS-TCP"
+add chain=forward src-address-list=LIST_ISOLIR action=drop comment="ISOLIR-BLOK-INTERNET"</code></pre>
+    <p>Perintah add menempatkan aturan di bawah daftar. Di WinBox, urutkan izin portal/DNS di atas drop isolir, dan grup aturan isolir sebelum accept umum. Kecualikan trafik pelanggan isolir dari FastTrack dua arah. Aturan ini untuk IPv4; jika pelanggan juga memperoleh IPv6, terapkan kebijakan isolir pada IPv6 secara terpisah.</p>
+
+    <h3>Uji dari pelanggan</h3>
     <ol>
-      <li>Dari pelanggan terisolir, buka situs HTTP melalui koneksi baru. Harapannya muncul halaman isolir dengan identitas dan total tagihan milik pelanggan tersebut.</li>
-      <li>Dari pelanggan aktif, buka situs HTTP yang sama. Harapannya situs terbuka seperti biasa dan penghitung aturan isolir tidak bertambah dari koneksi tersebut.</li>
-      <li>Jika penghitung NAT tetap nol, periksa IP sumber di LIST_ISOLIR, urutan NAT, dan apakah browser memaksa HTTPS. NAT mengevaluasi paket pertama koneksi. Untuk metode proxy, periksa juga penghitung input dan aturan Web Proxy Access.</li>
-      <li>Jika halaman terbuka tetapi identitas kosong, periksa masquerade, IP sesi aktif pada router, dan koneksi API MikroTik dari billing. HTTPS memakai TLS dan tidak dapat menampilkan halaman HTTP port <%= isolationPort %> melalui pengalihan transparan.</li>
+      <li>Dari pelanggan terisolir, buka situs HTTP melalui koneksi baru. Browser seharusnya membuka portal dan menampilkan nama serta total tagihan pelanggan uji.</li>
+      <li>Coba akses internet HTTPS dari pelanggan yang sama. Koneksi seharusnya terblokir kecuali tujuan yang memang diizinkan. Akses langsung ke portal tetap berfungsi.</li>
+      <li>Dari pelanggan aktif, ulangi akses HTTP dan HTTPS. Trafik seharusnya mengikuti kebijakan normal. Jika hasil berbeda, periksa keanggotaan LIST_ISOLIR, urutan aturan, dan penghitung berikut.</li>
     </ol>
-    <pre><code>/ip firewall nat print stats
+    <pre><code>/ip firewall address-list print where list=LIST_ISOLIR
+/ip firewall nat print stats
 /ip firewall filter print stats
 /ip proxy access print detail</code></pre>
-    <p>Untuk kembali ke konfigurasi sebelumnya, nonaktifkan aturan NAT contoh yang dipakai dan aktifkan kembali aturan lama. Jika proxy tadi khusus dibuat untuk pengujian, nonaktifkan proxy sebelum melepas aturan pelindung input.</p>
-    <p>Dokumentasi MikroTik tersedia untuk <a href="https://manual.mikrotik.com/docs/network-management/proxy/web-proxy/">Web Proxy</a> dan <a href="https://help.mikrotik.com/docs/spaces/ROS/pages/3211299/NAT">NAT</a>.</p>
+    <p>Untuk kembali ke metode sebelumnya, nonaktifkan aturan NAT proxy, pulihkan aturan isolir sebelumnya, lalu nonaktifkan proxy khusus pengujian sebelum melepas pelindung input. <a href="https://manual.mikrotik.com/docs/network-management/proxy/web-proxy/">Dokumentasi Web Proxy MikroTik</a></p>
   </div>
 </details>
+<script>
+  document.querySelectorAll('#isolation-router-guide pre').forEach(block => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-g btn-sm';
+    button.textContent = 'Salin';
+    block.before(button);
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(block.textContent);
+        button.textContent = 'Tersalin';
+      } catch {
+        const selection = window.getSelection();
+        const range = document.createRange();
+        range.selectNodeContents(block);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        button.textContent = 'Teks dipilih • salin manual';
+      }
+    });
+  });
+</script>
