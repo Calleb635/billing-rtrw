@@ -3,7 +3,7 @@
  */
 const db = require('../config/database');
 const { logger } = require('../config/logger');
-const { getCurrentDateInTimezone, getSetting } = require('../config/settingsManager');
+const { getCurrentDateInTimezone, getNowLocalISO, getSetting } = require('../config/settingsManager');
 
 // ─── HELPER FUNCTIONS ─────────────────────────────────────────
 /**
@@ -57,15 +57,7 @@ function getEffectiveRouterId(customerRouterId) {
 }
 
 // ─── CUSTOMERS ───────────────────────────────────────────────
-function calculateExpiredAt(startDateStr, durationDays = 30) {
-  const d = startDateStr ? new Date(startDateStr) : new Date();
-  if (isNaN(d.getTime())) return null;
-  d.setDate(d.getDate() + (parseInt(durationDays, 10) || 30));
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day} 23:59:59`;
-}
+const { calculateExpiredAt } = require('./prepaidPeriod');
 
 function getAllCustomers(search = '', routerId = null, filterStatus = '', filterArea = '') {
   const now = getCurrentDateInTimezone();
@@ -169,8 +161,8 @@ function createCustomer(data) {
   if (!expiredAt && data.package_id) {
     const pkg = db.prepare('SELECT billing_type, duration_days FROM packages WHERE id=?').get(data.package_id);
     if (pkg && pkg.billing_type === 'prepaid') {
-      const baseDate = data.install_date || new Date().toISOString().slice(0, 10);
-      expiredAt = calculateExpiredAt(baseDate, pkg.duration_days || 30);
+      const baseDate = data.install_date || getNowLocalISO().slice(0, 10);
+      expiredAt = calculateExpiredAt(baseDate, pkg.duration_days);
     }
   }
 
@@ -218,8 +210,8 @@ function updateCustomer(id, data) {
   if (!expiredAt && newPkgId) {
     const pkg = db.prepare('SELECT billing_type, duration_days FROM packages WHERE id=?').get(newPkgId);
     if (pkg && pkg.billing_type === 'prepaid') {
-      const baseDate = data.install_date || (prev ? prev.install_date : null) || new Date().toISOString().slice(0, 10);
-      expiredAt = calculateExpiredAt(baseDate, pkg.duration_days || 30);
+      const baseDate = data.install_date || (prev ? prev.install_date : null) || getNowLocalISO().slice(0, 10);
+      expiredAt = calculateExpiredAt(baseDate, pkg.duration_days);
     }
   }
 
@@ -403,7 +395,10 @@ function createPackage(data) {
   const usoPercentage = parseFloat(data.uso_percentage || 1.75);
   const routerId = data.router_id ? parseInt(data.router_id, 10) : null;
   const billingType = (data.billing_type === 'prepaid') ? 'prepaid' : 'postpaid';
-  const durationDays = Math.max(1, parseInt(data.duration_days, 10) || 30);
+  const durationDays = billingType === 'prepaid' && data.duration_days ? Number(data.duration_days) : null;
+  if (durationDays !== null && (!Number.isSafeInteger(durationDays) || durationDays < 1)) {
+    throw new Error('Masa aktif khusus harus berupa jumlah hari positif.');
+  }
 
   return db.prepare(`
     INSERT INTO packages (
@@ -451,7 +446,10 @@ function updatePackage(id, data) {
   const usoPercentage = parseFloat(data.uso_percentage || 1.75);
   const routerId = data.router_id ? parseInt(data.router_id, 10) : null;
   const billingType = (data.billing_type === 'prepaid') ? 'prepaid' : 'postpaid';
-  const durationDays = Math.max(1, parseInt(data.duration_days, 10) || 30);
+  const durationDays = billingType === 'prepaid' && data.duration_days ? Number(data.duration_days) : null;
+  if (durationDays !== null && (!Number.isSafeInteger(durationDays) || durationDays < 1)) {
+    throw new Error('Masa aktif khusus harus berupa jumlah hari positif.');
+  }
 
   return db.prepare(`
     UPDATE packages 

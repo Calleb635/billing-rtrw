@@ -108,7 +108,7 @@ db.exec(`
     speed_up INTEGER DEFAULT 0,
     description TEXT DEFAULT '',
     billing_type TEXT DEFAULT 'postpaid',
-    duration_days INTEGER DEFAULT 30,
+    duration_days INTEGER DEFAULT NULL,
     is_active INTEGER DEFAULT 1,
     created_at DATETIME DEFAULT (NOW_LOCAL())
   );
@@ -755,7 +755,7 @@ try { db.exec("ALTER TABLE packages ADD COLUMN uso_percentage REAL DEFAULT 1.75"
 
 // Kolom untuk Prepaid / Prabayar pada packages dan customers
 try { db.exec("ALTER TABLE packages ADD COLUMN billing_type TEXT DEFAULT 'postpaid'"); } catch (e) {}
-try { db.exec("ALTER TABLE packages ADD COLUMN duration_days INTEGER DEFAULT 30"); } catch (e) {}
+try { db.exec("ALTER TABLE packages ADD COLUMN duration_days INTEGER DEFAULT NULL"); } catch (e) {}
 try { db.exec("ALTER TABLE customers ADD COLUMN expired_at DATETIME DEFAULT NULL"); } catch (e) {}
 
 // Kolom untuk Tiket Bantuan (Foto & Catatan Teknisi)

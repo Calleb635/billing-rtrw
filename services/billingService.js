@@ -5,7 +5,8 @@ const db = require('../config/database');
 const billingItems = require('./billingItemsService');
 const { logger } = require('../config/logger');
 const auditTrail = require('./auditTrailService');
-const { getCurrentDateInTimezone } = require('../config/settingsManager');
+const { calculateExpiredAt } = require('./prepaidPeriod');
+const { getNowLocalISO, getCurrentDateInTimezone } = require('../config/settingsManager');
 
 function daysInMonth(year, month1to12) {
   return new Date(year, month1to12, 0).getDate();
@@ -374,25 +375,11 @@ function extendPrepaidPeriod(customerId, multiplier = 1) {
     return null;
   }
 
-  const durationDays = (parseInt(customer.duration_days, 10) || 30) * Math.max(1, parseInt(multiplier, 10) || 1);
-  const now = new Date();
-  let baseDate = now;
-
-  // If customer has expired_at and it is still in the future:
-  if (customer.expired_at) {
-    const currentExpiry = new Date(customer.expired_at);
-    if (!isNaN(currentExpiry.getTime()) && currentExpiry > now) {
-      baseDate = currentExpiry;
-    }
-  }
-
-  const nextExpiry = new Date(baseDate);
-  nextExpiry.setDate(nextExpiry.getDate() + durationDays);
-
-  const y = nextExpiry.getFullYear();
-  const m = String(nextExpiry.getMonth() + 1).padStart(2, '0');
-  const d = String(nextExpiry.getDate()).padStart(2, '0');
-  const newExpiredAt = `${y}-${m}-${d} 23:59:59`;
+  const today = getNowLocalISO().slice(0, 10);
+  const expiry = String(customer.expired_at || '').slice(0, 10);
+  const baseDate = /^\d{4}-\d{2}-\d{2}$/.test(expiry) && expiry > today ? expiry : today;
+  const periods = Math.max(1, parseInt(multiplier, 10) || 1);
+  const newExpiredAt = calculateExpiredAt(baseDate, customer.duration_days, periods);
 
   db.prepare('UPDATE customers SET expired_at = ? WHERE id = ?').run(newExpiredAt, customerId);
   return { customer, newExpiredAt };

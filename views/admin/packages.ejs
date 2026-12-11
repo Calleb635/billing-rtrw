@@ -80,7 +80,7 @@
                 <div><%= p.name %></div>
                 <div style="margin-top:3px">
                   <% if (p.billing_type === 'prepaid') { %>
-                    <span class="badge bs" style="font-size:10px;padding:2px 6px;font-weight:700;"><i class="bi bi-clock-history"></i> Prabayar (<%= p.duration_days || 30 %> Hari)</span>
+                    <span class="badge bs" style="font-size:10px;padding:2px 6px;font-weight:700;"><i class="bi bi-clock-history"></i> Prabayar (<%= p.duration_days ? p.duration_days + ' hari' : 'otomatis sesuai bulan' %>)</span>
                   <% } else { %>
                     <span class="badge bp" style="font-size:10px;padding:2px 6px;font-weight:600;"><i class="bi bi-calendar-check"></i> Pascabayar</span>
                   <% } %>
@@ -158,16 +158,16 @@
         <div class="form-row" style="background:rgba(99,102,241,0.05);padding:12px 14px;border-radius:10px;margin-top:10px;border:1px solid rgba(99,102,241,0.15);">
           <div class="fg">
             <label class="fl"><i class="bi bi-credit-card-2-front text-primary me-1"></i> Tipe Penagihan / Billing *</label>
-            <select class="fs" name="billing_type" id="add_billing_type" onchange="toggleAddBillingType(this.value)">
+            <select class="fs" name="billing_type" id="add_billing_type" onchange="syncDuration('add')">
               <option value="postpaid" selected>Pascabayar (Kalender / Jatuh Tempo Tetap)</option>
               <option value="prepaid">Prabayar (Masa Aktif Bergulir)</option>
             </select>
           </div>
           <div class="fg" id="add_duration_days_fg" style="display:none">
-            <label class="fl"><i class="bi bi-clock-history text-warning me-1"></i> Durasi Masa Aktif (Hari) *</label>
-            <input class="fc" name="duration_days" id="add_duration_days" type="number" min="1" value="30" placeholder="30">
+            <label class="fl"><input type="checkbox" id="add_custom_duration" onchange="syncDuration('add')"> Masa aktif (opsional)</label>
+            <input class="fc" name="duration_days" id="add_duration_days" aria-label="Masa aktif khusus dalam hari" type="number" min="1" value="30" disabled>
             <small class="text-muted" style="font-size:11px;display:block;margin-top:2px;">
-              Pelanggan aktif selama X hari sejak aktivasi / pembayaran.
+              Otomatis mengikuti jumlah hari pada bulan awal periode. Centang untuk menentukan jumlah hari sendiri.
             </small>
           </div>
         </div>
@@ -329,16 +329,16 @@
         <div class="form-row" style="background:rgba(99,102,241,0.05);padding:12px 14px;border-radius:10px;margin-top:10px;border:1px solid rgba(99,102,241,0.15);">
           <div class="fg">
             <label class="fl"><i class="bi bi-credit-card-2-front text-primary me-1"></i> Tipe Penagihan / Billing *</label>
-            <select class="fs" name="billing_type" id="e_billing_type" onchange="toggleEditBillingType(this.value)">
+            <select class="fs" name="billing_type" id="e_billing_type" onchange="syncDuration('e')">
               <option value="postpaid">Pascabayar (Kalender / Jatuh Tempo Tetap)</option>
               <option value="prepaid">Prabayar (Masa Aktif Bergulir)</option>
             </select>
           </div>
           <div class="fg" id="e_duration_days_fg" style="display:none">
-            <label class="fl"><i class="bi bi-clock-history text-warning me-1"></i> Durasi Masa Aktif (Hari) *</label>
-            <input class="fc" name="duration_days" id="e_duration_days" type="number" min="1" value="30" placeholder="30">
+            <label class="fl"><input type="checkbox" id="e_custom_duration" onchange="syncDuration('e')"> Masa aktif (opsional)</label>
+            <input class="fc" name="duration_days" id="e_duration_days" aria-label="Masa aktif khusus dalam hari" type="number" min="1" value="30" disabled>
             <small class="text-muted" style="font-size:11px;display:block;margin-top:2px;">
-              Pelanggan aktif selama X hari sejak aktivasi / pembayaran.
+              Otomatis mengikuti jumlah hari pada bulan awal periode. Centang untuk menentukan jumlah hari sendiri.
             </small>
           </div>
         </div>
@@ -509,16 +509,19 @@ function editPkg(idx) {
   const isPrepaid = p.billing_type === 'prepaid';
   document.getElementById('e_billing_type').value = isPrepaid ? 'prepaid' : 'postpaid';
   document.getElementById('e_duration_days').value = p.duration_days || 30;
-  document.getElementById('e_duration_days_fg').style.display = isPrepaid ? 'block' : 'none';
+  document.getElementById('e_custom_duration').checked = isPrepaid && Number(p.duration_days) > 0;
+  syncDuration('e');
 
   openModal('editModal');
 }
 
-function toggleAddBillingType(val) {
-  document.getElementById('add_duration_days_fg').style.display = (val === 'prepaid') ? 'block' : 'none';
-}
-function toggleEditBillingType(val) {
-  document.getElementById('e_duration_days_fg').style.display = (val === 'prepaid') ? 'block' : 'none';
+function syncDuration(prefix) {
+  const prepaid = document.getElementById(prefix + '_billing_type').value === 'prepaid';
+  const custom = document.getElementById(prefix + '_custom_duration').checked;
+  const input = document.getElementById(prefix + '_duration_days');
+  document.getElementById(prefix + '_duration_days_fg').style.display = prepaid ? 'block' : 'none';
+  input.disabled = !(prepaid && custom);
+  input.required = !input.disabled;
 }
 function toggleAddNight() { document.getElementById('add_night_fields').style.display = document.getElementById('add_use_night').checked ? 'block' : 'none'; }
 function toggleAddFup() { document.getElementById('add_fup_fields').style.display = document.getElementById('add_use_fup').checked ? 'block' : 'none'; }
