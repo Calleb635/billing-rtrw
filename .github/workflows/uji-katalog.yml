@@ -1,0 +1,74 @@
+name: Instalasi dan halaman Pelanggan
+on:
+  push:
+    branches: [test/install-katalog-78868ae]
+permissions:
+  contents: read
+jobs:
+  customers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install di kontainer Ubuntu 22.04 baru
+        run: |
+          docker run -d --name uji --cap-add NET_ADMIN -v "$PWD:/checkout:ro" ubuntu:22.04 sleep infinity
+          docker exec -i uji bash -e <<'SETUP'
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -y iproute2 python3
+          mkdir /billing
+          cd /billing
+          tar -C /checkout --exclude=.git --exclude='database/billing.db*' -cf - . | tar -xf -
+          test ! -e database/billing.db
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p = Path('settings.json')
+          cfg = json.loads(p.read_text(encoding='utf-8-sig'))
+          cfg.update(admin_username='test-admin', admin_password='fixture-only', mikrotik_host='127.0.0.1', server_host='127.0.0.1', server_port=3001)
+          p.write_text(json.dumps(cfg))
+          PY
+          cat > /tmp/isolate <<'HOOK'
+          isolate_application() {
+            if [[ "$BASH_COMMAND" == '"$billing_node" - '* ]]; then
+              ip link set dev eth0 down || exit 1
+              if ip route get 1.1.1.1 >/dev/null 2>&1; then exit 1; fi
+              touch /tmp/isolation-active
+              trap - DEBUG
+            fi
+          }
+          trap isolate_application DEBUG
+          HOOK
+          BASH_ENV=/tmp/isolate bash install.sh || {
+            for f in /root/.pm2/logs/billing-rtrw-*.log; do
+              grep -Ei 'Error:|Cannot find|EADDR|listening|gagal membuka|port 3001' "$f" | cut -c1-260 | tail -15
+            done
+            grep -Eh "at .*?/billing/(services|routes|config)/" /root/.pm2/logs/billing-rtrw-error.log | tail -12 || true
+            exit 1
+          }
+          test -f /tmp/isolation-active
+          SETUP
+      - name: Login sebagai admin dan buka halaman Pelanggan
+        run: |
+          docker exec -i uji bash -e <<'TEST'
+          cd /billing
+          . /root/.nvm/nvm.sh
+          nvm use 24
+          node <<'NODE'
+          const db = new (require('better-sqlite3'))('database/billing.db', { fileMustExist: true });
+          db.prepare('INSERT INTO billing_catalog (name,kind,price) VALUES (?,?,?)').run('Katalog-Uji-Instalasi','addon',1000);
+          db.close();
+          NODE
+          url=http://127.0.0.1:3001/admin
+          login=$(curl -sS --max-time 30 -c /tmp/session -o /dev/null -w '%{http_code}' -d 'username=test-admin&password=fixture-only' "$url/login")
+          test "$login" = 302
+          status=$(curl -sS --max-time 90 -b /tmp/session -o /tmp/customers -w '%{http_code}' "$url/customers")
+          echo "GET /admin/customers: HTTP $status"
+          test "$status" = 200
+          grep -F 'id="bulkCustCount"' /tmp/customers >/dev/null
+          grep -F 'Katalog-Uji-Instalasi' /tmp/customers >/dev/null
+          echo "Tabel pelanggan dan item katalog berhasil ditampilkan"
+          TEST
