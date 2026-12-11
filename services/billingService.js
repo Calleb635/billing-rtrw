@@ -390,8 +390,8 @@ const settlePrepaidPeriod = db.transaction((customerId, multiplier) => {
       ORDER BY period_year DESC, period_month DESC LIMIT 1
     `).get(customerId);
     if (!period) return null;
-    // Month is 1-based. Day zero gives the final day of the following month.
-    const end = new Date(Date.UTC(period.period_year, Number(period.period_month) + 1, 0));
+    // Month is 1-based. Day zero of the next month gives the final day of the paid period.
+    const end = new Date(Date.UTC(period.period_year, Number(period.period_month), 0));
     newExpiredAt = end.toISOString().slice(0, 10) + ' 23:59:59';
   }
 
