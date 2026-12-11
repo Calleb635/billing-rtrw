@@ -237,6 +237,8 @@
         </div>
       </div>
 
+      <p id="olt-read-status" role="status" aria-live="polite"></p>
+
       <!-- Summary Cards -->
       <div class="stats-row">
         <div class="stat-card-v2">
@@ -669,7 +671,7 @@
   </div>
 </div>
 
-<div id="olt-data-store" data-olts='<%- JSON.stringify(olts || []) %>' style="display:none;"></div>
+<div id="olt-data-store" data-olts='<%= JSON.stringify(olts || []) %>' style="display:none;"></div>
 
 <script>
 const I18N = {
@@ -722,17 +724,26 @@ function formatBytes(bytes) {
   return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
 }
 
+let dashboardRequest = 0;
 async function loadOltDashboard(id) {
   if (!id) return;
   
   const overlay = document.getElementById('loading-overlay');
+  const request = ++dashboardRequest;
+  const status = document.getElementById('olt-read-status');
+  status.textContent = 'Sedang membaca data OLT…';
   overlay.style.display = 'flex';
   
   try {
     const url = (id === 'all') ? `/admin/olts/all/stats?full=true` : `/admin/olts/${id}/stats?full=true`;
     const res = await fetch(url);
-    if (!res.ok) throw new Error(I18N.serverConnectFailed);
     const stats = await res.json();
+    if (request !== dashboardRequest) return;
+    if (!res.ok || !stats) throw new Error(stats?.error || I18N.serverConnectFailed);
+    const devices = stats.is_all ? stats.olts_summary : [stats];
+    status.textContent = (devices || []).map(device =>
+      [device.host, device.status, device.error].filter(Boolean).join(' · ')
+    ).join(' | ') || stats.error || '';
     
     // Update Stats Cards
     document.getElementById('stat-total-onu').innerText = stats.onus_total || 0;
@@ -928,9 +939,15 @@ async function loadOltDashboard(id) {
       </td></tr>`;
     }
   } catch (e) {
-    document.getElementById('onu-table-body').innerHTML = `<tr><td colspan="9" class="text-center p-5 text-danger">${I18N.errorPrefix}${e.message}</td></tr>`;
+    if (request !== dashboardRequest) return;
+    status.textContent = I18N.errorPrefix + e.message;
+    document.getElementById('onu-table-body').replaceChildren();
+    document.querySelectorAll('[id^="stat-"]').forEach(el => { el.textContent = '—'; });
+    for (const id of ['oid-info-container', 'search-container', 'card-list-container', 'unauth-list-container']) {
+      document.getElementById(id).style.display = 'none';
+    }
   } finally {
-    overlay.style.display = 'none';
+    if (request === dashboardRequest) overlay.style.display = 'none';
   }
 }
 

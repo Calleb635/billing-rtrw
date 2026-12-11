@@ -355,7 +355,7 @@ function createOlt(data) {
   `);
   return stmt.run(
     data.name,
-    data.host,
+    String(data.host || '').trim(),
     data.snmp_community || 'public',
     data.snmp_port || 161,
     data.brand || 'hioso',
@@ -383,7 +383,7 @@ function updateOlt(id, data) {
   `);
   return stmt.run(
     data.name,
-    data.host,
+    String(data.host || '').trim(),
     data.snmp_community,
     data.snmp_port,
     data.brand,
@@ -1711,6 +1711,15 @@ async function limitConcurrency(tasks, limit) {
 const statsCache = new Map();
 const pendingPromises = new Map();
 
+// Some SNMP views expose system description but restrict system uptime.
+async function readOltSystem(session) {
+  const [ticks, description] = await snmpGet(session, ['1.3.6.1.2.1.1.3.0', '1.3.6.1.2.1.1.1.0']);
+  return {
+    reachable: ticks != null || description != null,
+    uptime: ticks == null ? 'N/A' : decodeUptime(ticks)
+  };
+}
+
 async function getOltStats(id, full = false) {
   const cacheKey = `${id}:${full}`;
   const now = Date.now();
@@ -1773,6 +1782,7 @@ async function getOltStatsInternal(id, full = false) {
     uplink_tx:   0,
   };
 
+  olt.host = String(olt.host || '').trim();
   const community  = olt.snmp_community || 'public';
   const brandKey   = (olt.brand || 'hioso').toLowerCase();
   
@@ -1813,17 +1823,8 @@ async function getOltStatsInternal(id, full = false) {
 
     (async () => {
       try {
-        // 1. Cek koneksi dasar (Uptime)
-        const uptimeVbs = await new Promise(rv => {
-          session.get(['1.3.6.1.2.1.1.3.0'], (err, vbs) => {
-            if (err) {
-              stats.error = err.message;
-              rv([]);
-            } else rv(vbs);
-          });
-        });
-
-        if (!uptimeVbs[0] || uptimeVbs[0].type === snmp.ObjectType.NoSuchObject || uptimeVbs[0].type === snmp.ObjectType.EndOfMibView) {
+        const system = await readOltSystem(session);
+        if (!system.reachable) {
           // Telnet Fallback for HIOSO/HSGQ if SNMP is not enabled
           if (brandKey === 'hioso' || brandKey === 'hsgq') {
             const telnetData = await fetchHiosoOnuDetailViaTelnet(olt, full, stats);
@@ -1862,12 +1863,12 @@ async function getOltStatsInternal(id, full = false) {
             }
           }
 
-          stats.error = `Tidak dapat terhubung ke OLT ${olt.host}:${olt.snmp_port || 161} (${stats.error || 'Offline / Socket Closed'}). Pastikan IP OLT aktif & Community string ('${community}') benar.`;
+          stats.error = `Data sistem OLT ${olt.host} tidak terbaca melalui SNMP v2c pada UDP ${olt.snmp_port || 161}. Periksa port, community baca, dan izin IP server billing pada OLT.`;
           safeResolve(stats);
           return;
         }
 
-        stats.uptime = decodeUptime(uptimeVbs[0].value);
+        stats.uptime = system.uptime;
         stats.status = 'Online';
 
         // 3. Deteksi profil yang cocok
@@ -2904,16 +2905,10 @@ async function configureWanViaAcs(sn, data) {
        version: snmp.Version2c
      });
 
-     const vbs = await new Promise((resolve) => {
-       session.get(['1.3.6.1.2.1.1.3.0'], (err, res) => {
-         if (err) resolve(null);
-         else resolve(res);
-       });
-     });
-
-     if (vbs && vbs[0] && !snmp.isVarbindError(vbs[0])) {
+     const system = await readOltSystem(session);
+     if (system.reachable) {
        result.snmp.ok = true;
-       result.snmp.uptime = decodeUptime(vbs[0].value);
+       result.snmp.uptime = system.uptime;
 
        // Probe profile
        const selectedProfiles = (BRAND_PROFILES[brand] || []).map(p => ({ ...p, __brandKey: brand }));
