@@ -2931,7 +2931,7 @@ router.get('/billing', requireAdminSession, requireSidebarMenuAccess('billing'),
   const invoices = billingSvc.getAllInvoices({ month: filterMonth, year: filterYear, status: filterStatus, search, invoiceId: req.query.invoice_id });
   res.render('admin/billing', {
     title: 'Tagihan', company: company(), activePage: 'billing',
-    invoices, summary, filterMonth, filterYear: parseInt(filterYear), filterStatus, search, msg: flashMsg(req)
+    invoices, summary, billingYear: timeInfo.year, billingMonth: timeInfo.month, filterMonth, filterYear: parseInt(filterYear), filterStatus, search, msg: flashMsg(req)
   });
 });
 
@@ -3096,9 +3096,15 @@ router.post('/billing/:id/send-pdf-wa', requireAdminSession, async (req, res) =>
 
 router.post('/billing/generate', requireAdminSession, express.urlencoded({ extended: true }), (req, res) => {
   try {
-    const { month, year } = req.body;
-    const count = billingSvc.generateMonthlyInvoices(parseInt(month), parseInt(year));
+    const month = Number(req.body.month);
+    const year = Number(req.body.year);
+    if (!Number.isInteger(month) || month < 1 || month > 12 ||
+        !Number.isInteger(year) || year < 2023 || year > getCurrentTimeInfo().year + 1) {
+      throw new Error('Periode tagihan tidak valid.');
+    }
+    const count = billingSvc.generateMonthlyInvoices(month, year, { includePrepaid: req.body.include_prepaid === '1' });
     req.session._msg = { type: 'success', text: `${count} tagihan baru berhasil digenerate untuk periode ${month}/${year}.` };
+    return res.redirect(`/admin/billing?month=${month}&year=${year}`);
   } catch (e) {
     req.session._msg = { type: 'error', text: 'Gagal generate: ' + e.message };
   }

@@ -128,7 +128,7 @@ function findMonthlyInvoice(customerId, month, year) {
   `).get(customerId, month, year);
 }
 
-function generateMonthlyInvoices(month, year) {
+function generateMonthlyInvoices(month, year, { includePrepaid = false } = {}) {
   return db.transaction(() => {
     const customers = db.prepare("SELECT * FROM customers WHERE status IN ('active','ditangguhkan') AND package_id IS NOT NULL").all();
     const existing = db.prepare("SELECT customer_id FROM invoices WHERE period_month = ? AND period_year = ? AND billing_kind = 'monthly'").all(month, year);
@@ -139,7 +139,7 @@ function generateMonthlyInvoices(month, year) {
     for (const customer of customers) {
       if (existingIds.has(customer.id)) continue;
       const pkg = selectPackage.get(customer.package_id);
-      if (!pkg || pkg.billing_type === 'prepaid') continue;
+      if (!pkg || (pkg.billing_type === 'prepaid' && (!includePrepaid || customer.status !== 'active'))) continue;
       createMonthlyInvoice(customer, pkg, month, year);
       if (customer.status === 'ditangguhkan') activate.run(customer.id);
       created++;

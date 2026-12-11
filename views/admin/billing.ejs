@@ -56,7 +56,7 @@
         <% } %>
       </select>
       <select class="fs" name="year" style="width:100px">
-        <% for(let y=new Date().getFullYear(); y>=2023; y--){ %>
+        <% for(let y=billingYear+1; y>=2023; y--){ %>
         <option value="<%= y %>" <%= filterYear==y?'selected':'' %>><%= y %></option>
         <% } %>
       </select>
@@ -277,19 +277,20 @@
                 ? ['January','February','March','April','May','June','July','August','September','October','November','December']
                 : ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
                  for(let m=1;m<=12;m++){%>
-              <option value="<%= m %>" <%= m===new Date().getMonth()+1?'selected':'' %>><%= mns2[m-1] %></option>
+              <option value="<%= m %>" <%= m===(Number(filterMonth) || billingMonth)?'selected':'' %>><%= mns2[m-1] %></option>
               <% } %>
             </select>
           </div>
           <div class="fg">
             <label class="fl"><%= t('admin.billing.year', 'Tahun') %></label>
             <select class="fs" name="year" required>
-              <% for(let y=new Date().getFullYear(); y>=2023; y--){ %>
-              <option value="<%= y %>"><%= y %></option>
+              <% for(let y=billingYear+1; y>=2023; y--){ %>
+              <option value="<%= y %>" <%= y===filterYear?'selected':'' %>><%= y %></option>
               <% } %>
             </select>
           </div>
         </div>
+        <label class="fl"><input type="checkbox" name="include_prepaid" value="1"> <%= lang === 'en' ? 'Include active prepaid customers' : 'Sertakan pelanggan prabayar aktif' %></label>
       </div>
       <div class="mf">
         <button type="button" class="btn btn-g" onclick="closeModal('genModal')"><%= t('common.cancel', 'Batal') %></button>
