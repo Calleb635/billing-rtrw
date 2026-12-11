@@ -49,12 +49,14 @@ document.addEventListener('DOMContentLoaded', () => {
 <div class="sidebar-overlay" id="sidebarOverlay" onclick="toggleSidebar()"></div>
 <aside class="sidebar" id="sidebar">
   <div class="sb-brand">
-    <div class="sb-icon"><i class="bi bi-wifi"></i></div>
-    <div class="sb-identity">
-      <div class="sb-name">
-        <%= company %>
+    <div class="sb-brand-heading">
+      <div class="sb-icon"><i class="bi bi-wifi"></i></div>
+      <div class="sb-identity">
+        <div class="sb-name">
+          <%= company %>
+        </div>
+        <div class="sb-sub"><%= t('admin.panel', 'Admin Panel') %></div>
       </div>
-      <div class="sb-sub"><%= t('admin.panel', 'Admin Panel') %></div>
     </div>
     <div class="sb-controls">
       <a href="/lang/id" class="btn btn-g btn-sm" style="padding:4px 8px">ID</a>
