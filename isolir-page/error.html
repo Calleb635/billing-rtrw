@@ -1,21 +1,55 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="id">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Pemberitahuan isolir layanan internet</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Layanan Internet Terisolir Sementara - MasNetwork</title>
   <style>
-    * { box-sizing: border-box; }
-    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; background: #edf3f8; color: #152c40; font: 1rem/1.6 system-ui, sans-serif; }
-    main { width: min(100%, 32rem); padding: clamp(24px, 6vw, 48px); background: white; border-top: 5px solid #b65a10; border-radius: 12px; box-shadow: 0 8px 32px #12314c12; }
-    h1 { margin: 0 0 16px; font-size: clamp(1.5rem, 5vw, 2rem); line-height: 1.2; }
-    p { margin: 0; color: #40596c; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 14px; line-height: 1.5; background: #fff5f5; color: #1e293b; }
+    .card { max-width: 480px; width: 100%; border-radius: 12px; padding: 24px 18px; text-align: center; background: #fff; border: 2px solid #dc2626; }
+    .badge { display: inline-flex; align-items: center; justify-content: center; padding: 4px 12px; border-radius: 9999px; font-size: 11px; font-weight: 700; text-transform: uppercase; margin-bottom: 14px; letter-spacing: 0.5px; background: #dc2626; color: #fff; }
+    .isp-title { font-size: 12px; text-transform: uppercase; font-weight: 700; letter-spacing: 1px; color: #64748b; margin-bottom: 4px; }
+    .title { font-size: 18px; font-weight: 800; margin-bottom: 8px; line-height: 1.3; }
+    .desc { font-size: 13px; color: #64748b; margin-bottom: 18px; }
+    .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; background: rgba(0,0,0,0.03); padding: 10px; border-radius: 8px; margin-bottom: 16px; text-align: left; }
+    @media (max-width: 360px) { .info-grid { grid-template-columns: 1fr; } }
+    .meta-label { font-size: 11px; color: #64748b; }
+    .meta-val { font-size: 13px; font-weight: 700; word-break: break-word; }
+    .pay-box { text-align: left; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; margin-bottom: 18px; }
+    .pay-title { font-size: 11px; font-weight: 700; margin-bottom: 6px; text-transform: uppercase; color: #64748b; }
+    .pay-item { font-size: 12px; padding: 3px 0; word-break: break-word; }
+    .btn-wa { display: block; width: 100%; padding: 12px; color: #fff; background: #dc2626; text-decoration: none; border-radius: 8px; font-weight: 700; font-size: 13px; transition: background 0.2s; }
+    .btn-wa:hover, .btn-wa:focus-visible { background: #b91c1c; }
+    .footer { font-size: 11px; color: #94a3b8; margin-top: 14px; line-height: 1.4; }
   </style>
 </head>
 <body>
-  <main>
-    <h1>Layanan internet Anda sedang diisolir</h1>
-    <p>Silakan hubungi admin billing untuk memeriksa status layanan dan mengaktifkan kembali koneksi Anda.</p>
+  <main class="card">
+    <div class="isp-title">MasNetwork</div>
+    <div class="badge">Akses Internet Terisolir</div>
+    <h1 class="title">Layanan Internet Terisolir Sementara</h1>
+    <p class="desc">Masa aktif paket internet Anda telah berakhir. Silakan lakukan pembayaran tagihan bulanan untuk mengaktifkan kembali layanan internet Anda secara otomatis.</p>
+
+    <div class="info-grid">
+      <div>
+        <div class="meta-label">ID Pelanggan / IP:</div>
+        <div class="meta-val">Nama Pelanggan Saat Pendaftaran</div>
+      </div>
+      <div>
+        <div class="meta-label">Total Tagihan:</div>
+        <div class="meta-val">Sesuai Paket Bulanan</div>
+      </div>
+    </div>
+
+    <div class="pay-box">
+      <div class="pay-title">Metode Pembayaran:</div>
+      <div class="pay-item"><strong>DANA : 081227034889 MasNetwork Service</strong></div>
+    </div>
+
+    <a href="https://wa.me/6285172357523?text=Halo%20Admin%2C%20saya%20ingin%20konfirmasi%20bayar%20tagihan%20internet%20atas%20User%3A%20Nama%20Pelanggan%20Saat%20Pendaftaran" class="btn-wa" target="_blank" rel="noopener">Konfirmasi Pembayaran via WhatsApp</a>
+
+    <div class="footer">Layanan akan aktif kembali setelah verifikasi pembayaran oleh tim billing.</div>
   </main>
 </body>
 </html>
