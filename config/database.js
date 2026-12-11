@@ -758,6 +758,10 @@ try { db.exec("ALTER TABLE packages ADD COLUMN billing_type TEXT DEFAULT 'postpa
 try { db.exec("ALTER TABLE packages ADD COLUMN duration_days INTEGER DEFAULT NULL"); } catch (e) {}
 try { db.exec("ALTER TABLE customers ADD COLUMN expired_at DATETIME DEFAULT NULL"); } catch (e) {}
 
+if (!db.prepare("PRAGMA table_info(customers)").all().some(column => column.name === 'prepaid_renewal_day')) {
+  db.exec("ALTER TABLE customers ADD COLUMN prepaid_renewal_day INTEGER CHECK (prepaid_renewal_day BETWEEN 1 AND 31)");
+}
+
 // Kolom untuk Tiket Bantuan (Foto & Catatan Teknisi)
 try { db.exec("ALTER TABLE tickets ADD COLUMN technician_notes TEXT DEFAULT ''"); } catch (e) {}
 try { db.exec("ALTER TABLE tickets ADD COLUMN photos TEXT DEFAULT ''"); } catch (e) {}

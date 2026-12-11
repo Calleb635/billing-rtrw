@@ -376,6 +376,7 @@ const settlePrepaidPeriod = db.transaction((customerId, multiplier) => {
   }
 
   let newExpiredAt;
+  let renewalDay = null;
   if (customer.duration_days > 0) {
     const today = getNowLocalISO().slice(0, 10);
     const expiry = String(customer.expired_at || '').slice(0, 10);
@@ -390,12 +391,19 @@ const settlePrepaidPeriod = db.transaction((customerId, multiplier) => {
       ORDER BY period_year DESC, period_month DESC LIMIT 1
     `).get(customerId);
     if (!period) return null;
-    // Month is 1-based. Day zero of the next month gives the final day of the paid period.
-    const end = new Date(Date.UTC(period.period_year, Number(period.period_month), 0));
+    renewalDay = customer.prepaid_renewal_day;
+    if (!renewalDay && customer.expired_at) {
+      const expiry = new Date(String(customer.expired_at).slice(0, 10) + 'T00:00:00Z');
+      const lastDay = new Date(Date.UTC(expiry.getUTCFullYear(), expiry.getUTCMonth() + 1, 0));
+      if (expiry.getUTCDate() < lastDay.getUTCDate()) renewalDay = expiry.getUTCDate();
+    }
+    const month = Number(period.period_month);
+    const end = new Date(Date.UTC(period.period_year, renewalDay ? month + 1 : month, 0));
+    if (renewalDay) end.setUTCDate(Math.min(renewalDay, end.getUTCDate()));
     newExpiredAt = end.toISOString().slice(0, 10) + ' 23:59:59';
   }
 
-  db.prepare('UPDATE customers SET expired_at = ? WHERE id = ?').run(newExpiredAt, customerId);
+  db.prepare('UPDATE customers SET expired_at = ?, prepaid_renewal_day = ? WHERE id = ?').run(newExpiredAt, renewalDay, customerId);
   return { customer, newExpiredAt };
 });
 
