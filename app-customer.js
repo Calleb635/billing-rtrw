@@ -2609,6 +2609,33 @@ app.get(['/api/voice-assistant/tts', '/admin/api/voice-assistant/tts'], requireV
   }
 });
 
+// Halaman isolir memakai aplikasi terpisah dari portal dan API billing.
+function startIsolationPage(billingPort) {
+  const port = Number(process.env.ISOLIR_PORT || 3002);
+  if (!Number.isInteger(port) || port < 1 || port > 65535 || port === Number(billingPort)) {
+    logger.error('Halaman isolir gagal dimulai. ISOLIR_PORT harus berupa port 1–65535 yang berbeda dari port billing.');
+    return;
+  }
+
+  const page = express();
+  const directory = path.join(__dirname, 'isolir-page');
+  page.disable('x-powered-by');
+  page.use((req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
+  page.get('/', (req, res) => res.sendFile(path.join(directory, 'error.html')));
+  page.use(express.static(directory, { index: false, redirect: false }));
+  page.use((req, res) => {
+    if (req.method === 'GET' && req.accepts('html') && !path.extname(req.path)) {
+      return res.redirect(302, '/');
+    }
+    res.sendStatus(404);
+  });
+  page.listen(port, () => logger.info(`Halaman isolir berjalan pada port ${port}`))
+    .on('error', err => logger.error(`Halaman isolir gagal dimulai pada port ${port}: ${err.message}`));
+}
+
 // Fungsi untuk memulai server dengan penanganan port yang sudah digunakan
 function startServer(portToUse) {
     logger.info(`Mencoba memulai server pada port ${portToUse}...`);
@@ -2620,6 +2647,7 @@ function startServer(portToUse) {
             logger.info(`Environment: ${process.env.NODE_ENV || 'development'}`);
             // Update global.appSettings.port dengan port yang berhasil digunakan
             global.appSettings.port = portToUse.toString();
+            startIsolationPage(portToUse);
             
             // Voucher cache warmer dinonaktifkan — halaman voucher sekarang direct query ke MikroTik
             // const voucherCacheWarmer = require('./services/voucherCacheWarmer');
@@ -2637,6 +2665,7 @@ function startServer(portToUse) {
                     logger.info(`Environment: ${process.env.NODE_ENV || 'development'}`);
                     // Update global.appSettings.port dengan port yang berhasil digunakan
                     global.appSettings.port = alternativePort.toString();
+                    startIsolationPage(alternativePort);
                     
                     // Voucher cache warmer dinonaktifkan — halaman voucher sekarang direct query ke MikroTik
                     // const voucherCacheWarmer = require('./services/voucherCacheWarmer');

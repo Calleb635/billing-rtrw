@@ -211,6 +211,14 @@ Pada halaman admin panel ONU Anda, arahkan konfigurasi TR-069 ke URL built-in AC
 
 ---
 
+## Halaman isolir
+
+Proses billing juga menyajikan halaman isolir melalui HTTP. Jika billing berjalan di port 3001, buka `http://IP-SERVER:3002/` untuk melihat halaman isolir. Port ini bisa diganti melalui `ISOLIR_PORT` di `.env`. Restart proses billing setelah mengganti port.
+
+Tampilan berasal dari `isolir-page/error.html`. Simpan gambar dan CSS lokal di dalam direktori yang sama sesuai path pada HTML. File disajikan sebagai HTML statis. Variabel template khusus RouterOS perlu diganti dengan teks atau URL yang sesuai jika menyalin halaman dari MikroTik.
+
+Agar pelanggan terisolir melihat halaman ini, arahkan trafik HTTP dari pool isolir di MikroTik ke alamat server dan port isolir. Pastikan pelanggan di pool tersebut dapat menjangkau port tujuan.
+
 ## Akses portal (setelah server jalan)
 
 Port mengikuti **`server_port`** di `settings.json` (default **3001**). Ganti `[IP-SERVER]` dengan IP atau hostname mesin Anda.
