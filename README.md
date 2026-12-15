@@ -140,18 +140,33 @@ Sistem manajemen ISP yang mengintegrasikan **penagihan**, **GenieACS**, **OLT (S
 
 ## Instalasi
 
-### Ubuntu baru
+### Ubuntu Server 22.04 baru
 
-Jalankan dengan akun Linux yang akan mengelola PM2. Installer menggunakan NVM untuk memilih Node.js 24, memasang dependensi sesuai lockfile, menguji SQLite, dan menjalankan panel admin.
+Gunakan satu akun Linux untuk instalasi dan pengelolaan PM2. Instal Git terlebih dahulu. Jika masuk sebagai root, jalankan perintah berikut langsung. Untuk akun biasa, gunakan `sudo` pada kedua perintah `apt-get`.
 
 ```bash
-sudo apt-get update && sudo apt-get install -y git
-git clone --branch main https://github.com/Calleb635/billing-rtrw.git
+apt-get update && apt-get install -y git
+git clone --branch main https://github.com/Calleb635/billing-rtrw.git &&
 cd billing-rtrw
+```
+
+Sebelum menyalakan layanan, sesuaikan `settings.json` untuk server ini, termasuk identitas perusahaan, akun admin serta alamat dan akun MikroTik tujuan. Kemudian jalankan:
+
+```bash
 bash install.sh
 ```
 
-Jika sudah masuk sebagai root, jalankan perintah apt-get tanpa sudo. Setelah muncul pesan **Billing siap**, buka `http://IP-SERVER:3001/admin` (atau port yang ditampilkan). Untuk terminal baru gunakan `nvm use` dari folder proyek. Untuk mengaktifkan PM2 setelah reboot, jalankan `pm2 startup` dan ikuti perintah systemd yang dicetak untuk akun tersebut.
+Installer memasang Node.js 24, dependensi dan PM2, menyiapkan database billing, lalu membaca tabel `billing_catalog`. Tunggu pesan **Billing siap**. Buka `http://IP-SERVER:3001/admin` (sesuaikan dengan port yang dicetak), masuk sebagai admin, lalu pilih **Pelanggan**.
+
+Untuk memeriksa proses di terminal yang sama setelah installer selesai:
+
+```bash
+. "${NVM_DIR:-$HOME/.nvm}/nvm.sh"
+nvm use
+pm2 status billing-rtrw
+```
+
+Untuk mengikuti error yang muncul saat membuka halaman, jalankan `pm2 logs billing-rtrw --err --lines 0`, lalu muat ulang halaman sekali. Tekan Ctrl+C untuk selesai. Untuk menjalankan billing otomatis setelah reboot, jalankan `pm2 startup` dan ikuti instruksi systemd yang ditampilkan. Installer sudah menyimpan daftar proses dengan `pm2 save`.
 
 ### Konfigurasi
 
@@ -159,7 +174,9 @@ Jika sudah masuk sebagai root, jalankan perintah apt-get tanpa sudo. Setelah mun
 2. **Penting untuk produksi**: Ganti password admin default, `session_secret`, dan API key; batasi akses file konfigurasi di server.
 3. Variabel lingkungan opsional: file **`.env`** (mis. `NODE_ENV=production`) — lihat penggunaan di kode jika Anda menambah secret di `.env`.
 
-### Menjalankan aplikasi
+### Menjalankan aplikasi secara manual untuk pengembangan
+
+Gunakan perintah berikut pada checkout pengembangan terpisah dari instalasi PM2.
 
 ```bash
 npm start

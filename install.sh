@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 privilege=()
 if [ "$(id -u)" -ne 0 ]; then privilege=(sudo); fi
 "${privilege[@]}" apt-get update
-"${privilege[@]}" apt-get install -y git curl ca-certificates build-essential python3
+"${privilege[@]}" apt-get install -y git curl ca-certificates build-essential python3 iproute2
 . scripts/use-node24.sh
 nvm alias default 24
 if [ ! -f .env ]; then cp env-example.txt .env; fi
@@ -38,9 +38,19 @@ export BILLING_PM2_NAME=billing-rtrw
 export BILLING_NODE="$billing_node"
 "$billing_bin/pm2" startOrRestart ecosystem.config.js --only billing-rtrw --update-env
 port="$("$billing_node" -p "Number(require('./settings.json').server_port || 3001)")"
+uses_billing_database() {
+  local fd
+  for fd in "/proc/$1/fd/"*; do
+    if [[ "$fd" -ef database/billing.db ]]; then return 0; fi
+  done
+  return 1
+}
+
 for attempt in {1..30}; do
   pid="$("$billing_bin/pm2" pid billing-rtrw)"
   if [ -n "$pid" ] && [ "$(readlink "/proc/$pid/exe" || true)" = "$billing_node" ] &&
+     uses_billing_database "$pid" &&
+     ss -H -ltnp "sport = :$port" | grep -F "pid=$pid," >/dev/null &&
      curl -fsS --max-time 2 "http://127.0.0.1:$port/health" >/dev/null 2>&1 &&
      curl -fsSL --max-time 3 "http://127.0.0.1:$port/admin/login" | grep -F 'id="login-username"' >/dev/null; then
     "$billing_bin/pm2" save
