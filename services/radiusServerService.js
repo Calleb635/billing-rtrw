@@ -11,7 +11,7 @@ function remoteIPv4(value) {
   return isIPv4(ip) && !['0.0.0.0', '255.255.255.254', '255.255.255.255'].includes(ip) ? ip : '';
 }
 const db = require('../config/database');
-const { getSetting } = require('../config/settingsManager');
+const { getSetting, saveSettings } = require('../config/settingsManager');
 const { logger } = require('../config/logger');
 const {
   CODES,
@@ -600,57 +600,104 @@ function resolvePppAddress(nasIp, user, fallbackPool, nasAddress) {
   return { group, pool: snapshot.pools.has(defaultRemote) ? defaultRemote : '' };
 }
 
-function start() {
-  if (authSocket || acctSocket) return;
-
-  const authPort = parseInt(getSetting('radius_auth_port', 1812), 10) || 1812;
-  const acctPort = parseInt(getSetting('radius_acct_port', 1813), 10) || 1813;
-
-  try {
-    const auth = dgram.createSocket('udp4');
-    authSocket = auth;
-    const acct = dgram.createSocket('udp4');
-    acctSocket = acct;
-    let listening = 0;
-    function bind(socket, port, label, handler) {
-      socket.on('message', handler);
-      socket.on('error', err => {
-        logger.error(`[RADIUS ${label}] UDP ${port}: ${err.message}`);
-        if (authSocket === auth && !isRunning) stop();
-      });
-      socket.bind(port, () => {
-        if (authSocket !== auth) return;
-        logger.info(`[RADIUS] ${label} mendengarkan pada port UDP ${port}`);
-        if (++listening === 2) {
-          isRunning = true;
-          startPppConfigRefresh();
-        }
-      });
-    }
-    bind(auth, authPort, 'Auth', handleAuthMessage);
-    bind(acct, acctPort, 'Accounting', handleAcctMessage);
-  } catch (err) {
-    stop();
-    logger.error(`[RADIUS] Gagal menjalankan server RADIUS: ${err.message}`);
-  }
+let lastError = '';
+let pending = Promise.resolve();
+function serialize(operation) {
+  const result = pending.then(operation);
+  pending = result.catch(() => {});
+  return result;
 }
 
-/**
- * Menghentikan Server RADIUS
- */
-function stop() {
+function ports(auth, acct) {
+  const read = (value, label) => {
+    const n = Number(value);
+    if (!/^\d+$/.test(String(value)) || !Number.isInteger(n) || n < 1 || n > 65535) {
+      throw new Error('Port UDP ' + label + ' harus antara 1 dan 65535.');
+    }
+    return n;
+  };
+  const a = read(auth, 'Auth');
+  const b = read(acct, 'Accounting');
+  if (a === b) throw new Error('Port Auth dan Accounting harus berbeda.');
+  return [a, b];
+}
+
+function listen(socket, port, label, handler) {
+  return new Promise((resolve, reject) => {
+    function failed(err) {
+      const reason = err.code === 'EADDRINUSE' ? 'port sudah dipakai proses lain'
+        : err.code === 'EACCES' ? 'izin ditolak' : err.message;
+      reject(new Error(label + ' UDP ' + port + ': ' + reason + ' (' + err.code + ')'));
+    }
+    socket.once('error', failed);
+    socket.on('message', (msg, peer) => {
+      if (isRunning && (socket === authSocket || socket === acctSocket)) handler(msg, peer);
+    });
+    socket.bind(port, '0.0.0.0', () => {
+      socket.off('error', failed);
+      socket.on('error', err => logger.error('[RADIUS] ' + label + ' UDP ' + port + ': ' + err.message));
+      resolve();
+    });
+  });
+}
+
+async function closeSockets() {
+  isRunning = false;
   clearInterval(pppConfigTimer);
   pppConfigTimer = null;
   pppRouterConfigs = new Map();
-  for (const socket of [authSocket, acctSocket]) {
-    try { socket?.close(); } catch (err) {
-      if (err.code !== 'ERR_SOCKET_DGRAM_NOT_RUNNING') logger.error(`[RADIUS] ${err.message}`);
+  const sockets = [authSocket, acctSocket].filter(Boolean);
+  authSocket = acctSocket = null;
+  await Promise.all(sockets.map(socket => new Promise((resolve, reject) => {
+    try { socket.close(resolve); } catch (err) {
+      if (err.code === 'ERR_SOCKET_DGRAM_NOT_RUNNING') resolve();
+      else reject(err);
     }
+  })));
+}
+
+async function activate() {
+  lastError = '';
+  try {
+    const [auth, acct] = ports(getSetting('radius_auth_port', 1812), getSetting('radius_acct_port', 1813));
+    authSocket = dgram.createSocket('udp4');
+    await listen(authSocket, auth, 'Auth', handleAuthMessage);
+    acctSocket = dgram.createSocket('udp4');
+    await listen(acctSocket, acct, 'Accounting', handleAcctMessage);
+    isRunning = true;
+    startPppConfigRefresh();
+    logger.info('[RADIUS] Aktif pada UDP Auth ' + auth + ' dan Accounting ' + acct);
+    return getStatus();
+  } catch (err) {
+    lastError = err.message;
+    await closeSockets();
+    throw err;
   }
-  authSocket = null;
-  acctSocket = null;
-  isRunning = false;
-  logger.info(`[RADIUS] Server RADIUS telah dihentikan.`);
+}
+
+function start() {
+  return serialize(() => isRunning ? getStatus() : activate());
+}
+
+function stop() {
+  return serialize(async () => {
+    await closeSockets();
+    lastError = '';
+  });
+}
+
+function restart(settings) {
+  return serialize(async () => {
+    if (settings) {
+      ports(settings.radius_auth_port, settings.radius_acct_port);
+      if (!saveSettings(settings)) throw new Error('Tidak dapat menulis settings.json.');
+    } else if (getSetting('radius_enabled', '0') !== '1') {
+      throw new Error('Pilih Aktif dan simpan pengaturan RADIUS terlebih dahulu.');
+    }
+    await closeSockets();
+    lastError = '';
+    return getSetting('radius_enabled', '0') === '1' ? activate() : getStatus();
+  });
 }
 
 /**
@@ -808,6 +855,7 @@ function getStatus() {
   return {
     enabled: getSetting('radius_enabled', '0') === '1',
     running: isRunning,
+    lastError,
     authPort: parseInt(getSetting('radius_auth_port', 1812), 10) || 1812,
     acctPort: parseInt(getSetting('radius_acct_port', 1813), 10) || 1813,
     secret: getSetting('radius_secret', 'secret123'),
@@ -920,6 +968,7 @@ module.exports = {
   validIsolationRange,
   start,
   stop,
+  restart,
   getStatus,
   getOnlineSessions,
   getOnlineSessionsWithAddresses,

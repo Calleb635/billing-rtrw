@@ -123,7 +123,7 @@
         <div class="sc-label" style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
           <span>Status RADIUS Server</span>
           <form action="/admin/radius/restart" method="POST" style="margin:0;">
-            <button type="submit" class="btn btn-w btn-sm" style="font-size:10px;padding:2px 8px;height:auto;" title="Restart Service UDP RADIUS (1812/1813)">
+            <button type="submit" class="btn btn-w btn-sm" style="font-size:10px;padding:2px 8px;height:auto;" title="Restart layanan RADIUS" <%= radiusStatus.enabled ? "" : "disabled" %>>
               <i class="bi bi-arrow-clockwise"></i> Restart
             </button>
           </form>
@@ -131,10 +131,17 @@
         <div class="sc-val">
           <% if (radiusStatus.running) { %>
             <span class="badge bs"><i class="bi bi-play-circle-fill"></i> Running</span>
+          <% } else if (!radiusStatus.enabled) { %>
+            <span class="badge bd">Nonaktif</span>
           <% } else { %>
             <span class="badge bd"><i class="bi bi-stop-circle-fill"></i> Stopped</span>
           <% } %>
         </div>
+        <% if (!radiusStatus.enabled) { %>
+          <p>Pilih Aktif di pengaturan RADIUS dan simpan untuk menjalankan layanan.</p>
+        <% } else if (radiusStatus.lastError) { %>
+          <p role="alert"><%= radiusStatus.lastError %></p>
+        <% } %>
         <div class="sc-sub">UDP Auth: <%= radiusStatus.authPort %> | Acct: <%= radiusStatus.acctPort %></div>
       </div>
 

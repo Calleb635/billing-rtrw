@@ -25,6 +25,13 @@ function getSettings() {
   try {
     const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf-8')) || {};
     
+    // Backup lama dapat menyimpan flag RADIUS sebagai angka atau boolean.
+    if (settings.radius_enabled !== undefined) {
+      settings.radius_enabled = ['1', 'true', 'active', 'enabled', 'on'].includes(
+        String(settings.radius_enabled).trim().toLowerCase()
+      ) ? '1' : '0';
+    }
+
     // Secure fallback for session_secret
     const insecureSecrets = new Set([
       '',

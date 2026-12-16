@@ -1,4 +1,4 @@
-name: Restore SQLite lama
+name: Uji restore SQLite dan RADIUS
 on: [push, pull_request]
 permissions:
   contents: read
@@ -22,6 +22,8 @@ jobs:
           npm ci --omit=dev --no-audit --no-fund
       - name: Restore in isolated loopback namespace
         run: |
+          node --check app-customer.js
+          node --check services/radiusServerService.js
           node --check config/database.js
           node --check services/backupService.js
           target=$(mktemp -d)
@@ -30,3 +32,11 @@ jobs:
           cd "$target"
           echo '{"company_name":"Uji","timezone":"Asia/Jakarta"}' > settings.json
           sudo unshare -n bash -ec 'ip link set lo up; exec runuser -u runner -- env RESTORE_FIXTURE="$PWD" "$1" tests/restore-legacy.cjs' _ "$(command -v node)"
+      - name: Test RADIUS with isolated UDP sockets
+        run: |
+          target=$(mktemp -d)
+          git archive HEAD | tar --exclude=database --exclude=backups --exclude=settings.json -x -C "$target"
+          ln -s "$PWD/node_modules" "$target/node_modules"
+          cd "$target"
+          echo '{"company_name":"Uji","timezone":"Asia/Jakarta","radius_enabled":"0"}' > settings.json
+          sudo unshare -n bash -ec 'ip link set lo up; exec runuser -u runner -- env RESTORE_FIXTURE="$PWD" "$1" tests/radius-lifecycle.cjs' _ "$(command -v node)"

@@ -8259,7 +8259,7 @@ router.post('/radius-settings', requireAdminSession, restrictToAdmin, async (req
       throw new Error('Masukkan rentang IPv4 isolir yang valid, dari alamat awal hingga alamat akhir.');
     }
 
-    saveSettings({
+    const status = await radiusSvc.restart({
       radius_enabled: radius_enabled === '1' ? '1' : '0',
       radius_secret: String(radius_secret || 'secret123').trim(),
       radius_auth_port: String(radius_auth_port || '1812').trim(),
@@ -8278,16 +8278,12 @@ router.post('/radius-settings', requireAdminSession, restrictToAdmin, async (req
       radius_framed_pool: String(radius_framed_pool ?? '').trim()
     });
 
-    // Kontrol background service UDP RADIUS
-    radiusSvc.stop();
-    if (radius_enabled === '1') {
-      radiusSvc.start();
-    }
-
-    req.session._msg = { type: 'success', text: 'Pengaturan RADIUS Server berhasil diperbarui.' };
+    req.session._msg = { type: 'success', text: status.running
+      ? 'RADIUS aktif pada UDP ' + status.authPort + ' dan ' + status.acctPort + '.'
+      : 'RADIUS dinonaktifkan.' };
   } catch (error) {
     logger.error('Error saving RADIUS settings:', error);
-    req.session._msg = { type: 'danger', text: 'Gagal menyimpan pengaturan: ' + error.message };
+    req.session._msg = { type: 'danger', text: 'Gagal menerapkan pengaturan RADIUS: ' + error.message };
   }
   res.redirect('/admin/radius-settings');
 });
@@ -8323,10 +8319,8 @@ router.post('/radius/clear-stale', requireAdminSession, restrictToAdmin, async (
 
 router.post('/radius/restart', requireAdminSession, restrictToAdmin, async (req, res) => {
   try {
-    radiusSvc.stop();
-    await new Promise(r => setTimeout(r, 500));
-    radiusSvc.start();
-    req.session._msg = { type: 'success', text: 'Layanan RADIUS Server (UDP Port 1812/1813) berhasil direstart.' };
+    const status = await radiusSvc.restart();
+    req.session._msg = { type: 'success', text: 'RADIUS aktif kembali pada UDP ' + status.authPort + ' dan ' + status.acctPort + '.' };
   } catch (e) {
     logger.error('Error restarting RADIUS service:', e);
     req.session._msg = { type: 'danger', text: 'Gagal merestart layanan RADIUS: ' + e.message };

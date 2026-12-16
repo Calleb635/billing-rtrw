@@ -1,0 +1,92 @@
+// Execute only inside the CI network namespace with a disposable checkout.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const dgram = require('node:dgram');
+const express = require('express');
+const root = path.resolve(__dirname, '..');
+assert.equal(process.cwd(), root);
+assert.equal(process.env.RESTORE_FIXTURE, root);
+assert(!fs.existsSync('database/billing.db') && !fs.existsSync('backups'));
+const db = require('../config/database');
+const radius = require('../services/radiusServerService');
+const { saveSettings } = require('../config/settingsManager');
+const routerOS = require('../services/mikrotikService');
+routerOS.getAllActiveSessionsMap = async () => new Map();
+
+routerOS.getAllRouters = () => [];
+async function bind(port) {
+  const socket = dgram.createSocket('udp4');
+  try {
+    socket.bind(port,'127.0.0.1');
+    await require('node:events').once(socket,'listening');
+    return socket;
+  } catch (e) {
+    socket.close();
+    throw e;
+  }
+}
+async function test() {
+  const session = {isAdmin:true};
+  const app = express();
+  app.set('view engine','ejs');
+  app.use((req,res,next) => {
+    req.session = session;
+    Object.assign(res.locals, {lang:'id', availableLangs:['id','en'], tz:'Asia/Jakarta', t:(key,fallback)=>fallback||key});
+    next();
+  });
+  app.use('/admin',require('../routes/adminPortal'));
+  const server = app.listen(0,'127.0.0.1');
+  await require('node:events').once(server,'listening');
+  const url = 'http://127.0.0.1:' + server.address().port;
+  async function page() {
+    const res = await fetch(url + '/admin/radius-settings',{redirect:'manual'});
+    const body = await res.text();
+    assert.equal(res.status,200,body.slice(0,300));
+    return body;
+  }
+  async function post(route, data={}) {
+    const res = await fetch(url + '/admin/' + route, {method:'POST',body:new URLSearchParams(data),redirect:'manual'});
+    assert.equal(res.status,302);
+    return session._msg;
+  }
+  const settings = {radius_enabled:'1',radius_auth_port:'1812',radius_acct_port:'1813',radius_secret:'fixture-only-secret',radius_isolir_action:'reject'};
+  assert.match(await page(),/Pilih Aktif di pengaturan/);
+  assert.equal((await post('radius/restart')).type,'danger');
+  assert.equal((await post('radius-settings',settings)).type,'success');
+  assert.equal(radius.getStatus().running,true);
+  assert.match(await page(),/> Running/);
+  for(const port of [1812,1813]) await assert.rejects(bind(port),{code:'EADDRINUSE'});
+  for(let i=0;i<5;i++) assert.equal((await post('radius/restart')).type,'success');
+  await Promise.all([radius.restart(),radius.restart()]);
+  assert.equal((await post('radius-settings',{...settings,radius_acct_port:'1812'})).type,'danger');
+  assert.equal(radius.getStatus().running,true);
+  await radius.stop();
+  for(const port of [1812,1813]){
+    const blocker = await bind(port);
+    const msg = await post('radius/restart');
+    assert.equal(msg.type,'danger');
+    assert.match(msg.text,new RegExp('UDP '+port+'.*EADDRINUSE'));
+    assert.equal(radius.getStatus().running,false);
+    await page();
+    assert.match(await page(),/EADDRINUSE/);
+    const free = await bind(port===1812 ? 1813 : 1812);
+    free.close();
+    blocker.close();
+    assert.equal((await post('radius/restart')).type,'success');
+    assert.equal(radius.getStatus().lastError,'');
+    await radius.stop();
+  }
+  for(const value of [1,true]){
+    saveSettings({radius_enabled:value});
+    delete require.cache[require.resolve('../config/settingsManager')];
+    assert.equal(require('../config/settingsManager').getSetting('radius_enabled'),'1');
+  }
+  assert.equal((await post('radius-settings',{...settings,radius_auth_port:'2812',radius_acct_port:'2813'})).type,'success');
+  await assert.rejects(bind(2812),{code:'EADDRINUSE'});
+  assert.equal((await post('radius-settings',{...settings,radius_enabled:'0'})).type,'success');
+  assert.equal(radius.getStatus().running,false);
+  server.close();
+  console.log('PASS RADIUS: disabled, HTTP save/restart, repeated restart, port conflict, recovery, custom ports');
+}
+test().then(()=>process.exit(0),e=>{console.error(e);process.exit(1)});

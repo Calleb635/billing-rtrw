@@ -2758,7 +2758,7 @@ scheduleAutoBackup();
 // Inisialisasi RADIUS Server jika diaktifkan di settings
 const radiusSvc = require('./services/radiusServerService');
 if (getSetting('radius_enabled', '0') === '1') {
-  radiusSvc.start();
+  radiusSvc.start().catch(err => logger.error('[RADIUS] Gagal mulai: ' + err.message));
 }
 
 // Error handling middleware (harus di akhir setelah semua routes)
