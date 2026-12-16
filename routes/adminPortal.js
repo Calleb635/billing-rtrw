@@ -654,15 +654,33 @@ router.post('/olts/:id/delete', requireAdminSession, restrictToAdmin, (req, res)
 });
 
 // ─── ODP & MAP MANAGEMENT ───────────────────────────────────────────────────
+const networkMap = require('../services/networkMap');
+const mapUpload = multer({storage:multer.memoryStorage(),limits:{fieldSize:10*1024*1024,fields:1,files:0}});
+router.post('/map/network',requireAdminSession,restrictToAdmin,requireSidebarMenuAccess('map'), (req,res)=>{
+  if (!req.session.mapToken || req.get('X-Map-Token')!==req.session.mapToken) return res.sendStatus(403);
+  mapUpload.none()(req,res,error=>{
+    if(error) return res.status(400).json({error:'Data peta terlalu besar atau tidak valid'});
+    try {
+      const data=JSON.parse(req.body.network);
+      res.json(networkMap.save(data,data.action==='import'));
+    } catch(e) {
+      res.status(400).json({error:e instanceof RangeError ? e.message : 'Periksa data peta. Perubahan dibatalkan.'});
+    }
+  });
+});
+
 router.get('/map', requireAdminSession, requireSidebarMenuAccess('map'), (req, res) => {
   const customers = customerSvc.getAllCustomers();
   const odps = odpSvc.getAllOdps();
   
-  res.render('admin/map', { 
+  req.session.mapToken ||= randomBytes(24).toString('hex');
+  const network = networkMap.read(odps,customers);
+  res.render('admin/map', {
+    network, mapToken:req.session.isAdmin ? req.session.mapToken : '',
     title: 'Peta Jaringan', 
     company: company(), 
     activePage: 'map', 
-    customers, 
+    customers: customers.map(c=>Object.fromEntries('id name phone address status lat lng pppoe_username genieacs_tag package_name odp_id odp_name cable_path area speed_down speed_up'.split(' ').map(k=>[k,c[k]]))),
     odps,
     msg: flashMsg(req),
     settings: getSettings()

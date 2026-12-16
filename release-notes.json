@@ -1,9 +1,9 @@
 {
-  "version": "B 4.8.1-R40",
+  "version": "B 4.8.1-R41",
   "id": [
-    "Perbaikan Last Inform dan Last Sync pada Monitoring ONU dan GenieACS Pro. Waktu mengikuti zona billing dan tidak diproses dua kali."
+    "Peta Jaringan kini menampilkan Server, POP, Closure, ODC, ODP dan Pelanggan. Tambahkan Fiberline bergerak, cek sisa port splitter, serta impor dan ekspor KMZ."
   ],
   "en": [
-    "Fixed Last Inform and Last Sync in ONU Monitoring and GenieACS Pro. Both views now use the billing time zone without reparsing formatted dates."
+    "Network map with six tabs, animated fiber paths, splitter capacity, KMZ import and export."
   ]
 }

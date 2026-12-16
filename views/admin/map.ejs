@@ -546,6 +546,7 @@
     #cable-drawing-map { height: 450px; border-radius: 8px; border: 1px solid #cbd5e1; z-index: 1; background: #e5e7eb; }
     .picker-icon-odp { color: #f59e0b; font-size: 24px; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3)); display: block; width: 24px; height: 24px; text-align: center; line-height: 24px; }
   </style>
+<link rel="stylesheet" href="/css/network-map.css">
 </head>
 <body>
 <%- include('partials/sidebar', { activePage: 'map', company }) %>
@@ -642,26 +643,36 @@
       </div>
     </div>
 
+    <% const kinds={server:'Server',pop:'POP',closure:'Closure',odc:'ODC',odp:'ODP',customer:'Pelanggan'};
+       const icons={server:'server',pop:'broadcast-pin',closure:'diagram-2',odc:'hdd-rack',odp:'box-seam',customer:'router'};
+       const boxes=new Map(odps.map(o=>[o.id,o]));
+       const portLabel=(cap,used)=>'Splitter 1:'+cap+' · Sisa '+Math.max(0,cap-used)+' port'+(used>cap?' (lebih '+(used-cap)+')':'');
+    %>
+    <%- include('partials/network-tools') %>
     <!-- The Map Container -->
     <div id="map"></div>
 
     <!-- Bottom Tabbed Panel: ONU Pelanggan & ODP -->
     <div class="data-tabs-panel">
       <div class="data-tabs-nav">
-        <button type="button" class="tab-btn active" onclick="switchDataTab('onu-tab', this)">
-          <i class="bi bi-router-fill"></i>
-          <span>Daftar ONU Pelanggan</span>
-          <span class="tab-badge"><%= customers.length %></span>
-        </button>
-        <button type="button" class="tab-btn" onclick="switchDataTab('odp-tab', this)">
-          <i class="bi bi-box-seam-fill"></i>
-          <span>Daftar ODP (Box)</span>
-          <span class="tab-badge"><%= odps.length %></span>
-        </button>
+        <% for(const [kind,label] of Object.entries(kinds)){ const count=network.points.filter(p=>p.kind===kind).length; %>
+          <button type="button" data-kind="<%= kind %>" class="tab-btn <%= kind==='customer'?'active':'' %>" onclick="switchDataTab('<%= kind==='customer'?'onu':kind %>-tab',this)">
+            <i class="bi bi-<%= icons[kind] %>"></i><%= label %>
+            <span class="tab-badge"><%= kind==='customer'?customers.length+count:kind==='odp'?odps.length:count %></span>
+          </button>
+        <% } %>
       </div>
-
+      <% for(const kind of ['server','pop','closure','odc']){ %>
+        <div class="tab-content" id="<%= kind %>-tab">
+          <%- include('partials/network-table',{kind, label:kinds[kind],portLabel}) %>
+        </div>
+      <% } %>
       <!-- TAB 1: ONU PELANGGAN -->
       <div id="onu-tab" class="tab-content active">
+        <% if(network.points.some(p=>p.kind==='customer')){ %>
+          <%- include('partials/network-table',{kind:'customer',label:'Penanda pelanggan KMZ',portLabel}) %>
+        <% } %>
+        <h4 style="padding:14px">Daftar ONU Pelanggan</h4>
         <div class="panel-filter-bar">
           <div style="display: flex; gap: 8px; flex: 1; max-width: 450px;">
             <input 
@@ -732,6 +743,7 @@
                       <div style="font-weight: 700; font-size: 12px;"><%= c.package_name || '-' %></div>
                       <div style="font-size: 11px; color: #d97706; font-weight: 700;">
                         <i class="bi bi-box-seam"></i> <%= c.odp_name || 'Tanpa ODP' %>
+                        <% const box=boxes.get(c.odp_id); if(box){ %><div class="net-ports"><%= portLabel(box.port_capacity,box.used) %></div><% } %>
                       </div>
                     </td>
                     <td>
@@ -774,7 +786,7 @@
           <table class="data-table">
             <thead>
               <tr>
-                <th>Nama ODP</th>
+                <th>Nama ODP</th><th>Splitter & kapasitas</th>
                 <th>Deskripsi</th>
                 <th>Koordinat</th>
                 <th style="width: 120px; text-align: right;">Aksi</th>
@@ -787,6 +799,8 @@
                     <td>
                       <div style="font-weight: 800; color: #0f172a;"><i class="bi bi-box-seam-fill text-warning me-1"></i> <%= o.name %></div>
                     </td>
+                    <td><div class="net-ports"><%= portLabel(o.port_capacity,o.used) %></div>
+                      <meter value="<%= o.used %>" max="<%= o.port_capacity %>"></meter> <%= o.used %> terpakai</td>
                     <td>
                       <div style="font-size: 12px; color: #64748b;"><%= o.description || '-' %></div>
                     </td>
@@ -805,7 +819,7 @@
                   </tr>
                 <% }) %>
               <% } else { %>
-                <tr><td colspan="4" style="padding: 16px; text-align: center; color: #64748b;">Belum ada data ODP.</td></tr>
+                <tr><td colspan="5" style="padding: 16px; text-align: center; color: #64748b;">Belum ada data ODP.</td></tr>
               <% } %>
             </tbody>
           </table>
@@ -825,7 +839,9 @@
         <div class="fg"><label class="fl"><%= t('admin.map.form.name', 'Nama ODP') %></label><input type="text" name="name" class="fc" placeholder="<%= t('admin.map.form.name_placeholder', 'Contoh: ODP-A-01') %>" required></div>
         
         <label class="fl"><%= t('admin.map.form.pick_location', 'Pilih Lokasi di Peta') %></label>
-        <div id="picker-map"></div>
+        <label class="fl">Splitter ODP<select name="port_capacity" class="fs" required>
+        <% [2,4,8,16].forEach(n=>{ %><option value="<%= n %>" <%= n===16?'selected':'' %>>1:<%= n %></option><% }) %>
+        </select></label><div id="picker-map"></div>
 
         <div class="form-row">
             <div class="fg"><label class="fl"><%= t('admin.map.form.lat', 'Latitude') %></label><input type="text" name="lat" id="new_lat" class="fc" placeholder="-6.xxx" required></div>
@@ -851,7 +867,9 @@
         <div class="fg"><label class="fl"><%= t('admin.map.form.name', 'Nama ODP') %></label><input type="text" name="name" id="e_odp_name" class="fc" required></div>
         
         <label class="fl"><%= t('admin.map.form.adjust_location', 'Sesuaikan Lokasi di Peta') %></label>
-        <div id="edit-picker-map"></div>
+        <label class="fl">Splitter ODP<select name="port_capacity" class="fs" required>
+        <% [2,4,8,16].forEach(n=>{ %><option value="<%= n %>" <%= n===16?'selected':'' %>>1:<%= n %></option><% }) %>
+        </select></label><div id="edit-picker-map"></div>
 
         <div class="form-row">
             <div class="fg"><label class="fl"><%= t('admin.map.form.lat', 'Latitude') %></label><input type="text" name="lat" id="e_odp_lat" class="fc" required></div>
@@ -886,9 +904,11 @@
   </div>
 </div>
 
-<script id="settings-data" type="application/json"><%- JSON.stringify(settings) %></script>
-<script id="customers-data" type="application/json"><%- JSON.stringify(customers).replace(/<\/script/g, '<\\/script').replace(/<!--/g, '<\\!--') %></script>
-<script id="odps-data" type="application/json"><%- JSON.stringify(odps).replace(/<\/script/g, '<\\/script').replace(/<!--/g, '<\\!--') %></script>
+<% const mapJson=value=>JSON.stringify(value).replace(/</g,'\\u003c'); %>
+<script id="settings-data" type="application/json"><%- mapJson({office_lat:settings.office_lat,office_lng:settings.office_lng}) %></script>
+<script id="customers-data" type="application/json"><%- mapJson(customers) %></script>
+<script id="odps-data" type="application/json"><%- mapJson(odps) %></script>
+<script id="net-data" type="application/json"><%- mapJson(network) %></script>
 
 <script>
   const I18N = {
@@ -993,10 +1013,11 @@
       marker.bindPopup(`
         <div class="popup-content">
           <h6 style="font-weight: 800; color: #0f172a; margin-bottom: 6px;"><i class="bi bi-box-seam-fill text-warning me-1"></i> ${escapeHtml(odp.name)}</h6>
+          <div class="net-ports">Splitter 1:${odp.port_capacity} · Sisa ${odp.free} port</div>
           <div><strong>${I18N.popupDescription}:</strong> ${escapeHtml(odp.description || '-')}</div>
           <div><strong>${I18N.popupLocation}:</strong> ${lat.toFixed(6)}, ${lng.toFixed(6)}</div>
           <div class="popup-actions" style="margin-top: 10px;">
-            <button class="btn btn-sm btn-p" onclick='editOdp(${JSON.stringify(odp)})'><i class="bi bi-pencil me-1"></i>${I18N.popupEdit}</button>
+            <button class="btn btn-sm btn-p" data-odp-id="${Number(odp.id)}" onclick="editOdpFromBtn(this)"><i class="bi bi-pencil me-1"></i>${I18N.popupEdit}</button>
           </div>
         </div>
       `);
@@ -1425,7 +1446,7 @@
   }
 
   function fitAllMarkers() {
-    const allLayers = [];
+    const allLayers = [...(window.networkLayers||[])];
     Object.values(customerMap).forEach(e => {
       if (map.hasLayer(e.marker)) allLayers.push(e.marker);
     });
@@ -1719,6 +1740,9 @@
   function closeModal(id) { document.getElementById(id).style.display = 'none'; }
 
   function editOdp(odp) {
+    const cap=document.getElementById('editOdpForm').elements.port_capacity;
+    if(!Array.from(cap.options).some(o=>Number(o.value)===odp.port_capacity)) cap.add(new Option(odp.port_capacity+' port',odp.port_capacity));
+    cap.value=odp.port_capacity;
     document.getElementById('editOdpForm').action = '/admin/odps/' + odp.id + '/update';
     document.getElementById('e_odp_name').value = odp.name;
     document.getElementById('e_odp_lat').value = odp.lat;
@@ -1930,5 +1954,7 @@
     return `https://wa.me/${to}?text=${encodeURIComponent(msg)}`;
   }
 </script>
+<script src="/js/network-kmz.js"></script>
+<script src="/js/network-map.js"></script>
 </body>
 </html>

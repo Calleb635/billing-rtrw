@@ -1,0 +1,20 @@
+.net-bar,.net-actions,#net-editor header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.net-bar{padding:12px 14px;background:var(--bg2);border:1px solid var(--border);border-radius:14px;margin:12px 0}
+.net-bar strong,#net-title{margin-right:auto}
+.net-bar i{color:var(--primary)}
+.data-tabs-panel .data-tabs-nav{overflow-x:auto}
+.data-tabs-nav .tab-btn{flex:none;white-space:nowrap;padding:12px}
+.net-ports{color:#08776d;font-weight:700;font-size:12px;white-space:nowrap}
+#net-editor{width:min(94vw,620px);max-height:90dvh;margin:auto;background:var(--bg2);color:var(--text);padding:20px;border-radius:18px;border:1px solid var(--border)}
+#net-editor::backdrop{background:#04102299}
+#net-form,#net-body,#net-body label{display:grid;gap:12px;min-width:0}
+#net-body label{gap:6px;font-size:13px}
+#net-body p{color:var(--muted);line-height:1.6}
+#net-error{color:var(--danger)}
+#net-preview{height:250px;border-radius:12px}
+.net-row{padding:10px 0;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+.net-row .net-actions{margin-top:8px}
+.net-pin{display:grid;place-items:center;width:30px;height:30px;color:white;border:2px solid white;border-radius:11px;box-shadow:0 3px 9px #05223755;font-size:16px}
+.net-flow{animation:net-flow 1.4s linear infinite}
+@keyframes net-flow{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
+@media(prefers-reduced-motion:reduce){.net-flow,.flowing-line{animation:none!important}}

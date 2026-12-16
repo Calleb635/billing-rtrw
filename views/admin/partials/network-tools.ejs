@@ -1,0 +1,17 @@
+<div class="net-bar" id="net-tools" data-token="<%= mapToken %>">
+  <strong><i class="bi bi-bezier2"></i> Fiberline <%= network.fibers.length %></strong>
+  <button class="btn btn-g btn-sm" id="net-lines">Daftar jalur</button>
+  <% if(mapToken){ %>
+    <button class="btn btn-p btn-sm" id="net-new">+ Fiberline</button>
+    <button class="btn btn-g btn-sm" id="net-import">Impor KMZ</button>
+    <button class="btn btn-g btn-sm" id="net-export">Ekspor KMZ</button>
+  <% } %>
+</div>
+<dialog id="net-editor">
+  <form id="net-form">
+    <header><strong id="net-title"></strong><button type="button" class="btn btn-g" id="net-close" aria-label="Tutup">×</button></header>
+    <div id="net-body"></div>
+    <p id="net-error" role="alert"></p>
+    <button type="submit" class="btn btn-p" id="net-save">Simpan</button>
+  </form>
+</dialog>

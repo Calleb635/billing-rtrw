@@ -1,0 +1,23 @@
+<% const rows=network.points.filter(p=>p.kind===kind); %>
+<div class="panel-filter-bar">
+  <strong><%= label %></strong>
+  <% if(mapToken && kind!=='customer'){ %><button class="btn btn-p btn-sm" data-add="<%= kind %>">+ Tambah <%= label %></button><% } %>
+</div>
+<div class="table-wrap">
+<table class="data-table">
+<thead><tr><th>Nama</th><th>Lokasi</th><th>Jalur keluar</th><% if(kind==='odc'){ %><th>Splitter</th><% } %><th>Aksi</th></tr></thead>
+<tbody>
+<% for(const node of rows){ %>
+<tr>
+  <td><strong><%= node.name %></strong><div><%= node.note %></div></td>
+  <td><%= node.xy.join(', ') %></td>
+  <td><%= network.fibers.filter(l=>l.src===node.key).map(l=>l.name).join(', ')||'—' %></td>
+  <% if(kind==='odc'){ %><td><span class="net-ports"><%= portLabel(node.capacity,node.used) %></span></td><% } %>
+  <td><div class="net-actions"><button class="btn btn-g btn-sm" data-focus="<%= node.key %>">Lokasi</button>
+  <% if(mapToken){ %>
+    <button class="btn btn-p btn-sm" data-edit="<%= node.key %>">Edit</button>
+    <button class="btn btn-d btn-sm" data-remove="<%= node.key %>">Hapus</button>
+  <% } %></div></td>
+</tr>
+<% } if(!rows.length){ %><tr><td colspan="5">Belum ada <%= label %> di peta.</td></tr><% } %>
+</tbody></table></div>
