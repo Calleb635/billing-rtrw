@@ -4,6 +4,7 @@ const rawAxios = require('axios');
 const db = require('../config/database');
 const { getSetting, getSettings } = require('../config/settingsManager');
 const sidebarMenuSvc = require('../services/sidebarMenuService');
+const { onuTimes } = require('../services/onuTime');
 const { identity, linkCustomers } = require('../services/onuIdentity');
 const customerDevice = require('../services/customerDeviceService');
 const mikrotikSvc = require('../services/mikrotikService');
@@ -1013,7 +1014,7 @@ function requireSidebarMenuAccess(menuKey) {
         }
 
         if (access.reason === 'locked') {
-            req.session._msg = { type: 'error', text: `Menu "${access.menu.labelDefault}" terkunci. Hubungi ${sidebarMenuSvc.getFeatureContactPhone()} untuk mendapatkan password.` };
+            req.session._msg = { type: 'error', text: `Menu "${access.menu.labelDefault}" terkunci.` };
             return res.redirect('/admin/sidebar-settings');
         }
 
@@ -1157,7 +1158,7 @@ async function getLANHosts(deviceId, serverConfig) {
 
 const ACS_DEVICE_PROJECTION = [
     '_id',
-    '_lastInform',
+    '_lastInform', '_updatedAt', 'Events.Inform',
     '_ip',
     '_tags',
     '_deviceId._Manufacturer',
@@ -1193,7 +1194,7 @@ function mapAcsDeviceData(d, server, sessionsMap = new Map()) {
                             '-';
     const customerName = (typeof rawCustomerName === 'string') ? rawCustomerName : (rawCustomerName && rawCustomerName._value ? String(rawCustomerName._value) : '-');
 
-    const lastInform = d._lastInform;
+    const lastInform = onuTimes(d).lastInformRaw;
     const isOnline = (lastInform && (Date.now() - new Date(lastInform).getTime() < 900000)) ||
                      (pppoeUser && pppoeUser !== '-' && pppoeUser !== 'N/A' && sessionsMap.has(pppoeUser.toLowerCase()));
 
@@ -1458,7 +1459,7 @@ router.get('/device/:deviceId', async (req, res) => {
             ...getAxiosConfig(server),
             params: {
                 query: JSON.stringify({ _id: deviceId }),
-                projection: '_id,_lastInform,_deviceId,_registered,_ip,_tags,_events,VirtualParameters,InternetGatewayDevice,Device.DeviceInfo,DeviceID'
+                projection: '_id,_lastInform,_updatedAt,Events.Inform,_deviceId,_registered,_ip,_tags,_events,VirtualParameters,InternetGatewayDevice,Device.DeviceInfo,DeviceID'
             }
         });
 
@@ -1469,7 +1470,8 @@ router.get('/device/:deviceId', async (req, res) => {
         let pppoeUser = (typeof rawUser === 'string' ? rawUser : (rawUser && rawUser._value ? String(rawUser._value) : '-')).trim();
         const activeSessionsMap = await mikrotikSvc.getActivePppoeSessionsMap().catch(() => new Map());
 
-        const lastInform = deviceData._lastInform;
+        const times = onuTimes(deviceData);
+        const lastInform = times.lastInformRaw;
         const isOnline = (lastInform && (Date.now() - new Date(lastInform).getTime() < 900000)) ||
                          (pppoeUser && pppoeUser !== '-' && pppoeUser !== 'N/A' && activeSessionsMap.has(pppoeUser.toLowerCase()));
 
@@ -1499,7 +1501,7 @@ router.get('/device/:deviceId', async (req, res) => {
                 phone: deviceData._id,
                 softwareVersion: extractSoftwareVersion(deviceData),
                 status: isOnline ? 'Online' : 'Offline',
-                lastInform: lastInform || null,
+                ...times,
                 rxPower: rxPower,
                 pppoeIP: ip,
                 pppoeUsername: pppoeUser,

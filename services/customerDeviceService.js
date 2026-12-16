@@ -5,7 +5,7 @@ const { identity } = require('./onuIdentity');
  */
 const axios = require('axios');
 const db = require('../config/database');
-const { getSettingsWithCache } = require('../config/settingsManager');
+const { onuTimes, formatDeviceTimestamp } = require('./onuTime');
 const auditTrail = require('./auditTrailService');
 const { logger } = require('../config/logger');
 const genieacsApi = require('../config/genieacs');
@@ -502,13 +502,6 @@ function formatUptime(seconds) {
   return days + "d " + hrs + ":" + mins + ":" + secs;
 }
 
-function formatDeviceTimestamp(value) {
-  if (!value) return '-';
-  const d = new Date(value);
-  if (isNaN(d.getTime())) return '-';
-  return d.toLocaleString('id-ID');
-}
-
 function formatRelativeTime(value) {
   if (!value) return '-';
   const ts = new Date(value).getTime();
@@ -721,22 +714,12 @@ function mapDeviceData(device, tag, isPppoeActive = false) {
   const ssid = getParameterWithPaths(device, parameterPaths.ssid);
   const ssidDisplay = ssid === 'N/A' ? '-' : ssid;
 
-  const lastInformRaw =
-    device?._lastInform ||
-    device?.Events?.Inform ||
-    device?.InternetGatewayDevice?.DeviceInfo?.['1']?.LastInform?._value ||
-    '';
-  const lastInform = formatDeviceTimestamp(lastInformRaw);
-  const lastSyncRaw = device?._updatedAt || lastInformRaw || '';
-  const lastSync = formatDeviceTimestamp(lastSyncRaw);
+  const { lastInformRaw, lastInform, lastSyncRaw, lastSync } = onuTimes(device);
   const syncState = getBuiltinSyncState(device?._id);
 
   let status = 'Unknown';
-  if (device?._lastInform) {
-    const diffMs = Date.now() - new Date(device._lastInform).getTime();
-    status = diffMs < 15 * 60 * 1000 ? 'Online' : 'Offline';
-  } else if (device?.Events?.Inform) {
-    const diffMs = Date.now() - new Date(device.Events.Inform).getTime();
+  if (lastInformRaw) {
+    const diffMs = Date.now() - Date.parse(lastInformRaw);
     status = diffMs < 15 * 60 * 1000 ? 'Online' : 'Offline';
   }
 
@@ -1413,7 +1396,7 @@ async function listAllDevices(limit = 999999, acsId = null) {
       const instance = genieacsApi.createAxiosInstance(server);
       const params = {
         limit,
-        projection: '_id,_tags,_lastInform,_deviceId,DeviceID.SerialNumber,DeviceID.ProductClass,Device.DeviceInfo.ModelName,Device.DeviceInfo.SerialNumber,Device.DeviceInfo.SoftwareVersion,InternetGatewayDevice.DeviceInfo.SerialNumber,VirtualParameters,InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.Username,InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.2.Username,InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.ExternalIPAddress,Device.PPP.Interface.1.Username,Device.PPP.Interface.1.ExternalIPAddress,InternetGatewayDevice.DeviceInfo.ModelName,InternetGatewayDevice.DeviceInfo.SoftwareVersion,InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.SSID,InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.TotalAssociations,InternetGatewayDevice.LANDevice.1.WLANConfiguration.5.TotalAssociations,InternetGatewayDevice.LANDevice.1.Hosts.HostNumberOfEntries,Device.WiFi.AccessPoint.1.AssociatedDeviceNumberOfEntries,Device.Hosts.HostNumberOfEntries,InternetGatewayDevice.LANDevice.1.Hosts.Host,Device.Hosts.Host'
+        projection: '_id,_tags,_lastInform,_updatedAt,Events.Inform,_deviceId,DeviceID.SerialNumber,DeviceID.ProductClass,Device.DeviceInfo.ModelName,Device.DeviceInfo.SerialNumber,Device.DeviceInfo.SoftwareVersion,InternetGatewayDevice.DeviceInfo.SerialNumber,VirtualParameters,InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.Username,InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.2.Username,InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.ExternalIPAddress,Device.PPP.Interface.1.Username,Device.PPP.Interface.1.ExternalIPAddress,InternetGatewayDevice.DeviceInfo.ModelName,InternetGatewayDevice.DeviceInfo.SoftwareVersion,InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.SSID,InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.TotalAssociations,InternetGatewayDevice.LANDevice.1.WLANConfiguration.5.TotalAssociations,InternetGatewayDevice.LANDevice.1.Hosts.HostNumberOfEntries,Device.WiFi.AccessPoint.1.AssociatedDeviceNumberOfEntries,Device.Hosts.HostNumberOfEntries,InternetGatewayDevice.LANDevice.1.Hosts.Host,Device.Hosts.Host'
       };
       let response;
       try {

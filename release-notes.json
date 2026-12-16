@@ -1,9 +1,9 @@
 {
-  "version": "B 4.8.1-R39",
+  "version": "B 4.8.1-R40",
   "id": [
-    "Monitoring ONU dan GenieACS Pro mencocokkan tag pelanggan dengan data billing. Model dan nomor seri juga dibaca dari ID perangkat saat parameter ACS kosong."
+    "Perbaikan Last Inform dan Last Sync pada Monitoring ONU dan GenieACS Pro. Waktu mengikuti zona billing dan tidak diproses dua kali."
   ],
   "en": [
-    "ONU monitoring and GenieACS Pro match billing customer tags and recover missing models and serials from device IDs."
+    "Fixed Last Inform and Last Sync in ONU Monitoring and GenieACS Pro. Both views now use the billing time zone without reparsing formatted dates."
   ]
 }
