@@ -27,7 +27,6 @@ async function test() {
   app.use('/admin',require('../routes/adminPortal'));
   const server = app.listen(0,'127.0.0.1');
   await require('node:events').once(server,'listening');
-  const url = 'http://127.0.0.1:' + server.address().port;
   const baseUrl = 'http://127.0.0.1:' + server.address().port + '/admin';
   const page = await fetch(baseUrl + '/mikrotik');
   const html = await page.text();
@@ -37,6 +36,24 @@ async function test() {
   const control = new Function('function localDisabled'+script+';return secretControl')();
   assert.match(control({id:'*1',disabled:'true'},0),/>Enable</);
   assert.match(control({id:'*1',disabled:false},0),/>Disable</);
+  // Exercise the rendered confirmation handler without touching network devices.
+  const handler = html.split('  async function changeSecretStatus')[1].split('  async function loadSecrets')[0];
+  let confirmed=false, refreshed=0, sent=0;
+  const click = new Function('pppoeData','getRouterId','confirm','fetch','loadSecrets','alert',
+    'function localDisabled'+script+'async function changeSecretStatus'+handler+';return changeSecretStatus')(
+    [{id:'*A',name:'contoh',disabled:false}], ()=>'2', ()=>confirmed,
+    async (path,options)=>{
+      sent++;
+      assert.equal(path,'/admin/api/mikrotik/secrets/*A/status?routerId=2');
+      assert.deepEqual(JSON.parse(options.body),{name:'contoh',disabled:true});
+      return {ok:true,json:async()=>({success:true,disabled:true})};
+    },async()=>{refreshed++},assert.fail);
+  await click(0,{});
+  assert.equal(sent,0);
+  confirmed=true;
+  await click(0,{});
+  assert.equal(sent,1);
+  assert.equal(refreshed,1);
   const row = {'.id':'*A', name:'contoh', service:'pppoe', disabled:'false'};
   let writes=0, closed=0, ignore=false;
   const api = {
