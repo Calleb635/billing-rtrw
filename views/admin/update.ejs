@@ -26,60 +26,46 @@
     <div class="card mb16">
       <div class="card-hd"><h6><i class="bi bi-git"></i> <%= t('admin.update.status_title', 'Status Versi') %></h6></div>
       <div class="card-bd">
-        <% if (info && info.error) { %>
-          <div class="alert alert-d"><i class="bi bi-exclamation-circle"></i> <%= info.error %></div>
+        <div class="mb16" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+          <a href="<%= info.repository %>" target="_blank" rel="noopener noreferrer" style="font-weight:700;overflow-wrap:anywhere"><i class="bi bi-github"></i> Calleb635/billing-rtrw</a>
+          <a href="<%= info.repository %>/tree/main" target="_blank" rel="noopener noreferrer"><i class="bi bi-git"></i> main</a>
+        </div>
+        <% if (info.error) { %>
+          <div class="alert alert-d" role="alert"><%= info.error %></div>
+        <% } else { %>
+          <div class="form-row">
+            <div class="fg"><div class="fl">Commit server</div><code><%= info.local.slice(0,10) %></code></div>
+            <div class="fg"><div class="fl">Commit GitHub</div>
+              <a href="<%= info.repository %>/commit/<%= info.remote %>" target="_blank" rel="noopener noreferrer"><code><%= info.remote.slice(0,10) %></code></a>
+            </div>
+          </div>
+          <p style="overflow-wrap:anywhere"><%= info.subject %></p>
+          <% if (info.needsUpdate) { %>
+            <a class="btn btn-g btn-sm" href="<%= info.repository %>/compare/<%= info.local %>...<%= info.remote %>" target="_blank" rel="noopener noreferrer"><%= info.commitsBehind %> commit baru · Lihat perubahan</a>
+          <% } else { %>
+            <span class="badge badge-s"><i class="bi bi-check2-circle"></i> Terbaru</span>
+          <% } %>
         <% } %>
-        <div class="form-row" style="align-items:flex-start">
-          <div class="fg">
-            <label class="fl"><%= t('admin.update.server_version', 'Versi Server (version.txt)') %></label>
-            <div class="fc" style="display:flex;align-items:center;gap:8px">
-              <i class="bi bi-hdd-network"></i>
-              <span style="font-weight:800"><%= info?.localVersion || '-' %></span>
-            </div>
-          </div>
-          <div class="fg">
-            <label class="fl"><%= t('admin.update.github_version_prefix', 'Versi GitHub (origin/') %><%= info?.branch || '-' %><%= t('admin.update.github_version_suffix', ')') %></label>
-            <div class="fc" style="display:flex;align-items:center;gap:8px">
-              <i class="bi bi-github"></i>
-              <span style="font-weight:800"><%= info?.remoteVersion || '-' %></span>
-              <% if (info?.needsUpdate) { %>
-                <span class="badge badge-d" style="margin-left:8px"><i class="bi bi-arrow-up-circle"></i> <%= info?.commitsBehind ? info.commitsBehind + ' update baru' : t('admin.update.has_update', 'Ada update') %></span>
-              <% } else { %>
-                <span class="badge badge-s" style="margin-left:8px"><i class="bi bi-check2-circle"></i> <%= t('admin.update.latest', 'Terbaru') %></span>
-              <% } %>
-            </div>
-          </div>
-        </div>
-
-        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
-          <form method="GET" action="/admin/update">
-            <button type="submit" class="btn btn-g"><i class="bi bi-arrow-repeat"></i> <%= t('admin.update.check', 'Cek Versi') %></button>
-          </form>
-          <form method="POST" action="/admin/update/run" onsubmit="return confirmUpdate()">
-            <button type="submit" class="btn btn-s" <%= (info && info.error) ? 'disabled' : '' %>><i class="bi bi-cloud-arrow-down"></i> <%= t('admin.update.run', 'Update Sekarang') %></button>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
+          <a class="btn btn-g" href="/admin/update"><i class="bi bi-arrow-repeat"></i> Cek Versi</a>
+          <form method="POST" action="/admin/update/run" onsubmit="return confirmUpdate(this)">
+            <input type="hidden" name="token" value="<%= updateToken %>">
+            <input type="hidden" name="commit" value="<%= info.remote %>">
+            <button type="submit" class="btn btn-s" <%= info.needsUpdate && !info.error ? '' : 'disabled' %>><i class="bi bi-cloud-arrow-down"></i> Update Sekarang</button>
           </form>
         </div>
-
-        <div style="margin-top:12px;color:var(--muted);font-size:12px;line-height:1.5">
-          <%= t('admin.update.keep_files', 'File yang tidak ditimpa saat update: settings.json dan folder database. Setelah update selesai, restart aplikasi agar versi baru aktif.') %>
-        </div>
+        <p style="margin-top:12px;color:var(--muted);font-size:12px;line-height:1.6">Database dan settings.json dicadangkan sebelum update. PM2 akan memulai ulang aplikasi setelah kode diperbarui. Pilih waktu sepi karena RADIUS dapat terputus sebentar.</p>
       </div>
     </div>
-
-    <% if (log) { %>
-      <div class="card mb16">
-        <div class="card-hd"><h6><i class="bi bi-terminal"></i> <%= t('admin.update.log_title', 'Log Update') %></h6></div>
-        <div class="card-bd">
-          <pre style="white-space:pre-wrap;word-break:break-word;margin:0;background:rgba(0,0,0,0.08);padding:12px;border-radius:12px"><%= log %></pre>
-        </div>
-      </div>
-    <% } %>
   </div>
 </div>
-
 <script>
-  function confirmUpdate() {
-    return confirm("<%= t('admin.update.confirm', 'Jalankan update dari GitHub sekarang? Pastikan koneksi internet aman dan aplikasi akan direstart setelah selesai.') %>");
+  function confirmUpdate(form) {
+    if (!confirm('Terapkan pembaruan dari Calleb635/billing-rtrw cabang main sekarang?')) return false;
+    const button = form.querySelector('button');
+    button.disabled = true;
+    button.textContent = 'Memperbarui…';
+    return true;
   }
 </script>
 </body>

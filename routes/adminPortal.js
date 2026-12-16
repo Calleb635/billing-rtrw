@@ -21,7 +21,7 @@ const uniqueCodeService = require('../services/uniqueCodeService');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { spawnSync } = require('child_process');
+const githubUpdate = require('../services/githubUpdateService');
 const XLSX = require('xlsx');
 const multer = require('multer');
 const upload = multer({ storage: multer.memoryStorage() });
@@ -350,97 +350,6 @@ function popUpdateLog(req) {
   delete req.session._updateLog;
   return l || '';
 }
-
-function readTextFileSafe(filePath) {
-  try {
-    return String(fs.readFileSync(filePath, 'utf8')).trim();
-  } catch (e) {
-    return '';
-  }
-}
-
-function runCmd(cmd, args, cwd) {
-  try {
-    const r = spawnSync(cmd, args, { cwd, encoding: 'utf8' });
-    return { ok: r.status === 0, code: r.status, stdout: r.stdout || '', stderr: r.stderr || '' };
-  } catch (e) {
-    return { ok: false, code: -1, stdout: '', stderr: String(e?.message || e) };
-  }
-}
-
-function copyDirSync(srcDir, destDir) {
-  fs.mkdirSync(destDir, { recursive: true });
-  const entries = fs.readdirSync(srcDir, { withFileTypes: true });
-  for (const ent of entries) {
-    if (ent.name === 'node_modules' || ent.name === '.git' || ent.name === '.update_backup' || ent.name === 'backups') continue;
-    const src = path.join(srcDir, ent.name);
-    const dst = path.join(destDir, ent.name);
-    if (ent.isDirectory()) copyDirSync(src, dst);
-    else if (ent.isFile()) {
-      try {
-        fs.copyFileSync(src, dst);
-      } catch (err) {
-        logger.warn(`[copyDirSync] Skip file ${src}: ${err.message}`);
-      }
-    }
-  }
-}
-
-function getGitDefaultBranch(repoRoot) {
-  let r = runCmd('git', ['symbolic-ref', 'refs/remotes/origin/HEAD'], repoRoot);
-  if (r.ok) {
-    const ref = String(r.stdout || '').trim();
-    const m = ref.match(/refs\/remotes\/origin\/(.+)$/);
-    if (m && m[1]) return m[1].trim();
-  }
-  r = runCmd('git', ['rev-parse', '--abbrev-ref', 'HEAD'], repoRoot);
-  if (r.ok) {
-    const b = String(r.stdout || '').trim();
-    if (b && b !== 'HEAD') return b;
-  }
-  r = runCmd('git', ['rev-parse', '--verify', 'origin/main'], repoRoot);
-  if (r.ok) return 'main';
-  r = runCmd('git', ['rev-parse', '--verify', 'origin/master'], repoRoot);
-  if (r.ok) return 'master';
-
-  return 'main';
-}
-
-function getUpdateInfo(repoRoot) {
-  const localVersion = readTextFileSafe(path.join(repoRoot, 'version.txt')) || '-';
-  const info = { localVersion, remoteVersion: '-', branch: '-', needsUpdate: false, commitsBehind: 0, error: '' };
-
-  const inside = runCmd('git', ['rev-parse', '--is-inside-work-tree'], repoRoot);
-  if (!inside.ok) {
-    info.error = 'Folder ini belum menjadi git repository.';
-    return info;
-  }
-
-  const branch = getGitDefaultBranch(repoRoot);
-  info.branch = branch;
-
-  const fetch = runCmd('git', ['fetch', '--prune'], repoRoot);
-  if (!fetch.ok) {
-    info.error = 'Gagal git fetch: ' + (fetch.stderr || fetch.stdout || '').trim();
-    return info;
-  }
-
-  const remote = runCmd('git', ['show', `origin/${branch}:version.txt`], repoRoot);
-  const remoteVersion = remote.ok ? (String(remote.stdout || '').trim() || '-') : '-';
-  info.remoteVersion = remoteVersion;
-
-  const revDiff = runCmd('git', ['rev-list', '--count', `HEAD..origin/${branch}`], repoRoot);
-  const commitsBehind = revDiff.ok ? parseInt(String(revDiff.stdout || '0').trim(), 10) || 0 : 0;
-  info.commitsBehind = commitsBehind;
-
-  info.needsUpdate = Boolean(
-    (remoteVersion && remoteVersion !== '-' && remoteVersion !== localVersion) ||
-    commitsBehind > 0
-  );
-
-  return info;
-}
-
 
 function genCode(len, charset) {
   const n = Math.max(4, Math.min(16, Number(len) || 6));
@@ -4475,225 +4384,27 @@ router.post('/digiflazz/products/update-price', requireAdminSession, restrictToA
   res.redirect('/admin/digiflazz');
 });
 
-router.get('/update', requireAdminSession, requireSidebarMenuAccess('update'), restrictToAdmin, (req, res) => {
-  const repoRoot = path.resolve(__dirname, '..');
-  const info = getUpdateInfo(repoRoot);
+router.get('/update', requireAdminSession, requireSidebarMenuAccess('update'), restrictToAdmin, async (req, res) => {
+  const info = await githubUpdate.check();
+  req.session.updateToken ||= crypto.randomBytes(32).toString('hex');
   res.render('admin/update', {
-    title: 'Update Aplikasi',
-    company: company(),
-    activePage: 'update',
-    msg: flashMsg(req),
-    info,
-    log: popUpdateLog(req)
+    title: 'Update GitHub', company: company(), activePage: 'update',
+    msg: flashMsg(req), info, updateToken: req.session.updateToken, log: popUpdateLog(req)
   });
 });
 
-router.post('/update/run', requireAdminSession, restrictToAdmin, (req, res) => {
-  const repoRoot = path.resolve(__dirname, '..');
-  const log = [];
-  const pushCmd = (label, r) => {
-    log.push(`$ ${label}`.trim());
-    if (r.stdout) log.push(String(r.stdout).trimEnd());
-    if (r.stderr) log.push(String(r.stderr).trimEnd());
-  };
-
-  const versionPath = path.join(repoRoot, 'version.txt');
-  const localBefore = readTextFileSafe(versionPath) || '-';
-  const branch = getGitDefaultBranch(repoRoot);
-  const backupRoot = path.join(repoRoot, '.update_backup');
-  const authFolder = String(getSetting('whatsapp_auth_folder', 'auth_info_baileys') || 'auth_info_baileys').trim() || 'auth_info_baileys';
-
-  // Daftar item yang DILINDUNGI agar TIDAK dihapus oleh git clean -fd
-  const cleanExcludes = [
-    'node_modules',
-    'package-lock.json',
-    'settings.json',
-    '.env',
-    'database',
-    'database.sqlite',
-    'backups',
-    'public/uploads',
-    'public/img',
-    authFolder.replace(/\\/g, '/'),
-    'data',
-    '.update_backup'
-  ];
-
-  // HANYA file/folder konfigurasi & database aktif yang perlu disnapshot sebelum git reset --hard
-  // CATATAN: 'backups' dan 'public/uploads' sengaja TIDAK disalin ke snapshot karena ukurannya bisa ratusan MB/GB
-  // dan keduanya berstatus untracked sehingga aman dari git reset --hard serta dilindungi oleh cleanExcludes.
-  const preservedEntries = [
-    { label: 'settings.json', relativePath: 'settings.json' },
-    { label: '.env', relativePath: '.env' },
-    { label: 'database', relativePath: 'database' },
-    { label: 'database.sqlite', relativePath: 'database.sqlite' },
-    { label: authFolder, relativePath: authFolder }
-  ];
-  let repoChanged = false;
-
-  const backupPreservedEntries = () => {
-    const backedUp = [];
-    for (const entry of preservedEntries) {
-      const sourcePath = path.resolve(repoRoot, entry.relativePath);
-      const backupPath = path.resolve(backupRoot, entry.relativePath);
-      if (!fs.existsSync(sourcePath)) continue;
-      const stat = fs.statSync(sourcePath);
-      if (stat.isDirectory()) {
-        fs.mkdirSync(backupPath, { recursive: true });
-        copyDirSync(sourcePath, backupPath);
-      } else {
-        fs.mkdirSync(path.dirname(backupPath), { recursive: true });
-        fs.copyFileSync(sourcePath, backupPath);
-      }
-      backedUp.push(entry.label);
-    }
-    if (backedUp.length > 0) {
-      log.push(`$ backup preserved files: ${backedUp.join(', ')}`);
-    }
-  };
-
-  const restorePreservedFiles = (stageLabel) => {
-    const restored = [];
-    for (const entry of preservedEntries) {
-      const targetPath = path.resolve(repoRoot, entry.relativePath);
-      const backupPath = path.resolve(backupRoot, entry.relativePath);
-      if (!fs.existsSync(backupPath)) continue;
-      const stat = fs.statSync(backupPath);
-      if (stat.isDirectory()) {
-        fs.mkdirSync(targetPath, { recursive: true });
-        copyDirSync(backupPath, targetPath);
-      } else {
-        fs.mkdirSync(path.dirname(targetPath), { recursive: true });
-        try {
-          fs.copyFileSync(backupPath, targetPath);
-        } catch (_) {}
-      }
-      restored.push(entry.label);
-    }
-    if (restored.length > 0) {
-      log.push(`$ restore preserved files (${stageLabel}): ${restored.join(', ')}`);
-    }
-  };
-
-  try {
-    const inside = runCmd('git', ['rev-parse', '--is-inside-work-tree'], repoRoot);
-    pushCmd('git rev-parse --is-inside-work-tree', inside);
-    if (!inside.ok) throw new Error('Folder ini belum menjadi git repository.');
-
-    // Bersihkan stale git lock jika ada
-    const gitLockPath = path.join(repoRoot, '.git', 'index.lock');
-    if (fs.existsSync(gitLockPath)) {
-      try {
-        const lockAgeMs = Date.now() - fs.statSync(gitLockPath).mtimeMs;
-        if (lockAgeMs > 60000) {
-          fs.unlinkSync(gitLockPath);
-          log.push('$ removed stale .git/index.lock');
-        }
-      } catch (_) {}
-    }
-
-    const fetch = runCmd('git', ['fetch', '--prune'], repoRoot);
-    pushCmd('git fetch --prune', fetch);
-    if (!fetch.ok) throw new Error('Gagal git fetch: ' + (fetch.stderr || fetch.stdout));
-
-    const remote = runCmd('git', ['show', `origin/${branch}:version.txt`], repoRoot);
-    pushCmd(`git show origin/${branch}:version.txt`, remote);
-    const remoteVersion = remote.ok ? (String(remote.stdout || '').trim() || '-') : '-';
-
-    const revDiff = runCmd('git', ['rev-list', '--count', `HEAD..origin/${branch}`], repoRoot);
-    const commitsBehind = revDiff.ok ? parseInt(String(revDiff.stdout || '0').trim(), 10) || 0 : 0;
-
-    if (commitsBehind === 0 && remoteVersion !== '-' && remoteVersion === localBefore) {
-      req.session._msg = { type: 'success', text: 'Versi sudah paling terbaru: ' + localBefore };
-      req.session._updateLog = log.join('\n');
-      return res.redirect('/admin/update');
-    }
-
-    fs.mkdirSync(backupRoot, { recursive: true });
-    backupPreservedEntries();
-
-    const resetSettings = runCmd('git', ['checkout', '--', 'settings.json'], repoRoot);
-    pushCmd('git checkout -- settings.json', resetSettings);
-    const resetDb = runCmd('git', ['checkout', '--', 'database'], repoRoot);
-    pushCmd('git checkout -- database', resetDb);
-
-    const resetHard = runCmd('git', ['reset', '--hard', `origin/${branch}`], repoRoot);
-    pushCmd(`git reset --hard origin/${branch}`, resetHard);
-    if (!resetHard.ok) throw new Error('Gagal reset ke origin/' + branch);
-    repoChanged = true;
-
-    if (remoteVersion && remoteVersion !== '-') {
-      try {
-        fs.writeFileSync(versionPath, remoteVersion + os.EOL, 'utf8');
-        log.push(`$ write version.txt = ${remoteVersion}`);
-      } catch (e) {
-        log.push(`$ write version.txt failed: ${String(e?.message || e)}`);
-      }
-    }
-
-    const cleanArgs = ['clean', '-fd'];
-    for (const exclude of cleanExcludes) {
-      cleanArgs.push('-e', exclude);
-    }
-    const clean = runCmd(
-      'git',
-      cleanArgs,
-      repoRoot
-    );
-    pushCmd(`git ${cleanArgs.join(' ')}`, clean);
-
-    restorePreservedFiles('post-update');
-
-    // Cek apakah package.json berubah sebelum install
-    const pkgDiff = runCmd('git', ['diff', 'HEAD@{1}', 'HEAD', '--', 'package.json'], repoRoot);
-    const pkgChanged = pkgDiff.ok && String(pkgDiff.stdout || '').trim().length > 0;
-
-    if (pkgChanged) {
-      log.push('$ package.json berubah, menjalankan npm install (Low-CPU Mode)...');
-      const npm = runCmd('npm', ['install', '--omit=dev', '--no-audit', '--no-fund', '--prefer-offline'], repoRoot);
-      pushCmd('npm install --omit=dev --no-audit --no-fund --prefer-offline', npm);
-      if (!npm.ok) throw new Error('Update berhasil, tetapi npm install gagal.');
-    } else {
-      log.push('$ package.json tidak berubah, npm install dilewati (Hemat CPU & Waktu!).');
-    }
-
-    const localAfter = readTextFileSafe(versionPath) || '-';
-
-    // Auto reload PM2 jika berjalan di server produksi
-    const isPm2 = process.env.pm_id !== undefined || process.env.PM2_HOME !== undefined;
-    if (isPm2) {
-      log.push('$ Menjadwalkan reload PM2 otomatis dalam 1.5 detik...');
-      setTimeout(() => {
-        try {
-          const { spawn } = require('child_process');
-          spawn('pm2', ['reload', 'billing'], { detached: true, stdio: 'ignore' }).unref();
-        } catch (_) {}
-      }, 1500);
-    }
-
-    req.session._msg = { 
-      type: 'success', 
-      text: `Update selesai. Versi: ${localBefore} → ${localAfter}.${isPm2 ? ' Layanan otomatis dimuat ulang oleh PM2.' : ' Silakan restart aplikasi.'}` 
-    };
-    req.session._updateLog = log.join('\n');
-  } catch (e) {
-    if (repoChanged) {
-      try {
-        restorePreservedFiles('error-recovery');
-      } catch (restoreErr) {
-        log.push(`$ restore preserved files failed: ${String(restoreErr?.message || restoreErr)}`);
-      }
-    }
-    req.session._msg = { type: 'error', text: 'Gagal update: ' + (e?.message || e) };
-    req.session._updateLog = log.join('\n');
-  } finally {
+router.post('/update/run', requireAdminSession, restrictToAdmin, requireSidebarMenuAccess('update'),
+  express.urlencoded({extended:false}), async (req,res) => {
+    if (!req.session.updateToken || req.body?.token !== req.session.updateToken ||
+        !/^[a-f0-9]{40}$/.test(req.body?.commit || '')) return res.status(403).send('Muat ulang halaman Update GitHub.');
     try {
-      if (fs.existsSync(backupRoot)) fs.rmSync(backupRoot, { recursive: true, force: true });
-    } catch (e) {}
-  }
-
-  return res.redirect('/admin/update');
-});
+      const text = await githubUpdate.run(req.body.commit);
+      req.session._msg = {type:'success',text};
+    } catch(err) {
+      req.session._msg = {type:'error',text:err.message};
+    }
+    res.redirect('/admin/update');
+  });
 
 router.post('/api/telegram/sync', requireAdminSession, async (req, res) => {
   try {
@@ -7455,30 +7166,20 @@ router.get('/api/isolir-portal-script', requireAdmin, async (req, res) => {
   }
 });
 
-router.post('/api/system/update', requireAdmin, async (req, res) => {
-  const { exec } = require('child_process');
-  const path = require('path');
-  const projectDir = path.join(__dirname, '..');
-  const isWindows = process.platform === 'win32';
-
-  const cmd = isWindows 
-    ? 'git pull origin main || git pull' 
-    : 'export PATH="$HOME/.nvm/versions/node/$(ls $HOME/.nvm/versions/node 2>/dev/null | tail -n 1)/bin:$PATH:/usr/local/bin:/usr/bin"; bash update.sh';
-
-  logger.info(`[System Update] Admin initiated 1-Click System Update.`);
-
-  exec(cmd, { cwd: projectDir, timeout: 120000 }, (error, stdout, stderr) => {
-    if (error) {
-      logger.error(`[System Update Error]: ${error.message}`);
-      return res.json({ success: false, message: 'Gagal update: ' + error.message, output: stderr || stdout });
-    }
-    logger.info(`[System Update Complete]: ${stdout}`);
-    return res.json({ 
-      success: true, 
-      message: 'Pembaruan aplikasi berhasil diterapkan (Low-CPU Mode)!', 
-      output: stdout || 'Git pull & reload berhasil.' 
-    });
-  });
+router.post('/api/system/update', requireAdmin, async (req,res) => {
+  if (!req.session?.isAdmin && !(getSetting('admin_api_key','') &&
+      req.headers['x-admin-key'] === getSetting('admin_api_key',''))) {
+    return res.status(403).json({success:false,message:'Khusus admin.'});
+  }
+  if (req.session?.isAdmin && req.get('sec-fetch-site') === 'cross-site') {
+    return res.status(403).json({success:false,message:'Gunakan panel admin.'});
+  }
+  try {
+    const message = await githubUpdate.run();
+    res.json({success:true,message,output:message});
+  } catch (e) {
+    res.json({success:false,message:e.message,output:''});
+  }
 });
 
 router.get('/api/mikrotik/profiles/:routerId', requireAdmin, async (req, res) => {
