@@ -162,7 +162,7 @@
       </div>
       <div class="tbl-wrap">
         <table class="dtbl">
-          <% const resellerMap = new Map(resellers.map(row=>[row.id,row.name])); %>
+          <% const showResellers = !!session.isAdmin; const resellerMap = new Map(resellers.map(row=>[row.id,row.name])); %>
           <thead>
             <tr>
               <th style="width:36px;text-align:center;"><input type="checkbox" id="cust_all" title="Pilih Semua" style="width:16px;height:16px;cursor:pointer;"></th>
@@ -218,7 +218,7 @@
                   <% } %>
                 <% } else { %><span class="text-muted">-</span><% } %>
               </td>
-              <% if (session.isAdmin) { %><td><%= resellerMap.get(c.reseller_id) || '—' %></td><% } %>
+              <% if (showResellers) { %><td><%= resellerMap.get(c.reseller_id) || '—' %></td><% } %>
               <td class="cust-conn-cell" data-username="<%= String(c.pppoe_username || c.hotspot_username || '').trim().toLowerCase() %>">
                 <% 
                   const username = String(c.pppoe_username || c.hotspot_username || '').trim().toLowerCase();
