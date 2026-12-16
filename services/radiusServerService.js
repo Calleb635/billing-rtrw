@@ -931,6 +931,12 @@ async function getOnlineSessionsWithAddresses(warnings = []) {
   }
   const now = db.prepare('SELECT NOW_LOCAL() AS stamp').get().stamp;
   const station = value => String(value || '').replace(/[:-]/g,'').toUpperCase();
+  const byUser = new Map();
+  for (const session of sessions) {
+    if (!byUser.has(session.username)) byUser.set(session.username, []);
+    byUser.get(session.username).push(session);
+  }
+  const hosts = new Set(routers.map(r => r.host));
   const matched = new Set();
   const result = [];
   for (const [i,rows] of snapshots.entries()) {
@@ -943,13 +949,14 @@ async function getOnlineSessionsWithAddresses(warnings = []) {
       if (!confirmed && flag !== '') continue;
       const ip = remoteIPv4(row.address);
       const mac = station(row['caller-id']);
-      const candidates = sessions.filter(s => !matched.has(s) && s.username === row.name &&
-        (s.nas_ip === router.host || (!routers.some(r => r.host === s.nas_ip) &&
+      const candidates = (byUser.get(row.name) || []).filter(s => !matched.has(s) &&
+        (s.nas_ip === router.host || (!hosts.has(s.nas_ip) &&
           (String(s.customer_router_id) === String(router.id) || (routers.length === 1 && !s.customer_router_id)))) &&
         (!mac || !s.calling_station_id || mac === station(s.calling_station_id)));
       const current = candidates.find(s => row['session-id'] && row['session-id'] === s.session_id) ||
         candidates.find(s => ip && ip === s.framed_ip && !s.session_id.startsWith('auth-')) ||
-        (candidates.length === 1 ? candidates[0] : candidates.find(s => !s.session_id.startsWith('auth-')));
+        (candidates.length === 1 ? candidates[0] : candidates.find(s => !s.session_id.startsWith('auth-'))) ||
+        candidates[0];
       if (!current && !confirmed) continue;
       if (current) {
         matched.add(current);

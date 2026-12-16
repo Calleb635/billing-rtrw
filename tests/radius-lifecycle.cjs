@@ -57,6 +57,27 @@ async function test() {
   assert.equal((await post('radius-settings',settings)).type,'success');
   assert.equal(radius.getStatus().running,true);
   assert.match(await page(),/> Running/);
+  // Exercise the real UDP listener and SQLite path, without a physical NAS.
+  const client = await bind(0);
+  async function accounting(status) {
+    const attr = (type, data) => Buffer.concat([Buffer.from([type, data.length+2]), Buffer.from(data)]);
+    const packet = Buffer.concat([Buffer.alloc(20), attr(1,'uji-udp'), attr(44,'acct-test'),
+      attr(40,[0,0,0,status]), attr(8,[10,100,5,1])]);
+    packet[0]=4;
+    packet[1]=status;
+    packet.writeUInt16BE(packet.length,2);
+    require('node:crypto').createHash('md5').update(packet).update(settings.radius_secret).digest().copy(packet,4);
+    const reply = require('node:events').once(client,'message',{signal:AbortSignal.timeout(3000)});
+    client.send(packet,1813,'127.0.0.1');
+    assert.equal((await reply)[0][0],5);
+  }
+  await accounting(1);
+  assert.match(await page(),/10\.100\.5\.1/);
+  await accounting(3);
+  assert.equal(radius.getOnlineSessions().length,1);
+  await accounting(2);
+  assert.equal(radius.getOnlineSessions().length,0);
+  client.close();
   const savedRouters = routerOS.getAllRouters;
   const read = routerOS.readRadiusPppActive;
   routerOS.getAllRouters = () => [
