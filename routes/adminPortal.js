@@ -6,6 +6,7 @@ const router = express.Router();
 const { getSetting, getSettings, saveSettings, getNowLocal, getCurrentDateInTimezone, getCurrentTimeInfo, getNowLocalISO, formatDateLocal, formatTimeLocal, parseDateInTimezone } = require('../config/settingsManager');
 const { logger } = require('../config/logger');
 const db = require('../config/database');
+const { linkCustomers } = require('../services/onuIdentity');
 const customerDevice = require('../services/customerDeviceService');
 const customerSvc = require('../services/customerService');
 const billingSvc = require('../services/billingService');
@@ -5113,7 +5114,7 @@ router.get('/api/devices', requireAdmin, async (req, res) => {
       const pppoeUser = String(rawUser || '').trim();
       const isPppoeActive = pppoeUser && pppoeUser !== 'N/A' && pppoeUser !== '-' && activeSessionsMap.has(pppoeUser.toLowerCase());
       const mapped = customerDevice.mapDeviceData(d, d._tags?.[0] || d._id, isPppoeActive) || {};
-      const tagsArr = Array.isArray(d._tags) ? d._tags.filter(Boolean).map(String) : [];
+      const tagsArr = mapped.tags || [];
       return {
         id: String(d._id || ''),
         tags: tagsArr,
@@ -5140,14 +5141,16 @@ router.get('/api/devices', requireAdmin, async (req, res) => {
         acs_server_name: d._acs_server_name || 'Default ACS'
       };
     });
-    if (search) { 
-      const s = search.toLowerCase();
+    devices = linkCustomers(devices, db);
+    if (search) {
+      const s = search.trim().toLowerCase();
       const billingCustomers = customerSvc.getAllCustomers(s);
       const matchingTags = new Set(billingCustomers.map(c => c.genieacs_tag?.toLowerCase()).filter(Boolean));
       const matchingPppoes = new Set(billingCustomers.map(c => c.pppoe_username?.toLowerCase()).filter(Boolean));
 
       devices = devices.filter(d => 
-        String(d.id || '').toLowerCase().includes(s) ||
+        d.displayTag.toLowerCase().includes(s) || d.customerName.toLowerCase().includes(s) ||
+        d.model.toLowerCase().includes(s) || String(d.id || '').toLowerCase().includes(s) ||
         (Array.isArray(d.tags) && d.tags.some(t => String(t || '').toLowerCase().includes(s) || matchingTags.has(String(t || '').toLowerCase()))) || 
         String(d.serialNumber || '').toLowerCase().includes(s) || 
         String(d.pppoeIP || '').toLowerCase().includes(s) ||

@@ -1,3 +1,4 @@
+const { identity } = require('./onuIdentity');
 /**
  * Logika GenieACS yang dipakai portal web dan bot WhatsApp.
  * Updated to support multi-server GenieACS setup.
@@ -879,17 +880,16 @@ function mapDeviceData(device, tag, isPppoeActive = false) {
   const uptime = formatUptime(uptimeRaw);
   const pppoeUptime = extractPppoeUptime(device);
 
-  const serialNumber = getParameterWithPaths(device, parameterPaths.serialNumber);
+  const { serialNumber, model, tags } = identity(device);
   const productClass = getParameterWithPaths(device, parameterPaths.model);
   const softwareVersion = getParameterWithPaths(device, parameterPaths.softwareVersion);
-  const model = productClass;
 
   let lokasi = device?._tags || '-';
   if (Array.isArray(lokasi)) lokasi = lokasi.join(', ');
 
   return {
     id: device?._id || '',
-    tags: Array.isArray(device?._tags) ? device._tags : (device?._tags ? [device._tags] : []),
+    tags,
     phone: tag,
     ssid: ssidDisplay,
     status,
@@ -910,7 +910,7 @@ function mapDeviceData(device, tag, isPppoeActive = false) {
     pppoeUsername: pppoeUsername === 'N/A' ? '-' : pppoeUsername,
     pppoeUptime: pppoeUptime === 'N/A' ? '-' : pppoeUptime,
     serialNumber: serialNumber === 'N/A' ? '-' : serialNumber,
-    productClass: productClass === 'N/A' ? '-' : productClass,
+    productClass: productClass === 'N/A' ? model : productClass,
     lokasi,
     softwareVersion: softwareVersion === 'N/A' ? '-' : softwareVersion,
     model: model === 'N/A' ? '-' : model,
@@ -1413,7 +1413,7 @@ async function listAllDevices(limit = 999999, acsId = null) {
       const instance = genieacsApi.createAxiosInstance(server);
       const params = {
         limit,
-        projection: '_id,_tags,_lastInform,DeviceID.SerialNumber,VirtualParameters,InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.Username,InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.2.Username,InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.ExternalIPAddress,Device.PPP.Interface.1.Username,Device.PPP.Interface.1.ExternalIPAddress,InternetGatewayDevice.DeviceInfo.ModelName,InternetGatewayDevice.DeviceInfo.SoftwareVersion,InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.SSID,InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.TotalAssociations,InternetGatewayDevice.LANDevice.1.WLANConfiguration.5.TotalAssociations,InternetGatewayDevice.LANDevice.1.Hosts.HostNumberOfEntries,Device.WiFi.AccessPoint.1.AssociatedDeviceNumberOfEntries,Device.Hosts.HostNumberOfEntries,InternetGatewayDevice.LANDevice.1.Hosts.Host,Device.Hosts.Host'
+        projection: '_id,_tags,_lastInform,_deviceId,DeviceID.SerialNumber,DeviceID.ProductClass,Device.DeviceInfo.ModelName,Device.DeviceInfo.SerialNumber,Device.DeviceInfo.SoftwareVersion,InternetGatewayDevice.DeviceInfo.SerialNumber,VirtualParameters,InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.Username,InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.2.Username,InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANPPPConnection.1.ExternalIPAddress,Device.PPP.Interface.1.Username,Device.PPP.Interface.1.ExternalIPAddress,InternetGatewayDevice.DeviceInfo.ModelName,InternetGatewayDevice.DeviceInfo.SoftwareVersion,InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.SSID,InternetGatewayDevice.LANDevice.1.WLANConfiguration.1.TotalAssociations,InternetGatewayDevice.LANDevice.1.WLANConfiguration.5.TotalAssociations,InternetGatewayDevice.LANDevice.1.Hosts.HostNumberOfEntries,Device.WiFi.AccessPoint.1.AssociatedDeviceNumberOfEntries,Device.Hosts.HostNumberOfEntries,InternetGatewayDevice.LANDevice.1.Hosts.Host,Device.Hosts.Host'
       };
       let response;
       try {

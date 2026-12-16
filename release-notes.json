@@ -1,11 +1,9 @@
 {
-  "version": "B 4.8.1-R38",
+  "version": "B 4.8.1-R39",
   "id": [
-    "Dasbor dan panel admin diperbarui. Admin dapat menyimpan pengaturan sidebar tanpa kode aktivasi.",
-    "QRIS Statis langsung terlihat. Konfigurasi gateway lain dapat dilipat. Voice AI, Live Chat WA dan Digiflazz disembunyikan dari panel."
+    "Monitoring ONU dan GenieACS Pro mencocokkan tag pelanggan dengan data billing. Model dan nomor seri juga dibaca dari ID perangkat saat parameter ACS kosong."
   ],
   "en": [
-    "Updated admin dashboard and sidebar settings. Admins can now save menu states without an activation code.",
-    "Static QRIS stays visible while other gateways expand on demand. Voice AI, WhatsApp Live Chat and Digiflazz are hidden from the panel."
+    "ONU monitoring and GenieACS Pro match billing customer tags and recover missing models and serials from device IDs."
   ]
 }

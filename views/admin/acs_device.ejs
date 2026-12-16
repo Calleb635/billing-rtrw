@@ -46,7 +46,7 @@
         <div class="cards-grid">
             <div class="card">
                 <div class="card-header"><i class="bi bi-info-circle"></i> Device Info</div>
-                <div class="info-row"><span>Tag/ID</span><span style="font-weight:800;"><%= device.phone || device.id || '-' %></span></div>
+                <div class="info-row"><span>Tag/ID</span><span style="font-weight:800;"><%= device.displayTag || device.id || device.phone || '-' %></span></div>
                 <div class="info-row"><span>Model</span><span><%= device.model || '-' %></span></div>
                 <div class="info-row"><span>Serial Number</span><code style="color:var(--info)"><%= device.serialNumber || device.sn || '-' %></code></div>
                 <div class="info-row"><span>SW Version</span><span><%= device.softwareVersion || '-' %></span></div>

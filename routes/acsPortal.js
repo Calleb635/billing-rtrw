@@ -4,6 +4,7 @@ const rawAxios = require('axios');
 const db = require('../config/database');
 const { getSetting, getSettings } = require('../config/settingsManager');
 const sidebarMenuSvc = require('../services/sidebarMenuService');
+const { identity, linkCustomers } = require('../services/onuIdentity');
 const customerDevice = require('../services/customerDeviceService');
 const mikrotikSvc = require('../services/mikrotikService');
 const fs = require('fs');
@@ -1162,6 +1163,9 @@ const ACS_DEVICE_PROJECTION = [
     '_deviceId._Manufacturer',
     '_deviceId._ProductClass',
     '_deviceId._SerialNumber',
+    'DeviceID.SerialNumber', 'DeviceID.ProductClass',
+    'InternetGatewayDevice.DeviceInfo.ModelName', 'InternetGatewayDevice.DeviceInfo.SerialNumber',
+    'Device.DeviceInfo.ModelName', 'Device.DeviceInfo.SerialNumber',
     'VirtualParameters',
     'InternetGatewayDevice.WANDevice',
     'InternetGatewayDevice.LANDevice.1.WLANConfiguration.1',
@@ -1193,17 +1197,14 @@ function mapAcsDeviceData(d, server, sessionsMap = new Map()) {
     const isOnline = (lastInform && (Date.now() - new Date(lastInform).getTime() < 900000)) ||
                      (pppoeUser && pppoeUser !== '-' && pppoeUser !== 'N/A' && sessionsMap.has(pppoeUser.toLowerCase()));
 
-    let tags = [];
-    if (Array.isArray(d._tags)) tags = d._tags;
-    else if (typeof d._tags === 'string' && d._tags.trim()) tags = [d._tags.trim()];
-
+    const {id, tags, model, serialNumber} = identity(d);
     return {
-        id: String(d._id || ''),
-        sn: String(d._deviceId?._SerialNumber || d._id || '-'),
+        id,
+        sn: serialNumber,
         last_inform: lastInform,
         isOnline: Boolean(isOnline),
         manufacturer: String(d._deviceId?._Manufacturer || '-'),
-        model: String(d._deviceId?._ProductClass || '-'),
+        model,
         customer_name: customerName,
         customerName: customerName,
         rx_power: String(rxPower || '-'),
@@ -1253,10 +1254,11 @@ async function fetchDevicesFromACS(server, vParams = [], paths = {}, options = {
 function enrichDevicesWithCustomerNames(devices) {
     if (!Array.isArray(devices) || devices.length === 0) return devices;
 
+    devices = linkCustomers(devices, db);
     let customers = [];
     try {
         customers = db.prepare(`
-            SELECT id, name, genieacs_tag, pppoe_username, hotspot_username, static_ip, wifi_ssid, mac_address
+            SELECT id, name, hotspot_username, static_ip, wifi_ssid
             FROM customers
         `).all();
     } catch (e) {
@@ -1264,52 +1266,24 @@ function enrichDevicesWithCustomerNames(devices) {
         return devices;
     }
 
-    const byTag = new Map();
-    const byPppoe = new Map();
     const byHotspot = new Map();
     const byIp = new Map();
     const bySsid = new Map();
-    const byMac = new Map();
 
     for (const c of customers) {
         if (!c.name) continue;
         const name = String(c.name).trim();
         const info = { id: c.id, name };
-        if (c.genieacs_tag) byTag.set(String(c.genieacs_tag).trim().toLowerCase(), info);
-        if (c.pppoe_username) byPppoe.set(String(c.pppoe_username).trim().toLowerCase(), info);
         if (c.hotspot_username) byHotspot.set(String(c.hotspot_username).trim().toLowerCase(), info);
         if (c.static_ip) byIp.set(String(c.static_ip).trim().toLowerCase(), info);
         if (c.wifi_ssid) bySsid.set(String(c.wifi_ssid).trim().toLowerCase(), info);
-        if (c.mac_address) byMac.set(String(c.mac_address).trim().toLowerCase().replace(/[:-]/g, ''), info);
     }
 
     return devices.map(d => {
-        let matched = null;
+        let matched = d.customerId ? { id:d.customerId, name:d.customerName } : null;
+        const pppUser = String(d.pppoe_user || '').trim().toLowerCase();
 
-        // 1. PPPoE Username Match
-        const pppUser = String(d.pppoe_user || d.pppoeUser || d.pppoeUsername || '').trim().toLowerCase();
-        if (pppUser && pppUser !== '-' && pppUser !== 'n/a' && byPppoe.has(pppUser)) {
-            matched = byPppoe.get(pppUser);
-        }
-
-        // 2. Serial Number, Device ID, or Tags Match
-        if (!matched) {
-            const sn = String(d.sn || d.serialNumber || '').trim().toLowerCase();
-            const devId = String(d.id || d.phone || '').trim().toLowerCase();
-            if (sn && byTag.has(sn)) matched = byTag.get(sn);
-            else if (devId && byTag.has(devId)) matched = byTag.get(devId);
-            else if (Array.isArray(d.tags)) {
-                for (const t of d.tags) {
-                    const tagKey = String(t || '').trim().toLowerCase();
-                    if (byTag.has(tagKey)) {
-                        matched = byTag.get(tagKey);
-                        break;
-                    }
-                }
-            }
-        }
-
-        // 3. Wi-Fi SSID Match
+        // Legacy name-only fallbacks never assign a billing tag.
         if (!matched && d.wlan_ssid && d.wlan_ssid !== '-') {
             const ssidLower = String(d.wlan_ssid).trim().toLowerCase();
             if (bySsid.has(ssidLower)) {
@@ -1464,7 +1438,7 @@ router.get('/device/:deviceId', async (req, res) => {
             const clients = Array.isArray(legacyData.connectedUsers) ? legacyData.connectedUsers : [];
             return res.render('admin/acs_device', {
                 user: req.session,
-                device: legacyData,
+                device: linkCustomers([legacyData], db)[0],
                 clients,
                 isOnline,
                 acsId: acsId || 'legacy',
@@ -1484,7 +1458,7 @@ router.get('/device/:deviceId', async (req, res) => {
             ...getAxiosConfig(server),
             params: {
                 query: JSON.stringify({ _id: deviceId }),
-                projection: '_id,_lastInform,_deviceId,_registered,_ip,_tags,_events,VirtualParameters,InternetGatewayDevice'
+                projection: '_id,_lastInform,_deviceId,_registered,_ip,_tags,_events,VirtualParameters,InternetGatewayDevice,Device.DeviceInfo,DeviceID'
             }
         });
 
@@ -1520,10 +1494,9 @@ router.get('/device/:deviceId', async (req, res) => {
 
         res.render('admin/acs_device', {
             user: req.session,
-            device: {
+            device: linkCustomers([{
+                ...identity(deviceData),
                 phone: deviceData._id,
-                serialNumber: deviceData._deviceId?._SerialNumber || deviceData._id,
-                model: deviceData._deviceId?._ProductClass || '-',
                 softwareVersion: extractSoftwareVersion(deviceData),
                 status: isOnline ? 'Online' : 'Offline',
                 lastInform: lastInform || null,
@@ -1539,7 +1512,7 @@ router.get('/device/:deviceId', async (req, res) => {
                 wifiClientCount: extractConnectedClients(deviceData),
                 ssid: extractSsid(deviceData),
                 uptime: extractUptime(deviceData)
-            },
+            }], db)[0],
             clients,
             isOnline,
             acsId: server.id,

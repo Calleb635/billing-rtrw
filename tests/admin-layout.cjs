@@ -18,7 +18,9 @@ module.exports = async function checkLayout(context,baseURL) {
     assert(await page.locator('.network-overview h1').isVisible());
     assert.equal(await page.locator('.sidebar a[href="/admin/whatsapp"]').count(),1);
     assert.equal(await page.locator('a:is([href="/admin/digiflazz"],[href="/admin/voice-assistant"],[href="/admin/whatsapp/live-chat"])').count(),0);
+    await require('./onu-identity.cjs')(page, context.request, visit);
     await page.setViewportSize({width:390,height:844});
+    await visit('/admin?layout=1');
     assert(await page.locator('.network-overview').evaluate(el=>el.getBoundingClientRect().right<=innerWidth));
     await visit('/admin/settings');
     assert(await page.locator('h6').filter({hasText:'Pengaturan Mesin AI'}).isVisible());
