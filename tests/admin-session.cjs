@@ -7,13 +7,18 @@ assert.equal(process.env.RESTORE_FIXTURE,process.cwd());
 const watchdog = require('../services/securityWatchdogService');
 watchdog.isIpBlocked = () => false;
 watchdog.recordAppLoginAttempt = async () => {};
-let now = Date.now();
-const admin = require('../middleware/adminSession')({secret:'test-only',secure:false,now:()=>now});
+let now = 0;
+const admin = require('../middleware/adminSession')({secret:'test-only',secure:false,now:()=>Date.now()+now});
 const app = express();
 app.set('view engine','ejs');
 app.use(express.urlencoded({extended:true}));
 app.use('/admin',admin.cookie);
 app.use(session({secret:'customer-only',name:'customer.sid',resave:false,saveUninitialized:false,cookie:{maxAge:86400000}}));
+let leaves=0;
+app.post('/admin/session-event',(req,res,next)=>{
+  if(req.body.event==='leave')leaves++;
+  next();
+});
 app.use('/admin',admin.guard);
 app.use(express.static('public'));
 app.use((req,res,next)=>{
@@ -55,7 +60,7 @@ async function test(){
     const original=await login();
     const first=await open();
     const second=await open();
-    await first.close();
+    await first.close({runBeforeUnload:true});
     now+=29*60000;
     assert.equal(await poll(),200);
     const activity=second.waitForResponse(r=>r.url().endsWith('/session-event') && r.request().postData().includes('event=activity'));
@@ -75,8 +80,10 @@ async function test(){
     await last.reload();
     await last.waitForTimeout(400);
     assert.equal(await poll(),200);
-    await last.close();
+    const beforeClose=leaves;
+    await last.close({runBeforeUnload:true});
     await new Promise(resolve=>setTimeout(resolve,6000));
+    assert(leaves>beforeClose,'Chrome did not signal pagehide');
     assert.equal(await poll(),401);
     assert.equal((await context.cookies()).find(c=>c.name==='customer.sid').value,customer.value);
     await login();

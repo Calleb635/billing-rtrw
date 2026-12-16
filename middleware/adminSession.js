@@ -87,6 +87,7 @@ module.exports = function adminSession({ secret, secure, now = Date.now }) {
       const send = res.send;
       res.send = function(body) {
         if (typeof body === 'string' && /<head(?:\s[^>]*)?>/i.test(body) &&
+            (!res.get('Content-Type') || res.get('Content-Type').startsWith('text/html')) &&
             !res.get('Content-Disposition') && /<html[\s>]/i.test(body)) {
           body = body.replace(/<head(?:\s[^>]*)?>/i, head => head +
             '<script src="/js/admin-session.js" data-session="' + state.key + '"></script>');

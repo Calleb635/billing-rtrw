@@ -160,6 +160,11 @@ const adminSession = require('./middleware/adminSession')({
   secure: Boolean(cookieSecure)
 });
 app.use(['/admin', '/api/voice-assistant'], adminSession.cookie);
+app.use('/lang', (req,res,next) => {
+  const from = req.get('referer');
+  if (from && /^https?:\/\/[^/]+\/admin(?:[/?#]|$)/i.test(from)) return adminSession.cookie(req,res,next);
+  next();
+});
 app.use(session({
   secret: getSetting('session_secret', 'rahasia-portal-pelanggan-default-ganti-ini'),
   resave: false,

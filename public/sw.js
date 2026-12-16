@@ -1,4 +1,4 @@
-const CACHE_NAME = 'customer-pwa-v1';
+const CACHE_NAME = 'customer-pwa-v2';
 const PRECACHE_URLS = [
   '/css/style.css',
   '/img/logo.png',
@@ -67,6 +67,8 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   const path = url.pathname;
+  // Never cache or serve admin pages and their session checks offline.
+  if (/^\/admin(?:\/|$)/i.test(path) || path === '/js/admin-session.js') return;
 
   if (req.mode === 'navigate' && path.startsWith('/customer/')) {
     event.respondWith(networkFirst(req, '/customer/login'));
