@@ -1,13 +1,13 @@
 {
-  "version": "B 4.8.1-R28",
+  "version": "B 4.8.1-R29",
   "id": [
-    "Versi terpasang dan versi terbaru tampil berdampingan.",
-    "Keterangan pembaruan bisa dibaca langsung sebelum mengunduh.",
-    "Panel menyesuaikan tata letak untuk layar ponsel."
+    "Kelola reseller dan komisi tetap atau persentase di Manajemen User.",
+    "Pilih reseller saat menambah atau mengedit pelanggan.",
+    "Pendapatan dicatat saat lunas dan tidak ditampilkan di invoice pelanggan."
   ],
   "en": [
-    "Compare installed and latest versions side by side.",
-    "Read release notes before installing an update.",
-    "The update panel adapts to smaller screens."
+    "Manage resellers and fixed or percentage rates under User Management.",
+    "Assign a reseller when creating or editing a customer.",
+    "Commissions are recorded on payment and kept off customer invoices."
   ]
 }

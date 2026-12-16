@@ -162,6 +162,7 @@
       </div>
       <div class="tbl-wrap">
         <table class="dtbl">
+          <% const resellerMap = new Map(resellers.map(row=>[row.id,row.name])); %>
           <thead>
             <tr>
               <th style="width:36px;text-align:center;"><input type="checkbox" id="cust_all" title="Pilih Semua" style="width:16px;height:16px;cursor:pointer;"></th>
@@ -169,6 +170,7 @@
               <th><%= t('admin.customers.table.name', 'Nama') %></th>
               <th><%= t('admin.customers.table.phone_tag', 'Telepon / Tag ONU') %></th>
               <th><%= t('admin.customers.table.package', 'Paket') %></th>
+              <% if (session.isAdmin) { %><th>Reseller</th><% } %>
               <th>Koneksi MikroTik</th>
               <th><%= t('admin.customers.table.address', 'Alamat') %></th>
               <th><%= t('admin.customers.table.status', 'Status') %></th>
@@ -178,7 +180,7 @@
           </thead>
           <tbody>
           <% if (customers.length === 0) { %>
-            <tr><td colspan="10" class="text-center text-muted" style="padding:32px"><%= t('admin.customers.empty', 'Belum ada pelanggan') %></td></tr>
+            <tr><td colspan="<%= session.isAdmin ? 11 : 10 %>" class="text-center text-muted" style="padding:32px"><%= t('admin.customers.empty', 'Belum ada pelanggan') %></td></tr>
           <% } %>
           <% customers.forEach((c, i) => { %>
             <tr>
@@ -216,6 +218,7 @@
                   <% } %>
                 <% } else { %><span class="text-muted">-</span><% } %>
               </td>
+              <% if (session.isAdmin) { %><td><%= resellerMap.get(c.reseller_id) || '—' %></td><% } %>
               <td class="cust-conn-cell" data-username="<%= String(c.pppoe_username || c.hotspot_username || '').trim().toLowerCase() %>">
                 <% 
                   const username = String(c.pppoe_username || c.hotspot_username || '').trim().toLowerCase();
@@ -508,6 +511,18 @@
               <input class="fc" type="number" name="isolate_day" value="10" min="1" max="31">
             </div>
           </div>
+          <% if (session.isAdmin) { %>
+          <div class="fg">
+            <label class="fl" for="add_reseller_id">Reseller (opsional)</label>
+            <select name="reseller_id" id="add_reseller_id" class="fs">
+              <option value="">Tanpa reseller</option>
+              <% resellers.forEach(r => { if (!r.active) return; %>
+                <option value="<%= r.id %>" <%= !r.active ? 'data-inactive="1" hidden' : '' %>><%= r.name %><%= r.active ? '' : ' (nonaktif)' %></option>
+              <% }) %>
+            </select>
+            <small class="text-muted"><a href="/admin/resellers" target="_blank" rel="noopener">Kelola reseller</a></small>
+          </div>
+          <% } %>
           <div class="form-row">
             <div class="fg">
               <label class="fl"><i class="bi bi-person-badge"></i> Kolektor Penagihan</label>
@@ -800,6 +815,18 @@
               <small class="text-muted" style="font-size:10px;display:block;margin-top:2px;">Untuk paket otomatis, jatuh tempo 15 Januari menjadi 15 Februari setelah tagihan Januari lunas.</small>
             </div>
           </div>
+          <% if (session.isAdmin) { %>
+          <div class="fg">
+            <label class="fl" for="e_reseller_id">Reseller (opsional)</label>
+            <select name="reseller_id" id="e_reseller_id" class="fs">
+              <option value="">Tanpa reseller</option>
+              <% resellers.forEach(r => {  %>
+                <option value="<%= r.id %>" <%= !r.active ? 'data-inactive="1" hidden' : '' %>><%= r.name %><%= r.active ? '' : ' (nonaktif)' %></option>
+              <% }) %>
+            </select>
+            <small class="text-muted"><a href="/admin/resellers" target="_blank" rel="noopener">Kelola reseller</a></small>
+          </div>
+          <% } %>
           <div class="form-row">
             <div class="fg">
               <label class="fl"><i class="bi bi-person-badge"></i> Kolektor Penagihan</label>
@@ -1664,6 +1691,11 @@ function editCust(idx) {
   document.getElementById('e_area').value=c.area||'';
   document.getElementById('e_tag').value=c.genieacs_tag||'';
   document.getElementById('e_collector_id').value=c.collector_id||'';
+  const resellerSelect = document.getElementById('e_reseller_id');
+  if (resellerSelect) {
+    for (const opt of resellerSelect.querySelectorAll('[data-inactive]')) opt.hidden = opt.value !== String(c.reseller_id);
+    resellerSelect.value = c.reseller_id || '';
+  }
   document.getElementById('e_olt_id').value=c.olt_id||'';
   document.getElementById('e_odp_id').value=c.odp_id||'';
   document.getElementById('e_pon_port').value=c.pon_port||'';

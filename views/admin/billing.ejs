@@ -103,6 +103,7 @@
               <th style="width:34px"><input type="checkbox" id="inv_all" style="width:16px;height:16px"></th>
               <th>#</th>
               <th><%= t('admin.billing.table.customer', 'Pelanggan') %></th>
+              <% if (session.isAdmin) { %><th>Reseller</th><% } %>
               <th><%= t('admin.billing.table.period', 'Periode') %></th>
               <th><%= t('admin.billing.table.package', 'Paket') %></th>
               <th class="num"><%= t('admin.billing.table.amount', 'Jumlah') %></th>
@@ -114,7 +115,7 @@
           </thead>
           <tbody>
           <% if (invoices.length===0) { %>
-            <tr><td colspan="10" class="text-center text-muted" style="padding:32px"><%= t('admin.billing.empty', 'Tidak ada tagihan. Generate tagihan bulanan terlebih dahulu.') %></td></tr>
+            <tr><td colspan="<%= session.isAdmin ? 11 : 10 %>" class="text-center text-muted" style="padding:32px"><%= t('admin.billing.empty', 'Tidak ada tagihan. Generate tagihan bulanan terlebih dahulu.') %></td></tr>
           <% } %>
           <% invoices.forEach((inv,i)=>{ %>
             <tr class="<%= inv.status==='paid'?'paid-row':'' %>">
@@ -144,6 +145,7 @@
                   </span>
                 <% } %>
               </td>
+              <% if (session.isAdmin) { %><td><%= resellerNames[inv.id] || '—' %></td><% } %>
               <td>
                 <% const mns = (lang === 'en')
                   ? ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']

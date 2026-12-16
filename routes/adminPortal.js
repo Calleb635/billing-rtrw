@@ -10,6 +10,7 @@ const customerDevice = require('../services/customerDeviceService');
 const customerSvc = require('../services/customerService');
 const billingSvc = require('../services/billingService');
 const billingItems = require('../services/billingItemsService');
+const resellerSvc = require('../services/resellerService');
 const { randomBytes } = require('node:crypto');
 const pdfSvc = require('../services/pdfInvoiceService');
 const mikrotikService = require('../services/mikrotikService');
@@ -939,6 +940,27 @@ router.post('/cashiers/:id/delete', requireAdminSession, restrictToAdmin, (req, 
   res.redirect('/admin/cashiers');
 });
 
+const manageResellers = [requireAdminSession, restrictToAdmin, requireSidebarMenuAccess('resellers')];
+router.get('/resellers', ...manageResellers, (req,res) => {
+  req.session.resellerToken ||= crypto.randomBytes(32).toString('hex');
+  let report;
+  try { report = resellerSvc.report(req.query); }
+  catch (e) { return res.status(400).send('Tidak dapat membuka riwayat. Periksa filter reseller.'); }
+  res.render('admin/resellers',{...report,title:'Reseller',company:company(),activePage:'resellers',
+    token:req.session.resellerToken,msg:flashMsg(req)});
+});
+router.post('/resellers', ...manageResellers, express.urlencoded({extended:false}), (req,res) => {
+  if (!req.session.resellerToken || req.body.token !== req.session.resellerToken)
+    return res.status(403).send('Muat ulang halaman Reseller.');
+  try {
+    resellerSvc.save(req.body);
+    req.session._msg={type:'success',text:'Reseller disimpan. Tarif berlaku untuk pembayaran berikutnya.'};
+  } catch (e) {
+    req.session._msg={type:'error',text:e.message};
+  }
+  res.redirect('/admin/resellers');
+});
+
 // --- COLLECTOR MANAGEMENT ---
 router.get('/collectors', requireAdminSession, requireSidebarMenuAccess('collectors'), restrictToAdmin, (req, res) => {
   const collectors = adminSvc.getAllCollectors();
@@ -1739,6 +1761,7 @@ router.get('/customers', requireAdminSession, requireSidebarMenuAccess('customer
 
   res.render('admin/customers', {
     title: 'Data Pelanggan', company: company(), activePage: 'customers',
+    resellers: req.session.isAdmin ? resellerSvc.options(customers) : [],
     chargeCatalog: req.session.isAdmin ? billingItems.listCatalog() : [],
     customers, stats, packages, routers, olts, odps, collectors, areas, masterAreas, activeSessionsMap, search, filterStatus, filterArea, selectedRouterId, msg: flashMsg(req),
     settings: getSettings()
@@ -1873,6 +1896,7 @@ router.post('/customers', requireAdminSession, express.urlencoded({ extended: tr
 
     db.transaction(() => {
       const result = customerSvc.createCustomer(req.body);
+      resellerSvc.assign(Number(result.lastInsertRowid), req.body.reseller_id, req.session.isAdmin);
       if (req.body.charges !== undefined) {
         if (!req.session.isAdmin) throw new Error('Pengaturan biaya tambahan memerlukan akses admin.');
         billingItems.saveCustomCharges(Number(result.lastInsertRowid), req.body.charges);
@@ -2079,7 +2103,10 @@ router.post('/customers/:id/update', requireAdminSession, express.urlencoded({ e
       req.body.router_id = effectiveRouterId;
     }
 
-    customerSvc.updateCustomer(req.params.id, req.body);
+    db.transaction(() => {
+      customerSvc.updateCustomer(req.params.id, req.body);
+      resellerSvc.assign(customerId, req.body.reseller_id, req.session.isAdmin);
+    }).immediate();
     
     // ========================================================================
     // SYNC KE MIKROTIK SAAT EDIT - PENTING: SECRET TIDAK PERNAH DIHAPUS!
@@ -2835,6 +2862,7 @@ router.get('/billing', requireAdminSession, requireSidebarMenuAccess('billing'),
   const invoices = billingSvc.getAllInvoices({ month: filterMonth, year: filterYear, status: filterStatus, search, invoiceId: req.query.invoice_id });
   res.render('admin/billing', {
     title: 'Tagihan', company: company(), activePage: 'billing',
+    resellerNames: req.session.isAdmin ? resellerSvc.invoiceNames(invoices) : {},
     invoices, summary, billingYear: timeInfo.year, billingMonth: timeInfo.month, filterMonth, filterYear: parseInt(filterYear), filterStatus, search, msg: flashMsg(req)
   });
 });

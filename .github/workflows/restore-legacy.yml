@@ -59,3 +59,11 @@ jobs:
           cd "$target"
           echo '{"company_name":"Uji","timezone":"Asia/Jakarta"}' > settings.json
           sudo unshare -n bash -ec 'ip link set lo up; exec runuser -u runner -- env PREVIOUS_PANEL=1 RESTORE_FIXTURE="$PWD" "$1" tests/github-update.cjs' _ "$(command -v node)"
+      - name: Uji komisi reseller dan privasi invoice
+        run: |
+          target=$(mktemp -d)
+          git archive HEAD | tar --exclude=database --exclude=backups --exclude=settings.json -x -C "$target"
+          ln -s "$PWD/node_modules" "$target/node_modules"
+          cd "$target"
+          echo '{"company_name":"Uji","timezone":"Asia/Jakarta","radius_enabled":"1"}' > settings.json
+          sudo unshare -n bash -ec 'ip link set lo up; exec runuser -u runner -- env RESTORE_FIXTURE="$PWD" "$1" tests/resellers.cjs' _ "$(command -v node)"

@@ -37,6 +37,7 @@ async function test() {
   const file='backups/old.db';
   await db.backup(file);
   const old = new Database(file);
+  old.exec('DROP TRIGGER reseller_invoice_paid; DROP TRIGGER reseller_invoice_insert; DROP TRIGGER reseller_invoice_unpaid; DROP TRIGGER reseller_invoice_deleted; DROP TABLE reseller_income; DROP TABLE customer_resellers; DROP TABLE resellers');
   old.exec('DROP TABLE customer_billing_items; DROP TABLE billing_catalog; DROP TABLE customer_custom_charges; DROP INDEX idx_invoice_creation_token; DROP INDEX idx_monthly_invoice_period');
   for (const col of ['billing_kind','line_items','creation_token','usage_period','package_billing_type']) old.exec('ALTER TABLE invoices DROP COLUMN '+col);
   old.close();
@@ -51,6 +52,7 @@ async function test() {
   const invoice = db.prepare('SELECT billing_kind,line_items,amount FROM invoices WHERE customer_id=1');
   assert.deepEqual(invoice.get(),{billing_kind:'monthly',line_items:'[]',amount:100000});
   assert.deepEqual(catalog.listCatalog(),[]);
+  assert.equal(db.prepare('SELECT count(*) FROM resellers').pluck().get(),0);
   fs.writeFileSync('backups/settings-old.json',JSON.stringify({company_name:'PerusahaanUji',timezone:'Asia/Jakarta'}));
   assert.equal(service.restoreSettings('settings-old.json').success,true);
   await get('/admin/customers');

@@ -1259,6 +1259,7 @@ if (!db.prepare('PRAGMA table_info(invoices)').all().some(column => column.name 
   db.exec("ALTER TABLE invoices ADD COLUMN package_billing_type TEXT");
 }
 
+require('./resellerSchema')(db);
 db.getAppSetting = getAppSetting;
 db.saveAppSetting = saveAppSetting;
 return db;

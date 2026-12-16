@@ -58,6 +58,7 @@ const MENU_DEFINITIONS = [
 
   { key: 'technicians', section: 'user_management', href: '/admin/technicians', icon: 'bi bi-person-gear', labelKey: 'admin.nav.technicians', labelDefault: 'Teknisi', roles: ['admin'], activePages: ['technicians'] },
   { key: 'cashiers', section: 'user_management', href: '/admin/cashiers', icon: 'bi bi-person-vcard', labelKey: 'admin.nav.cashiers', labelDefault: 'Kasir', roles: ['admin'], activePages: ['cashiers'] },
+  { key: 'resellers', section: 'user_management', href: '/admin/resellers', icon: 'bi bi-person-hearts', labelKey: 'admin.nav.resellers', labelDefault: 'Reseller', roles: ['admin'], activePages: ['resellers'] },
   { key: 'collectors', section: 'user_management', href: '/admin/collectors', icon: 'bi bi-person-badge', labelKey: 'admin.nav.collectors', labelDefault: 'Kolektor', roles: ['admin'], activePages: ['collectors'] },
   { key: 'areas', section: 'user_management', href: '/admin/areas', icon: 'bi bi-geo-alt', labelKey: 'admin.nav.areas', labelDefault: 'Manajemen Area', roles: ['admin', 'cashier'], activePages: ['areas'] },
   { key: 'agents', section: 'user_management', href: '/admin/agents', icon: 'bi bi-person-badge', labelKey: 'admin.nav.agents', labelDefault: 'Agent', roles: ['admin', 'cashier'], activePages: ['agents'] },
@@ -105,6 +106,7 @@ const DEFAULT_MENU_STATES = {
   cashier_attendance: STATE_VISIBLE,
   technicians: STATE_LOCKED,
   cashiers: STATE_LOCKED,
+  resellers: STATE_VISIBLE,
   collectors: STATE_LOCKED,
   areas: STATE_VISIBLE,
   agents: STATE_LOCKED,
