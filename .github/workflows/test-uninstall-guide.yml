@@ -1,0 +1,51 @@
+name: Simulasi panduan uninstall PM2
+on: push
+permissions:
+  contents: read
+jobs:
+  pm2:
+    strategy:
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          export HOME="$RUNNER_TEMP/home" PM2_HOME="$RUNNER_TEMP/pm2"
+          mkdir "$HOME"
+          npm install --prefix "$RUNNER_TEMP/tools" pm2@7 --no-audit --no-fund
+          export PATH="$RUNNER_TEMP/tools/node_modules/.bin:$PATH"
+          sed -n "/^bash -s -- .*<<'UNINSTALL'/,/^UNINSTALL$/p" "$GITHUB_WORKSPACE/README.md" > remove.sh
+          test -s remove.sh
+          bash -n remove.sh
+          export APP_DIR="$HOME/billing-rtrw"
+          echo 'setInterval(()=>{},60000)' > other.js
+          pm2 start other.js --name other
+          for mode in ya tidak; do
+            mkdir -p "$APP_DIR"/{database,config}
+            touch "$APP_DIR"/{ecosystem.config.js,config/database.js}
+            echo dummy > "$APP_DIR/database/billing.db"
+            cp other.js "$APP_DIR/app-customer.js"
+            (cd "$APP_DIR" && pm2 start app-customer.js --name billing-rtrw)
+            pm2 save
+            printf 'batal\n' | script -qec 'bash remove.sh' /dev/null && exit 1
+            test -f "$APP_DIR/database/billing.db"
+            printf 'HAPUS BILLING\n%s\n' "$mode" | script -qec 'bash remove.sh' /dev/null
+            test ! -e "$APP_DIR"
+            if grep -q billing-rtrw "$PM2_HOME/dump.pm2"; then exit 1; fi
+            if [[ "$mode" == ya ]]; then
+              tar -xOf "$HOME"/backup-billing-rtrw-*.tar.gz ./database/billing.db | grep -qx dummy
+              test -n "$(pm2 pid other)"
+              pm2 delete other
+            else
+              node -e 'if(JSON.parse(require("fs").readFileSync(process.env.PM2_HOME+"/dump.pm2")).length)process.exit(1)'
+            fi
+          done

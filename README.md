@@ -196,6 +196,96 @@ Installer menyimpan proses bernama `billing-rtrw`. Periksa dengan `pm2 status` a
 
 ---
 
+## Uninstall total Billing RT/RW Node.js
+
+Untuk pemasangan Ubuntu dengan `install.sh` dan PM2. **Penghapusan permanen** mencakup seluruh folder proyek, termasuk database pelanggan dan transaksi di `database/billing.db`, berkas SQLite WAL/SHM, `settings.json`, `.env`, sesi WhatsApp, unggahan, log, cadangan lokal, serta perubahan kode yang belum dikirim ke GitHub. Bila pelanggan memakai RADIUS bawaan, siapkan pengganti sebelum menghentikan billing.
+
+### 1. Periksa akun dan folder
+
+Masuk dengan akun Linux yang menjalankan installer. Jika dahulu memasang sebagai root, gunakan akun root. Jalankan di Bash pada terminal yang sama. Ganti baris pertama jika lokasi hasil clone berbeda.
+
+```bash
+APP_DIR="$HOME/billing-rtrw"
+. "${NVM_DIR:-$HOME/.nvm}/nvm.sh"
+nvm use 24
+pm2 list
+pm2 describe billing-rtrw
+ls -la -- "$APP_DIR"
+```
+
+Pastikan **exec cwd** sama dengan folder di atas dan **script path** berakhir dengan `app-customer.js`. Periksa juga aplikasi lain di `pm2 list` karena PM2 akan menyimpan ulang daftar aktif untuk reboot. Jika proses tidak ditemukan, cek akun Linux dan `PM2_HOME` sebelum melanjutkan. Jangan jalankan blok penghapusan pada folder bersama.
+
+### 2. Hapus proses, folder dan database
+
+Salin seluruh blok ke terminal interaktif. Ketik **HAPUS BILLING** untuk menyetujui. Selanjutnya ketik **ya** untuk menyimpan arsip privat di luar proyek atau **tidak** untuk menghapus tanpa cadangan. Arsip berisi data sensitif. Jika pembuatan arsip gagal, proses tetap berhenti dan folder dipertahankan.
+
+```bash
+bash -s -- "$APP_DIR" <<'UNINSTALL'
+set -euo pipefail
+app=$(realpath -e -- "$1")
+[[ -n "$1" && ! -L "$1" && "$app" != / && "$app" != "$(realpath "$HOME")" &&
+   -f "$app/app-customer.js" && -f "$app/ecosystem.config.js" &&
+   -f "$app/config/database.js" && -d "$app/database" && ! -L "$app/database" ]] ||
+  { echo "Folder instalasi tidak sesuai. Dibatalkan."; exit 1; }
+[[ "$(realpath "$HOME")/" != "$app/"* ]] || exit 1
+mounts=$(findmnt -rn -o TARGET)
+while IFS= read -r target; do
+  if [[ "$target" == "$app" || "$target" == "$app/"* ]]; then
+    echo "Periksa volume terpasang di dalam proyek."; exit 1
+  fi
+done <<<"$mounts"
+id=$(pm2 jlist | node -e '
+  const all = JSON.parse(require("fs").readFileSync(0, "utf8"));
+  const found = all.filter(p => p.name === "billing-rtrw");
+  const dir = process.argv[1];
+  const env = found[0]?.pm2_env;
+  const shared = all.some(p => p !== found[0] &&
+    [p.pm2_env.pm_cwd, p.pm2_env.pm_exec_path].some(v => v === dir || v?.startsWith(dir + "/")));
+  if (shared || found.length !== 1 || env?.pm_cwd !== dir ||
+      env.pm_exec_path !== dir + "/app-customer.js" ||
+      !Number.isInteger(found[0].pm_id)) {
+    console.error("Folder PM2 dipakai bersama atau lokasi tidak cocok. Dibatalkan."); process.exit(1);
+  }
+  console.log(found[0].pm_id);
+' "$app")
+echo "Akan menghapus billing-rtrw (PM2 ID $id) dan seluruh isi $app"
+read -r -p "Ketik HAPUS BILLING untuk melanjutkan: " confirm </dev/tty
+[[ "$confirm" == "HAPUS BILLING" ]] || { echo "Dibatalkan."; exit 1; }
+read -r -p "Buat cadangan terlebih dahulu? (ya/tidak) " backup </dev/tty
+[[ "$backup" == ya || "$backup" == tidak ]] || exit 1
+cd "$HOME"
+pm2 stop "$id"
+if [[ "$backup" == ya ]]; then
+  umask 077
+  archive=$(mktemp "$HOME/backup-billing-rtrw-XXXXXXXX.tar.gz")
+  tar -czf "$archive" -C "$app" .
+  tar -tzf "$archive" >/dev/null
+  echo "Cadangan tersimpan di $archive"
+fi
+pm2 delete "$id"
+pm2 save --force
+rm -rf --one-file-system -- "$app"
+[[ ! -e "$app" ]]
+echo "Folder billing dan database telah dihapus."
+UNINSTALL
+```
+
+### 3. Bersihkan log dan verifikasi
+
+Setelah penghapusan berhasil, hapus dua log standar billing jika tidak diperlukan. Periksa lokasi khusus dan log rotasi melalui informasi yang dicatat pada langkah pertama.
+
+```bash
+cd "$HOME"
+logs="${PM2_HOME:-$HOME/.pm2}/logs"
+rm -f -- "$logs/billing-rtrw-out.log" "$logs/billing-rtrw-error.log"
+pm2 list
+test -n "$APP_DIR" && test ! -e "$APP_DIR" && echo "Folder billing sudah terhapus"
+```
+
+Pastikan `billing-rtrw` tidak muncul lagi. Opsi `--force` menyimpan daftar kosong bila billing adalah aplikasi terakhir. Node.js, NVM, PM2, layanan startup PM2, aplikasi lain, dan konfigurasi MikroTik tetap dipertahankan. Jangan hapus seluruh `~/.pm2`. Cadangan di luar proyek, salinan lama daftar proses PM2, dan data di lokasi khusus perlu ditinjau terpisah.
+
+---
+
 ## Built-in ACS (TR-069)
 
 Aplikasi ini dilengkapi dengan **Built-in ACS (Auto Configuration Server)** internal berbasis protokol TR-069/CWMP. Fitur ini memungkinkan aplikasi mengelola perangkat ONU/CPE secara langsung tanpa memerlukan server GenieACS eksternal (sangat menghemat resource server/VPS Anda).
