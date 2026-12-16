@@ -87,6 +87,7 @@ module.exports=async function testIsolation({db,radius,routerOS,settings,post,pa
     lease.reconcile([{router,rows:many}],start,'10.10.99.11',t+660000,t+660000);
     assert.equal(lease.stats(start,'10.10.99.11').warning,true);
     assert.equal(lease.stats(start,'10.10.99.12').warning,false);
+    await require('./auto-isolation.cjs')({db,routerOS,packet,post,options});
     console.log('PASS isolation pool: live IP, UDP Accept/Reject, restart, missing API, delayed accounting, confirmed release');
   } finally {
     client.close();

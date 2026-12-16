@@ -12,6 +12,7 @@ function remoteIPv4(value) {
 }
 const db = require('../config/database');
 const leases = require('./isolationLeases')(db);
+const {shouldIsolate} = require('./autoIsolation');
 let lastPoolSync = 0;
 function isolationRange() {
   const start=getSetting('radius_isolir_ip_pool_start','10.10.99.2');
@@ -76,7 +77,8 @@ function findUserCredentials(username) {
   try {
     const cust = db.prepare(`
       SELECT c.id, c.router_id, c.name, c.pppoe_username, c.pppoe_password, c.status, c.static_ip, c.pppoe_remote_address, c.isolir_profile, c.package_id,
-             c.hotspot_username, c.hotspot_password,
+             c.hotspot_username, c.hotspot_password, c.auto_isolate, c.isolate_day, c.expired_at,
+             p.billing_type AS package_billing_type,
              p.name as package_name, p.speed_up, p.speed_down, p.speed_up_upto, p.speed_down_upto
       FROM customers c
       LEFT JOIN packages p ON p.id = c.package_id
@@ -113,6 +115,8 @@ function findUserCredentials(username) {
         username: cleanUsername,
         secret: secret,
         status: cust.status,
+        policy: {id:cust.id, status:cust.status, auto_isolate:cust.auto_isolate,
+          isolate_day:cust.isolate_day, expired_at:cust.expired_at, package_billing_type:cust.package_billing_type},
         staticIp: staticIp,
         speedUp: cust.speed_up || 0,
         speedDown: cust.speed_down || 0,
@@ -219,6 +223,17 @@ function handleAuthMessage(msg, rinfo, secret) {
 
   const isolirAction = getSetting('radius_isolir_action', 'pool');
   const isolirPool = getSetting('radius_isolir_pool', 'isolir');
+
+  // Only authenticated prepaid customers are evaluated here. No router calls
+  // during authentication: the response itself applies the isolation policy.
+  if (user.policy?.package_billing_type === 'prepaid' && user.status === 'active' &&
+      Number(user.policy.auto_isolate ?? 1) !== 0) {
+    const now = db.prepare('SELECT NOW_LOCAL()').pluck().get();
+    if (shouldIsolate(user.policy,now)) {
+      const changed = db.prepare("UPDATE customers SET status='suspended' WHERE id=? AND status='active' AND COALESCE(auto_isolate,1)<>0").run(user.id);
+      if (changed.changes) user.status = 'suspended';
+    }
+  }
 
   // Penanganan Status Terisolir / Non-Aktif
   if (['suspended', 'isolir', 'isolated', 'inactive'].includes(String(user.status).trim().toLowerCase())) {

@@ -202,7 +202,7 @@ function createCustomer(data) {
 }
 
 function updateCustomer(id, data) {
-  const prev = db.prepare('SELECT package_id, expired_at, prepaid_renewal_day, install_date FROM customers WHERE id=?').get(id);
+  const prev = db.prepare('SELECT package_id, expired_at, prepaid_renewal_day, install_date, auto_isolate, isolate_day FROM customers WHERE id=?').get(id);
   const newPkgId = data.package_id ? parseInt(data.package_id, 10) : null;
   const pkgChanged = prev && Number(prev.package_id || 0) !== Number(newPkgId || 0);
 
@@ -239,8 +239,8 @@ function updateCustomer(id, data) {
     !pkgChanged && String(expiredAt || '').slice(0, 10) === String(prev?.expired_at || '').slice(0, 10)
       ? prev?.prepaid_renewal_day ?? null : null,
     data.notes || '',
-    data.auto_isolate !== undefined ? parseInt(data.auto_isolate) : 1,
-    data.isolate_day !== undefined ? parseInt(data.isolate_day) : 10,
+    data.auto_isolate != null ? parseInt(data.auto_isolate) : (prev?.auto_isolate ?? 1),
+    data.isolate_day != null ? parseInt(data.isolate_day) : (prev?.isolate_day ?? 10),
     data.cable_path || null,
     data.connection_type || 'pppoe',
     data.static_ip || '',
@@ -523,8 +523,8 @@ function findCustomerByAny(val) {
   return null;
 }
 
-function isManualRadiusPpp(customer, manual) {
-  return manual && Number(customer.is_radius) === 1 && String(getSetting('radius_enabled', '0')) === '1' &&
+function isRadiusPpp(customer) {
+  return Number(customer.is_radius) === 1 && String(getSetting('radius_enabled', '0')) === '1' &&
     (customer.connection_type || 'pppoe') === 'pppoe' && Boolean(customer.pppoe_username);
 }
 
@@ -560,9 +560,14 @@ async function suspendCustomer(id, { manual = false } = {}) {
   // Get effective router_id (respects multi-router mode setting)
   const effectiveRouterId = getEffectiveRouterId(customer.router_id);
 
-  if (isManualRadiusPpp(customer, manual)) {
+  if (isRadiusPpp(customer)) {
     db.prepare('UPDATE customers SET status=? WHERE id=?').run('suspended', id);
-    await reconnectRadiusCustomer(customer, effectiveRouterId);
+    try {
+      await reconnectRadiusCustomer(customer, effectiveRouterId);
+    } catch (err) {
+      if (manual) throw err;
+      logger.warn('[RADIUS] Perubahan status tersimpan, sambung ulang gagal: ' + err.message);
+    }
   } else {
     // Validate router_id is present if customer has MikroTik connection
     const hasMikrotikConnection = customer.connection_type === 'pppoe' && customer.pppoe_username
@@ -704,10 +709,15 @@ async function activateCustomer(id, targetStatus = 'active', { manual = false } 
   // Get effective router_id (respects multi-router mode setting)
   const effectiveRouterId = getEffectiveRouterId(customer.router_id);
 
-  if (isManualRadiusPpp(customer, manual)) {
+  if (isRadiusPpp(customer)) {
     db.prepare('UPDATE customers SET status=? WHERE id=?').run(targetStatus, id);
     _handleUnsuspendInvoice(id, customer, wasSuspended, targetStatus);
-    await reconnectRadiusCustomer(customer, effectiveRouterId);
+    try {
+      await reconnectRadiusCustomer(customer, effectiveRouterId);
+    } catch (err) {
+      if (manual) throw err;
+      logger.warn('[RADIUS] Perubahan status tersimpan, sambung ulang gagal: ' + err.message);
+    }
     return true;
   }
 

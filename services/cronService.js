@@ -103,68 +103,9 @@ function startCronJobs() {
   setTimeout(() => runMonthlyInvoiceCheck('Startup Catch-up'), 10000);
 
   // 2. Isolir Otomatis setiap hari jam 02:00
-  scheduleJob('0 2 * * *', async () => {
-    const now = new Date();
-    const today = now.getDate();
-    logger.info(`[CRON] Menjalankan pengecekan isolir otomatis harian (Tanggal ${today})`);
-
-    let isolatedCount = 0;
-    const BATCH_SIZE = 100;
-    let lastId = 0;
-
-    while (true) {
-      const batch = db.prepare(
-        `SELECT c.*, p.billing_type AS package_billing_type
-         FROM customers c LEFT JOIN packages p ON c.package_id = p.id
-         WHERE c.status = 'active' AND c.id > ?
-         ORDER BY c.id ASC
-         LIMIT ?`
-      ).all(lastId, BATCH_SIZE);
-
-      if (batch.length === 0) break;
-
-      for (const c of batch) {
-        lastId = c.id;
-        const isAutoIsolateEnabled = c.auto_isolate !== 0;
-        if (!isAutoIsolateEnabled) continue;
-
-        const isPrepaid = c.package_billing_type === 'prepaid';
-
-        if (isPrepaid) {
-          if (c.expired_at) {
-            const expDate = new Date(c.expired_at);
-            if (!isNaN(expDate.getTime()) && now >= expDate) {
-              try {
-                logger.info(`[CRON] Isolir otomatis PRABAYAR: ${c.name} (${c.pppoe_username || c.hotspot_username || '-'}) - Berakhir: ${c.expired_at}`);
-                await customerSvc.suspendCustomer(c.id);
-                isolatedCount++;
-              } catch (err) {
-                logger.error(`[CRON] Gagal isolir prabayar ${c.name}: ${err.message}`);
-              }
-            }
-          }
-        } else {
-          const customerIsolirDay = c.isolate_day || 10;
-          const unpaidCount = billingSvc.countUnpaidMonthlyInvoices(c.id);
-          if (today >= customerIsolirDay && unpaidCount > 0) {
-            try {
-              logger.info(`[CRON] Isolir otomatis PASCABAYAR: ${c.name} (${c.pppoe_username || c.hotspot_username || '-'}) - Tgl Isolir: ${customerIsolirDay}`);
-              await customerSvc.suspendCustomer(c.id);
-              isolatedCount++;
-            } catch (err) {
-              logger.error(`[CRON] Gagal isolir pascabayar ${c.name}: ${err.message}`);
-            }
-          }
-        }
-      }
-
-      if (batch.length === BATCH_SIZE) {
-        await new Promise(r => setTimeout(r, 300)); // Jeda 300ms antar batch
-      }
-    }
-
-    logger.info(`[CRON] Selesai pengecekan isolir. Total ${isolatedCount} pelanggan baru di-isolir.`);
-  });
+  const isolation = require('./autoIsolation');
+  scheduleJob('0 2 * * *', isolation.runDailyIsolation);
+  scheduleJob('* * * * *', isolation.runPrepaidExpiry);
 
   scheduleJob('0 9 * * *', async () => {
     const enabled = getSetting('whatsapp_auto_billing_enabled', false);

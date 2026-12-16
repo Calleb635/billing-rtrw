@@ -502,9 +502,10 @@
             <div class="fg">
               <label class="fl">Isolir Otomatis</label>
               <select class="fs" name="auto_isolate">
-                <option value="1" selected>Aktif (Auto-Isolir Jatuh Tempo)</option>
-                <option value="0">Bebas Isolir (Tidak Pernah Isolir)</option>
+                <option value="1" selected>ON — Tanggal isolir atau masa aktif prabayar habis</option>
+                <option value="0">OFF — Bebas isolir otomatis (fasum)</option>
               </select>
+              <small class="text-muted">ON mengikuti tanggal isolir bila tagihan bulanan belum lunas. Prabayar juga diisolir saat masa aktif habis. OFF menjaga akses pelanggan aktif dalam kedua kondisi. Suspen manual tetap berlaku.</small>
             </div>
             <div class="fg">
               <label class="fl">Tanggal Isolir (1-31)</label>
@@ -799,12 +800,13 @@
             <div class="fg">
               <label class="fl">Isolir Otomatis</label>
               <select class="fs" name="auto_isolate" id="e_auto_isolate">
-                <option value="1">Aktif (Auto-Isolir Jatuh Tempo)</option>
-                <option value="0">Bebas Isolir (Tidak Pernah Isolir)</option>
+                <option value="1">ON — Tanggal isolir atau masa aktif prabayar habis</option>
+                <option value="0">OFF — Bebas isolir otomatis (fasum)</option>
               </select>
+              <small class="text-muted">ON mengikuti tanggal isolir bila tagihan bulanan belum lunas. Prabayar juga diisolir saat masa aktif habis. OFF menjaga akses pelanggan aktif dalam kedua kondisi. Suspen manual tetap berlaku.</small>
             </div>
             <div class="fg">
-              <label class="fl">Tanggal Isolir (Pascabayar)</label>
+              <label class="fl">Tanggal Isolir (1-31)</label>
               <input class="fc" type="number" name="isolate_day" id="e_isolate_day" min="1" max="31">
             </div>
           </div>

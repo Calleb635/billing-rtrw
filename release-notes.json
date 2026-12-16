@@ -1,11 +1,11 @@
 {
-  "version": "B 4.8.1-R36",
+  "version": "B 4.8.1-R37",
   "id": [
-    "Pilih NAS pada contoh skrip RADIUS MikroTik agar secret mengikuti IP sumber.",
-    "Diagnostik UDP menunjukkan IP sumber dan tanda tangan yang tidak valid."
+    "Auto Isolir OFF menjaga akses fasum aktif walau masa aktif habis dan tagihan belum lunas. Suspen manual tetap berlaku.",
+    "Auto Isolir ON mengikuti tanggal isolir dan tagihan bulanan. Prabayar juga diperiksa saat login RADIUS dan setiap menit untuk masa aktif yang habis."
   ],
   "en": [
-    "Select the source NAS for the MikroTik RADIUS setup script.",
-    "UDP diagnostics show the NAS source and invalid signatures."
+    "Active exempt customers retain access after expiry or unpaid invoices. Manual suspensions still apply.",
+    "Both plans follow the unpaid monthly invoice schedule. Prepaid expiry is also checked at RADIUS login and every minute."
   ]
 }
