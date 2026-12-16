@@ -40,10 +40,10 @@ jobs:
             test -f "$APP_DIR/database/billing.db"
             printf 'HAPUS BILLING\n%s\n' "$mode" | script -qec 'bash remove.sh' /dev/null
             test ! -e "$APP_DIR"
-            if grep -q billing-rtrw "$PM2_HOME/dump.pm2"; then exit 1; fi
+            node -e 'if(JSON.parse(require("fs").readFileSync(process.env.PM2_HOME+"/dump.pm2")).some(p=>p.name==="billing-rtrw"))process.exit(1)'
             if [[ "$mode" == ya ]]; then
               tar -xOf "$HOME"/backup-billing-rtrw-*.tar.gz ./database/billing.db | grep -qx dummy
-              test -n "$(pm2 pid other)"
+              test "$(pm2 pid other)" -gt 0
               pm2 delete other
             else
               node -e 'if(JSON.parse(require("fs").readFileSync(process.env.PM2_HOME+"/dump.pm2")).length)process.exit(1)'
