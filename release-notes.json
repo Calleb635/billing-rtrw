@@ -1,13 +1,11 @@
 {
-  "version": "B 4.8.1-R29",
+  "version": "B 4.8.1-R30",
   "id": [
-    "Kelola reseller dan komisi tetap atau persentase di Manajemen User.",
-    "Pilih reseller saat menambah atau mengedit pelanggan.",
-    "Pendapatan dicatat saat lunas dan tidak ditampilkan di invoice pelanggan."
+    "Aktifkan atau nonaktifkan secret lokal per akun di MikroTik → PPPoE Secrets untuk transisi ke RADIUS.",
+    "Status sesi ditampilkan terpisah. Perubahan diverifikasi di router tanpa memutus sesi."
   ],
   "en": [
-    "Manage resellers and fixed or percentage rates under User Management.",
-    "Assign a reseller when creating or editing a customer.",
-    "Commissions are recorded on payment and kept off customer invoices."
+    "Enable or disable individual local secrets in MikroTik → PPPoE Secrets for RADIUS migration.",
+    "Session status is shown separately. Changes are verified on the router without disconnecting sessions."
   ]
 }

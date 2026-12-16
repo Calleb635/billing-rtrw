@@ -610,7 +610,7 @@ async function getPppoeSecrets(routerId = null) {
       rows = await withTimeout(
         conn.api.send([
           '/ppp/secret/print',
-          '?service=pppoe', // Only get PPPoE service
+          '?service=pppoe', '?service=any', '?#|'
           '=.proplist=.id,name,profile,local-address,remote-address,disabled,service'
         ]),
         25000, // Increased timeout to 25s for very slow routers
@@ -630,7 +630,10 @@ async function getPppoeSecrets(routerId = null) {
         return svc === 'pppoe' || svc === 'any' || !svc;
       }) : [];
     }
-    const mapped = Array.isArray(rows) ? rows.map(augmentRow) : [];
+    const mapped = Array.isArray(rows) ? rows.map(row => {
+      const { password, ...safe } = row;
+      return augmentRow({ ...safe, id: row['.id'] || row.id });
+    }) : [];
     setCachedList(ck, mapped);
     return mapped;
   } catch (e) {
@@ -650,6 +653,34 @@ async function getPppoeSecrets(routerId = null) {
         // Ignore close errors
       }
     }
+  }
+}
+
+// Baca langsung agar cache lama tidak mengubah secret milik pengguna lain.
+async function setPppoeSecretDisabled(id, name, disabled, routerId, connect = getConnection) {
+  const { api } = await connect(routerId);
+  async function read() {
+    const rows = await api.send(['/ppp/secret/print', '?name=' + name,
+      '=.proplist=.id,name,service,disabled']);
+    const row = rows?.[0];
+    if (rows?.length !== 1 || (row['.id'] || row.id) !== id || row.name !== name ||
+        !['pppoe', 'any'].includes(row.service)) throw Error('Secret berubah atau tidak ditemukan');
+    const value = String(row.disabled).toLowerCase();
+    if (['true', 'yes', '1'].includes(value)) return true;
+    if (['false', 'no', '0'].includes(value)) return false;
+    throw Error('Status secret tidak diketahui');
+  }
+  try {
+    if (await read() !== disabled) {
+      await api.send(['/ppp/secret/set', '=.id=' + id, '=disabled=' + disabled]);
+      if (await read() !== disabled) throw Error('Status secret belum berubah');
+    }
+    return disabled;
+  } finally {
+    for (const key of listCache.keys()) {
+      if (key.includes('pppoeSecrets')) listCache.delete(key);
+    }
+    await api.close();
   }
 }
 
@@ -2053,6 +2084,7 @@ module.exports = {
   addPppoeSecret,
   createPppoeSecret,
   updatePppoeSecret,
+  setPppoeSecretDisabled,
   deletePppoeSecret,
   getHotspotUsers,
   addHotspotUser,

@@ -5381,7 +5381,7 @@ router.get('/mikrotik', requireAdminSession, requireSidebarMenuAccess('mikrotik'
   const activeRouterId = req.selectedRouterId || (routers[0] ? routers[0].id : '');
 
   res.render('admin/mikrotik', {
-    title: 'Monitoring MikroTik', company: company(), activePage: 'mikrotik',
+    canManageSecrets: !!req.session.isAdmin, title: 'Monitoring MikroTik', company: company(), activePage: 'mikrotik',
     routers, activeRouterId, selectedRouterId: req.selectedRouterId, msg: flashMsg(req)
   });
 });
@@ -5992,7 +5992,26 @@ router.post('/api/mikrotik/secrets', requireAdmin, express.json(), async (req, r
   try { await mikrotikService.addPppoeSecret(req.body, req.query.routerId); res.json({ success: true }); } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+router.post('/api/mikrotik/secrets/:id/status', requireAdminSession, express.json(), async (req, res) => {
+  if (!req.session.isAdmin) return res.status(403).json({ error: 'Khusus admin.' });
+  const { id } = req.params;
+  const { name, disabled } = req.body || {};
+  const { routerId } = req.query;
+  if (!req.is('application/json') || typeof disabled !== 'boolean' ||
+      typeof name !== 'string' || !name.trim() || !/^\*[\da-f]+$/i.test(id) ||
+      typeof routerId !== 'string' || !/^(?:[1-9]\d*|settings_json|settings)?$/.test(routerId)) {
+    return res.status(400).json({ error: 'Data secret atau router tidak valid.' });
+  }
+  try {
+    const status = await mikrotikService.setPppoeSecretDisabled(id, name, disabled, routerId);
+    res.json({ success: true, disabled: status });
+  } catch {
+    res.status(502).json({ error: 'Status secret belum terverifikasi. Muat ulang dan periksa MikroTik.' });
+  }
+});
+
 router.post('/api/mikrotik/secrets/:id/update', requireAdmin, express.json(), async (req, res) => {
+  if ('disabled' in (req.body || {})) return res.status(400).json({error:'Gunakan tombol status secret.'});
   try { await mikrotikService.updatePppoeSecret(req.params.id, req.body, req.query.routerId); res.json({ success: true }); } catch (e) { res.status(500).json({ error: e.message }); }
 });
 

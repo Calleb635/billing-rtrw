@@ -120,10 +120,10 @@
         <div class="tbl-wrap">
           <table class="dtbl">
             <thead>
-              <tr><th>Name</th><th>Profile</th><th>Local Address</th><th>Remote Address</th><th>Uptime</th><th>Status</th><th><%= t('common.actions', 'Aksi') %></th></tr>
+              <tr><th>Name</th><th>Profile</th><th>Local Address</th><th>Remote Address</th><th>Uptime</th><th>Sesi</th><th>Secret lokal</th><th><%= t('common.actions', 'Aksi') %></th></tr>
             </thead>
             <tbody id="pppoe-list">
-              <tr><td colspan="7" class="text-center text-muted"><%= t('common.loading', 'Memuat data...') %></td></tr>
+              <tr><td colspan="8" class="text-center text-muted"><%= t('common.loading', 'Memuat data...') %></td></tr>
             </tbody>
           </table>
         </div>
@@ -910,6 +910,49 @@
   // Store offline users data globally
   let offlineUsersData = [];
 
+  function localDisabled(value) {
+    if (['true','yes','1'].includes(String(value))) return true;
+    if (['false','no','0'].includes(String(value))) return false;
+    return null;
+  }
+
+  function secretControl(s, i) {
+    const disabled = localDisabled(s.disabled);
+    if (disabled === null) return '—';
+    const label = disabled ? 'Disabled' : 'Enabled';
+    const badge = '<span class="badge ' + (disabled ? 'bd' : 'bs') + '">' + label + '</span>';
+    if (!<%- JSON.stringify(canManageSecrets) %> || !s.id) return badge;
+    return badge + ' <button type="button" class="btn btn-g btn-sm" onclick="changeSecretStatus(' + i + ',this)">' +
+      (disabled ? 'Enable' : 'Disable') + '</button>';
+  }
+
+  async function changeSecretStatus(i, button) {
+    const s = pppoeData[i];
+    const routerId = getRouterId();
+    const disabled = !localDisabled(s.disabled);
+    const warning = disabled ? 'Pastikan akun pelanggan dan RADIUS PPP sudah siap agar pelanggan dapat login kembali.' :
+      'Secret lokal akan digunakan kembali untuk login berikutnya.';
+    const scope = s.service === 'any' ? 'Service any berlaku untuk semua jenis PPP. ' : '';
+    if (!confirm((disabled ? 'Nonaktifkan' : 'Aktifkan') + ' secret lokal ' + s.name + '?\n' +
+        scope + warning + '\nSesi aktif tidak diputus.')) return;
+    button.disabled = true;
+    try {
+      const res = await fetch('/admin/api/mikrotik/secrets/' + encodeURIComponent(s.id) +
+        '/status?routerId=' + encodeURIComponent(routerId), {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({name:s.name, disabled})
+        });
+      if (!res.ok) throw Error(await readApiErrorMessage(res, I18N.saveFailed));
+      const result = await res.json();
+      if (!result.success || result.disabled !== disabled) throw Error(I18N.saveFailed);
+    } catch (err) {
+      alert(err.message || I18N.saveFailed);
+    } finally {
+      if (routerId === getRouterId()) await loadSecrets();
+      button.disabled = false;
+    }
+  }
+
   async function loadSecrets() {
     try {
       const routerId = getRouterId();
@@ -925,7 +968,7 @@
         document.getElementById('pppoe-online-count').innerText = '0';
         document.getElementById('pppoe-offline-count').innerText = '0';
         document.getElementById('total-secrets-count').innerText = '0';
-        tbody.innerHTML = `<tr><td colspan="7" class="text-center text-danger">${escapeHtmlAttr(msg)}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" class="text-center text-danger">${escapeHtmlAttr(msg)}</td></tr>`;
         return;
       }
       if (!aRes.ok) {
@@ -935,7 +978,7 @@
         document.getElementById('pppoe-online-count').innerText = '0';
         document.getElementById('pppoe-offline-count').innerText = '0';
         document.getElementById('total-secrets-count').innerText = '0';
-        tbody.innerHTML = `<tr><td colspan="7" class="text-center text-danger">${escapeHtmlAttr(msg)}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" class="text-center text-danger">${escapeHtmlAttr(msg)}</td></tr>`;
         return;
       }
       pppoeData = await sRes.json();
@@ -953,7 +996,7 @@
       // Calculate offline users
       offlineUsersData = pppoeData.filter(s => {
         const isOnline = activeSessions.some(a => a.name === s.name);
-        const isDisabled = s.disabled === true || s.disabled === 'true';
+        const isDisabled = localDisabled(s.disabled) !== false;
         return !isOnline && !isDisabled;
       });
       
@@ -962,24 +1005,23 @@
       document.getElementById('total-secrets-count').innerText = pppoeData.length;
 
       if (!pppoeData.length) {
-        tbody.innerHTML = '<tr><td colspan="7" class="text-center">' + I18N.emptySecrets + '</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" class="text-center">' + I18N.emptySecrets + '</td></tr>';
         return;
       }
       tbody.innerHTML = pppoeData.map((s, i) => {
         const active = activeSessions.find(a => a.name === s.name);
         const statusHtml = active
           ? '<span class="badge bs">' + I18N.statusOnline + '</span>'
-          : (s.disabled === true || s.disabled === 'true'
-            ? '<span class="badge bd">' + I18N.statusDisabled + '</span>'
-            : '<span class="badge bw">' + I18N.statusOffline + '</span>');
+          : '<span class="badge bw">' + I18N.statusOffline + '</span>';
         return `
           <tr>
-            <td class="fw6">${s.name}</td>
-            <td><span class="badge bp">${s.profile}</span></td>
+            <td class="fw6">${escapeHtmlAttr(s.name)}</td>
+            <td><span class="badge bp">${escapeHtmlAttr(s.profile)}</span></td>
             <td>${s.localAddress || s['local-address'] || '-'}</td>
             <td>${s.remoteAddress || s['remote-address'] || (active ? active.address : '-')}</td>
             <td>${active ? active.uptime : '-'}</td>
             <td>${statusHtml}</td>
+            <td>${secretControl(s, i)}</td>
             <td>
               <button class="btn btn-g btn-icon btn-sm" onclick="editSecret(${i})"><i class="bi bi-pencil"></i></button>
               <button class="btn btn-d btn-icon btn-sm" onclick="deleteSecret('${s.id}')"><i class="bi bi-trash"></i></button>
@@ -989,7 +1031,7 @@
       }).join('');
     } catch (err) {
       console.error('Error loadSecrets:', err);
-      document.getElementById('pppoe-list').innerHTML = '<tr><td colspan="7" class="text-center text-danger">' + I18N.loadFailed + '</td></tr>';
+      document.getElementById('pppoe-list').innerHTML = '<tr><td colspan="8" class="text-center text-danger">' + I18N.loadFailed + '</td></tr>';
     }
   }
 
