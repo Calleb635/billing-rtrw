@@ -154,6 +154,12 @@ app.use(express.text({
     req.rawBody = buf?.toString('utf8') || '';
   }
 }));
+// Keep the customer cookie and its lifetime independent of the admin portal.
+const adminSession = require('./middleware/adminSession')({
+  secret: getSetting('session_secret', 'rahasia-portal-pelanggan-default-ganti-ini'),
+  secure: Boolean(cookieSecure)
+});
+app.use(['/admin', '/api/voice-assistant'], adminSession.cookie);
 app.use(session({
   secret: getSetting('session_secret', 'rahasia-portal-pelanggan-default-ganti-ini'),
   resave: false,
@@ -179,7 +185,7 @@ app.use((req, res, next) => {
     // Kecualikan webhook eksternal, ACS server TR-069, atau payment gateway callback
     const isWebhook = req.path.startsWith('/api/webhook') || req.path.startsWith('/webhook') || req.path === '/customer/payment/callback';
     const isAcs = req.path.startsWith('/acs');
-    const isVoiceAi = req.path.includes('/voice-assistant') || req.headers['x-api-token'] === 'alijaya-voice-ai-2026';
+    const isVoiceAi = req.path.includes('/voice-assistant');
     if (isWebhook || isAcs || isVoiceAi) {
       return next();
     }
@@ -205,6 +211,8 @@ app.use((req, res, next) => {
   }
   next();
 });
+
+app.use(['/admin', '/api/voice-assistant'], adminSession.guard);
 
 // i18n middleware (aman: hanya teks UI, tidak mengubah logic fitur)
 app.use((req, res, next) => {
@@ -2544,9 +2552,8 @@ function requireVoiceApiAuth(req, res, next) {
   const configuredToken = (getSetting('voice_api_token', '') || '').trim();
   const token = req.headers['x-api-token'] || req.query?.token || req.body?.apiToken || (req.headers['authorization'] ? req.headers['authorization'].replace(/^Bearer\s+/i, '') : null);
   if (configuredToken && token && String(token).trim() === configuredToken) {
-    req.session = req.session || {};
-    req.session.isAdmin = true;
-    req.session.adminUser = req.session.adminUser || { name: 'Alijaya Voice AI', role: 'admin' };
+    // A voice API credential authorizes only this request.
+    req.voiceUser = { name: 'Alijaya Voice AI' };
     return next();
   }
   logger.warn(`[Security Alert] Unauthorized Voice AI API request from IP: ${req.ip}`);
@@ -2560,7 +2567,7 @@ app.post(['/api/voice-assistant/ask', '/admin/api/voice-assistant/ask'], require
       return res.status(400).json({ ok: false, error: 'Pesan suara atau teks tidak boleh kosong.' });
     }
 
-    const senderName = req.session.adminUser?.name || 'Admin';
+    const senderName = req.voiceUser?.name || req.session.adminUser?.name || 'Admin';
     const answer = await telegramAi.askAi({
       question: rawQuestion,
       senderName,

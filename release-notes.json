@@ -1,11 +1,11 @@
 {
-  "version": "B 4.8.1-R32",
+  "version": "B 4.8.1-R33",
   "id": [
-    "Upload dan download sesi RADIUS menggunakan total trafik PPPoE MikroTik dengan cadangan Accounting.",
-    "Pemakaian kecil ditampilkan dalam byte atau KB."
+    "Sesi panel admin berakhir setelah 30 menit tanpa aktivitas.",
+    "Cookie admin terpisah dari pelanggan dan sesi diakhiri saat tab admin terakhir ditutup."
   ],
   "en": [
-    "RADIUS session upload and download use MikroTik PPPoE counters with Accounting fallback.",
-    "Small transfers are shown in bytes or KB."
+    "Admin sessions expire after 30 minutes of inactivity.",
+    "Separate admin session cookie and sign-out on closing the last admin tab."
   ]
 }

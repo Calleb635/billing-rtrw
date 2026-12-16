@@ -1,0 +1,88 @@
+const assert = require('node:assert/strict');
+const express = require('express');
+const session = require('express-session');
+const {once} = require('node:events');
+const {chromium} = require('playwright-core');
+assert.equal(process.env.RESTORE_FIXTURE,process.cwd());
+const watchdog = require('../services/securityWatchdogService');
+watchdog.isIpBlocked = () => false;
+watchdog.recordAppLoginAttempt = async () => {};
+let now = Date.now();
+const admin = require('../middleware/adminSession')({secret:'test-only',secure:false,now:()=>now});
+const app = express();
+app.set('view engine','ejs');
+app.use(express.urlencoded({extended:true}));
+app.use('/admin',admin.cookie);
+app.use(session({secret:'customer-only',name:'customer.sid',resave:false,saveUninitialized:false,cookie:{maxAge:86400000}}));
+app.use('/admin',admin.guard);
+app.use(express.static('public'));
+app.use((req,res,next)=>{
+  Object.assign(res.locals,{lang:'id',availableLangs:['id','en'],tz:'Asia/Jakarta',t:(k,v)=>v||k});
+  next();
+});
+app.get('/customer/test',(req,res)=>{req.session.phone ||= 'test'; res.send(req.session.phone);});
+app.get('/admin',(req,res)=>req.session.isAdmin ?
+  res.send('<!DOCTYPE html><html><head></head><body><button>Aktivitas</button></body></html>') : res.redirect('/admin/login'));
+app.get('/admin/api/poll',(req,res)=>res.sendStatus(req.session.isAdmin ? 200 : 401));
+app.use('/admin',require('../routes/adminPortal'));
+async function test(){
+  const server=app.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  const baseURL='http://127.0.0.1:'+server.address().port;
+  const browser=await chromium.launch({executablePath:process.env.CHROME,headless:true});
+  try {
+    const context=await browser.newContext({baseURL});
+    const api=context.request;
+    await api.get('/customer/test');
+    const customer=(await context.cookies()).find(c=>c.name==='customer.sid');
+    assert(customer.expires>0);
+    async function login(){
+      const res=await api.post('/admin/login',{form:{username:'fixture',password:'fixture-only'},maxRedirects:0});
+      assert.equal(res.status(),302);
+      const cookie=(await context.cookies()).find(c=>c.name==='admin.sid');
+      assert(cookie.httpOnly && cookie.expires===-1);
+      return cookie;
+    }
+    const poll=async()=> (await api.get('/admin/api/poll',{maxRedirects:0})).status();
+    async function open(){
+      const page=await context.newPage();
+      const ready=page.waitForResponse(r=>r.url().endsWith('/session-event') && r.status()===200);
+      const doc=await page.goto('/admin');
+      assert.match(doc.headers()['cache-control'],/no-store/);
+      await ready;
+      return page;
+    }
+    const original=await login();
+    const first=await open();
+    const second=await open();
+    await first.close();
+    now+=29*60000;
+    assert.equal(await poll(),200);
+    const activity=second.waitForResponse(r=>r.url().endsWith('/session-event') && r.request().postData().includes('event=activity'));
+    await second.keyboard.press('Tab');
+    assert.equal((await activity).status(),200);
+    now+=29*60000;
+    assert.equal(await poll(),200);
+    now+=60000;
+    assert.equal(await poll(),401);
+    await second.goto('/admin/login');
+    await second.goBack();
+    await second.waitForURL('**/admin/login');
+    await second.close();
+    const next=await login();
+    assert.notEqual(original.value,next.value);
+    const last=await open();
+    await last.reload();
+    await last.waitForTimeout(400);
+    assert.equal(await poll(),200);
+    await last.close();
+    await new Promise(resolve=>setTimeout(resolve,6000));
+    assert.equal(await poll(),401);
+    assert.equal((await context.cookies()).find(c=>c.name==='customer.sid').value,customer.value);
+    await login();
+    await api.get('/admin/logout',{maxRedirects:0});
+    assert.equal(await poll(),401);
+    console.log('PASS admin session, real Chrome, multiple tabs, idle, back, reload and last close');
+  } finally { await browser.close(); server.close(); }
+}
+test().then(()=>process.exit(0),err=>{console.error(err);process.exit(1)});

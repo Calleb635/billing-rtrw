@@ -80,3 +80,14 @@ jobs:
           cd "$target"
           echo '{"company_name":"Uji","timezone":"Asia/Jakarta","radius_enabled":"1"}' > settings.json
           sudo unshare -n bash -ec 'ip link set lo up; exec runuser -u runner -- env RESTORE_FIXTURE="$PWD" "$1" tests/resellers.cjs' _ "$(command -v node)"
+      - name: Uji sesi admin di Chrome dengan jaringan terisolasi
+        run: |
+          node --check middleware/adminSession.js
+          node --check public/js/admin-session.js
+          target=$(mktemp -d)
+          git archive HEAD | tar --exclude=database --exclude=backups --exclude=settings.json -x -C "$target"
+          ln -s "$PWD/node_modules" "$target/node_modules"
+          cd "$target"
+          npm install --prefix "$target/test-browser" --ignore-scripts --no-audit --no-fund playwright-core@1.52.0
+          echo '{"admin_username":"fixture","admin_password":"fixture-only","timezone":"Asia/Jakarta"}' > settings.json
+          timeout 90s sudo unshare -n bash -ec 'ip link set lo up; exec runuser -u runner -- env RESTORE_FIXTURE="$PWD" NODE_PATH="$PWD/test-browser/node_modules" CHROME="$2" "$1" tests/admin-session.cjs' _ "$(command -v node)" "$(command -v google-chrome)"

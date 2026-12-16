@@ -496,6 +496,7 @@ router.post('/login', loginRateLimiter, express.urlencoded({ extended: true }), 
   const { username, password } = req.body;
   if (username === getSetting('admin_username', 'admin') && password === getSetting('admin_password', 'admin123')) {
     await securityWatchdog.recordAppLoginAttempt({ type: 'admin', username, ip, success: true });
+    if (req.beginAdminSession) await req.beginAdminSession();
     req.session.isAdmin = true;
     req.session.adminUser = username;
     return res.redirect('/admin');
@@ -505,6 +506,7 @@ router.post('/login', loginRateLimiter, express.urlencoded({ extended: true }), 
   const cashier = adminSvc.authenticateCashier(username, password);
   if (cashier) {
     await securityWatchdog.recordAppLoginAttempt({ type: 'cashier', username, ip, success: true });
+    if (req.beginAdminSession) await req.beginAdminSession();
     req.session.isCashier = true;
     req.session.cashierId = cashier.id;
     req.session.cashierName = cashier.name;
@@ -523,7 +525,7 @@ router.post('/login', loginRateLimiter, express.urlencoded({ extended: true }), 
   res.render('admin/login', { title: 'Admin Login', company: company(), error: 'Username atau password salah' });
 });
 
-router.get('/logout', (req, res) => { req.session.destroy(); res.redirect('/admin/login'); });
+router.get('/logout', (req, res) => { req.endAdminSession?.(); req.session.destroy(() => res.redirect('/admin/login')); });
 
 // ─── OLT MANAGEMENT ────────────────────────────────────────────────────────
 router.get('/olts', requireAdminSession, async (req, res) => {
@@ -6398,10 +6400,9 @@ router.get('/voice-assistant', requireAdminSession, requireSidebarMenuAccess('vo
 function requireAdminOrVoiceToken(req, res, next) {
   if (req.session?.isAdmin || req.session?.isCashier) return next();
   const token = req.headers['x-api-token'] || req.query?.token || req.body?.apiToken || (req.headers['authorization'] ? req.headers['authorization'].replace('Bearer ', '') : null);
-  if (token === 'alijaya-voice-ai-2026' || req.body?.isAdmin === true) {
-    req.session = req.session || {};
-    req.session.isAdmin = true;
-    req.session.adminUser = { name: 'Alijaya Voice AI', role: 'admin' };
+  const configured = String(getSetting('voice_api_token', '') || '').trim();
+  if (configured && token === configured) {
+    req.voiceUser = { name: 'Alijaya Voice AI' };
     return next();
   }
   return res.redirect('/admin/login');
@@ -6414,7 +6415,7 @@ router.post('/api/voice-assistant/ask', requireAdminOrVoiceToken, express.json()
       return res.status(400).json({ ok: false, error: 'Pesan suara atau teks tidak boleh kosong.' });
     }
 
-    const senderName = req.session.adminUser?.name || 'Admin';
+    const senderName = req.voiceUser?.name || req.session.adminUser?.name || 'Admin';
     const answer = await telegramAi.askAi({
       question: rawQuestion,
       senderName,
