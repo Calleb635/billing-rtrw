@@ -35,6 +35,7 @@ module.exports = function isolationLeases(db) {
     const now=Date.now();
     const leases=all();
     const previous=leases.find(l=>same(l,user,nas,station) && inPool(l.ip,start,end));
+    if (previous?.seen===2) throw Error('IP reservasi sedang digunakan sesi lain di MikroTik');
     const ip=previous?.ip || choose(new Set(leases.map(l=>l.ip)));
     if (!ip) throw Error('Pool isolir penuh. Tidak ada IP yang tersedia.');
     if (previous) {
@@ -84,12 +85,20 @@ module.exports = function isolationLeases(db) {
         const ip=row?.address;
         if (!isIPv4(ip) || ip==='0.0.0.0' || !row.name) { complete=false; continue; }
         if (!inPool(ip,start,end)) continue;
+        const duplicate=active.has(ip);
         active.add(ip);
         insert(ip,row.name,router.host,row['caller-id'],router.id,'',now,true);
-        db.prepare('UPDATE radius_isolation_leases SET seen=1,missing=0 WHERE ip=?').run(ip);
+        const existing=find(ip);
+        const different=duplicate || existing.username!==row.name ||
+          (existing.router && existing.router!==String(router.id)) ||
+          (existing.station && row['caller-id'] && mac(existing.station)!==mac(row['caller-id']));
+        db.prepare('UPDATE radius_isolation_leases SET seen=?,missing=0 WHERE ip=?').run(different ? 2 : 1,ip);
       }
     }
-    if (!complete) return false;
+    if (!complete) {
+      db.prepare('UPDATE radius_isolation_leases SET missing=0 WHERE missing<>0').run();
+      return false;
+    }
     for (const l of all()) {
       if (!l.ppp || !inPool(l.ip,start,end) || active.has(l.ip) ||
           !(hosts.has(l.nas) || ids.has(l.router)) || l.touched>=started) continue;
@@ -106,8 +115,10 @@ module.exports = function isolationLeases(db) {
 
   function stats(start,end) {
     const total=number(end)-number(start)+1;
-    const used=all().filter(l=>inPool(l.ip,start,end)).length;
-    return {total,used,free:total-used,percent:Math.round(100*used/total),warning:used*10>=total*9};
+    const held=all().filter(l=>inPool(l.ip,start,end));
+    const used=held.length;
+    const conflicts=held.filter(l=>l.seen===2).length;
+    return {total,used,conflicts,free:total-used,percent:Math.round(100*used/total),warning:used*10>=total*9};
   }
   return {seed:db.transaction(seed).immediate,reserve,accounting,reconcile:reconcile.immediate,stats};
 };

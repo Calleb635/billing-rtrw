@@ -74,6 +74,19 @@ module.exports=async function testIsolation({db,radius,routerOS,settings,post,pa
     assert.equal(await packet('iso-b'),end);
     assert.equal(await packet('iso-a',2),5);
     assert.equal(lease.stats(start,end).free,0);
+    sync([...active,{name:'another-user',address:end}],t+360000);
+    assert.equal(lease.stats(start,end).conflicts,1);
+    assert.equal(await packet('iso-b'),3);
+    sync(active,t+420000);
+    sync(null,t+480000);
+    sync(active,t+540000);
+    assert.equal(lease.stats(start,end).free,0);
+    sync(active,t+600000);
+    assert.equal(lease.stats(start,end).free,1);
+    const many=Array.from({length:9},(_,i)=>({name:'many-'+i,address:'10.10.99.'+(i+2)}));
+    lease.reconcile([{router,rows:many}],start,'10.10.99.11',t+660000,t+660000);
+    assert.equal(lease.stats(start,'10.10.99.11').warning,true);
+    assert.equal(lease.stats(start,'10.10.99.12').warning,false);
     console.log('PASS isolation pool: live IP, UDP Accept/Reject, restart, missing API, delayed accounting, confirmed release');
   } finally {
     client.close();

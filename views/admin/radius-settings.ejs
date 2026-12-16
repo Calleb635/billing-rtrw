@@ -187,6 +187,9 @@
           <div class="text-muted"><%= radiusStatus.isolirIpPoolStart %> – <%= radiusStatus.isolirIpPoolEnd %> ·
             <%= pool.synced ? 'Tersinkron dengan MikroTik' : 'Sinkronisasi PPP belum lengkap. Angka mengikuti reservasi billing.' %>
           </div>
+          <% if (pool.conflicts) { %>
+            <div role="alert" style="color:#dc2626"><%= pool.conflicts %> IP terdeteksi pada sesi berbeda. Alamat ditahan untuk mencegah duplikasi.</div>
+          <% } %>
           <% if (pool.warning) { %>
             <strong role="alert" style="display:block;margin-top:8px;color:#dc2626"><%= pool.free ? 'Pool isolir hampir penuh. Periksa kapasitas sebelum menambah pelanggan.' : 'Pool isolir penuh. Koneksi baru yang membutuhkan IP isolir akan ditolak.' %></strong>
           <% } %>

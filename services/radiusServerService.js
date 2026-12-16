@@ -422,6 +422,15 @@ function handleAcctMessage(msg, rinfo) {
   if (reqPacket.code !== CODES.ACCOUNTING_REQUEST) {
     return;
   }
+  // RFC 2866 §3. Check the NAS signature before changing any session or lease.
+  const crypto = require('node:crypto');
+  const expected = crypto.createHash('md5').update(msg.subarray(0,4))
+    .update(Buffer.alloc(16)).update(msg.subarray(20,msg.readUInt16BE(2)))
+    .update(secret).digest();
+  if (!crypto.timingSafeEqual(expected, reqPacket.authenticator)) {
+    logger.warn('[RADIUS Acct] Tanda tangan Accounting tidak cocok. Periksa secret NAS.');
+    return;
+  }
 
   const {
     username = '',
@@ -835,13 +844,13 @@ function allocateDynamicIp(username, startIpStr, endIpStr, nasIp, station = null
     if (!startInt || !endInt || startInt > endInt) return null;
 
     // Direct check if user has active session with framed_ip within requested pool range
-    const userSession = db.prepare(`
+    const userSession = !blocked && db.prepare(`
       SELECT framed_ip FROM radius_accounting
       WHERE username = ? AND nas_ip = ? AND (? IS NULL OR calling_station_id = ?)
         AND status_type IN (1, 3) AND framed_ip IS NOT NULL AND framed_ip != ''
       ORDER BY id DESC LIMIT 1
     `).get(username, nasIp, station, station);
-    if (!blocked && userSession && userSession.framed_ip) {
+    if (userSession && userSession.framed_ip) {
       const sessInt = ipToInt(userSession.framed_ip);
       if (sessInt >= startInt && sessInt <= endInt) {
         return userSession.framed_ip;
