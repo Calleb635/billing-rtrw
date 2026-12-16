@@ -62,6 +62,7 @@ jobs:
           sudo unshare -n bash -ec 'ip link set lo up; exec runuser -u runner -- env PREVIOUS_PANEL=1 RESTORE_FIXTURE="$PWD" "$1" tests/github-update.cjs' _ "$(command -v node)"
       - name: Uji komisi reseller dan privasi invoice
         run: |
+          if ! command -v pdftotext >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y poppler-utils; fi
           target=$(mktemp -d)
           git archive HEAD | tar --exclude=database --exclude=backups --exclude=settings.json -x -C "$target"
           ln -s "$PWD/node_modules" "$target/node_modules"

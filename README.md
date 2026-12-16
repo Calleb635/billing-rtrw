@@ -196,6 +196,19 @@ Installer menyimpan proses bernama `billing-rtrw`. Periksa dengan `pm2 status` a
 
 ---
 
+## Komisi reseller
+
+1. Masuk sebagai admin ke **Manajemen User → Reseller**. Tambahkan nama, pilih jenis tagihan (bulanan, sekali bayar atau semua), lalu isi persentase atau nominal tetap dalam rupiah.
+2. Buka **Pelanggan → Tambah** atau **Edit**. Pilih satu reseller untuk pelanggan tersebut. Pilih **Tanpa reseller** untuk melepaskan hubungan.
+3. Saat pembayaran tercatat lunas, periksa **Manajemen User → Reseller → Riwayat**. Pendapatan dicatat untuk keperluan internal. Tidak ada transfer dana otomatis atau akun login reseller.
+
+Contoh: pelanggan A dari reseller Z membayar Rp90.000 setelah diskon Rp10.000. Jika komisinya 10%, Z mendapat catatan pendapatan Rp9.000. Invoice pelanggan tetap Rp90.000 dan tidak mencantumkan komisi.
+
+- Dasar persentase adalah nominal akhir invoice, termasuk item tambahan dan diskon, dibulatkan ke rupiah terdekat. Kode unik pembayaran tidak dihitung. Nominal tetap diberikan utuh untuk tiap tagihan bernilai positif sesuai cakupan. Pilih nilai yang sesuai dengan margin paket.
+- Reseller dan tarif mengikuti pengaturan saat pelunasan. Perubahan berlaku juga bagi tagihan yang belum lunas. Pembayaran lama sebelum fitur diaktifkan tidak dihitung mundur.
+- Pembayaran ulang atas tagihan yang masih lunas tidak menggandakan komisi. Pembatalan pembayaran atau penghapusan tagihan (termasuk melalui penghapusan pelanggan) membatalkan komisi dan mempertahankan riwayatnya. Untuk menjaga pendapatan sebelumnya, nonaktifkan reseller atau lepas penugasannya, tanpa menghapus tagihan.
+- Hanya admin yang mengelola reseller dan melihat pendapatan. Kolom Reseller di tabel Tagihan menampilkan nama saat pembayaran untuk komisi yang tercatat dan calon penerima sesuai cakupan untuk tagihan yang belum lunas.
+
 ## Update GitHub dari panel admin
 
 1. Masuk sebagai admin lalu buka **Update GitHub** di `/admin/update`. Panel selalu memeriksa [Calleb635/billing-rtrw](https://github.com/Calleb635/billing-rtrw/tree/main) cabang `main`, terlepas dari alamat `origin` lokal.

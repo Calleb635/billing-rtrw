@@ -61,9 +61,15 @@ async function test() {
   assert.equal(earned(),0);
   assert.match(await get('billing?month=1&year=2027'),/Z-Mitra/);
   const print=async()=>{
-    const html=await get('billing/'+id+'/print');
-    assert.match(html,/Pelanggan A/);
-    assert.doesNotMatch(html,/Z-Mitra|Y-Mitra|komisi|11[.,]?250/i);
+    const urlBase='billing/'+id+'/';
+    const pdf=await fetch(url+'/admin/'+urlBase+'pdf');
+    assert.equal(pdf.status,200);
+    const pdfText=require('node:child_process').execFileSync('pdftotext',['-','-'],{input:Buffer.from(await pdf.arrayBuffer()),encoding:'utf8'});
+    for (const output of [await get(urlBase+'print'),await get(urlBase+'print-thermal'),pdfText]) {
+      assert.match(output,/Pelanggan\s+A/i);
+      assert.doesNotMatch(output,/Z-Mitra|Y-Mitra|komisi|11[.,]?250/i);
+    }
+    console.log('PASS invoice HTML, thermal and PDF without commission');
   };
   await print();
   billing.markAsPaid(id,'Admin','');
