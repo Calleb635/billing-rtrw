@@ -24,12 +24,15 @@ jobs:
           npm ci --omit=dev --no-audit --no-fund
       - name: Uji status PPPoE dengan RouterOS tiruan
         run: |
+          node --check services/mikrotikService.js
+          node --check routes/adminPortal.js
+          node --check tests/secret-status.cjs
           target=$(mktemp -d)
           git archive HEAD | tar --exclude=database --exclude=backups --exclude=settings.json -x -C "$target"
           ln -s "$PWD/node_modules" "$target/node_modules"
           cd "$target"
           echo '{"company_name":"Uji","timezone":"Asia/Jakarta","radius_enabled":"1"}' > settings.json
-          sudo unshare -n bash -ec 'ip link set lo up; exec runuser -u runner -- env RESTORE_FIXTURE="$PWD" "$1" tests/secret-status.cjs' _ "$(command -v node)"
+          timeout 60s sudo unshare -n bash -ec 'ip link set lo up; exec runuser -u runner -- env RESTORE_FIXTURE="$PWD" "$1" tests/secret-status.cjs' _ "$(command -v node)"
       - name: Restore in isolated loopback namespace
         run: |
           node --check app-customer.js

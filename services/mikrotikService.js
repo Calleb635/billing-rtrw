@@ -610,7 +610,7 @@ async function getPppoeSecrets(routerId = null) {
       rows = await withTimeout(
         conn.api.send([
           '/ppp/secret/print',
-          '?service=pppoe', '?service=any', '?#|'
+          '?service=pppoe', '?service=any', '?#|',
           '=.proplist=.id,name,profile,local-address,remote-address,disabled,service'
         ]),
         25000, // Increased timeout to 25s for very slow routers
