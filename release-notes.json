@@ -1,11 +1,11 @@
 {
-  "version": "B 4.8.1-R34",
+  "version": "B 4.8.1-R35",
   "id": [
-    "Reservasi IP isolir disimpan meski Accounting terlambat atau layanan dimulai ulang.",
-    "Sinkronisasi sesi PPP MikroTik dan pemantauan kapasitas pool dengan peringatan mulai 90%."
+    "Percepat pencarian pelanggan dan pengiriman ulang respons autentikasi PPPoE.",
+    "Tambahkan diagnostik UDP Auth dan Accounting di RADIUS Server."
   ],
   "en": [
-    "Isolation IP reservations survive delayed accounting and restarts.",
-    "MikroTik active PPP reconciliation and pool capacity alerts at 90%."
+    "Faster customer lookups and PPPoE authentication retries.",
+    "Added UDP authentication and accounting diagnostics."
   ]
 }

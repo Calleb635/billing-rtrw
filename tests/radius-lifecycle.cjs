@@ -57,6 +57,7 @@ async function test() {
   assert.equal((await post('radius-settings',settings)).type,'success');
   assert.equal(radius.getStatus().running,true);
   assert.match(await page(),/> Running/);
+  await require('./radius-replies.cjs')({db,radius,settings,bind,page});
   // Exercise the real UDP listener and SQLite path, without a physical NAS.
   const client = await bind(0);
   async function accounting(status) {

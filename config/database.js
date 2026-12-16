@@ -20,6 +20,7 @@ function initializeDatabase(db) {
   db.pragma('busy_timeout = 5000');   // Tunggu 5 detik jika DB locked sebelum error
 
   // Menambahkan fungsi waktu lokal untuk SQLite sesuai setting timezone
+  let dateFormatter, formatterZone;
   db.function('NOW_LOCAL', () => {
     const { getSetting } = require('./settingsManager');
     const tz = getSetting('timezone', 'Asia/Jakarta');
@@ -37,8 +38,11 @@ function initializeDatabase(db) {
       hourCycle: 'h23'
     };
     
-    const formatter = new Intl.DateTimeFormat('en-US', options);
-    const parts = formatter.formatToParts(now);
+    if (!dateFormatter || formatterZone !== tz) {
+      dateFormatter = new Intl.DateTimeFormat('en-US', options);
+      formatterZone = tz;
+    }
+    const parts = dateFormatter.formatToParts(now);
     const p = {};
     parts.forEach(part => p[part.type] = part.value);
     
@@ -1272,6 +1276,14 @@ if (!db.prepare('PRAGMA table_info(invoices)').all().some(column => column.name 
   db.exec("ALTER TABLE invoices ADD COLUMN package_billing_type TEXT");
 }
 
+// All four alternatives in the RADIUS login lookup need an index.
+db.exec(`
+  CREATE INDEX IF NOT EXISTS idx_radius_pppoe ON customers(pppoe_username);
+  CREATE INDEX IF NOT EXISTS idx_radius_hotspot ON customers(hotspot_username);
+  CREATE INDEX IF NOT EXISTS idx_radius_name ON customers(name);
+  CREATE INDEX IF NOT EXISTS idx_radius_phone ON customers(phone);
+  CREATE INDEX IF NOT EXISTS idx_radius_user_nas_station ON radius_accounting(username,nas_ip,calling_station_id);
+`);
 require('./resellerSchema')(db);
 db.getAppSetting = getAppSetting;
 db.saveAppSetting = saveAppSetting;

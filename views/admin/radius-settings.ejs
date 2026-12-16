@@ -176,6 +176,24 @@
       </div>
     </div>
 
+    <% if (radiusStatus.udp) { %>
+      <details class="card mb16" style="padding:14px">
+        <summary style="cursor:pointer;font-weight:600">Diagnostik UDP RADIUS · sejak layanan dimulai</summary>
+        <div class="tbl-wrap" style="margin:12px 0">
+          <table class="dtbl"><thead><tr>
+            <th>Layanan</th><th>Masuk</th><th>Terkirim</th><th>Respons ulang</th><th>Diabaikan</th><th>Gagal</th><th>Proses maks.</th>
+          </tr></thead><tbody>
+          <% for (const [label,c] of Object.entries(radiusStatus.udp)) { %>
+            <tr><td><%= label %></td><td><%= c.received %></td><td><%= c.sent %></td>
+            <td><%= label === 'Auth' ? c.retries : '—' %></td><td><%= c.invalid %></td>
+            <td><%= c.failures %></td><td><%= c.maxMs %> ms</td></tr>
+          <% } %>
+          </tbody></table>
+        </div>
+        <p class="text-muted">Waktu proses diukur pada aplikasi hingga pengiriman UDP lokal. Muat ulang untuk memperbarui angka.</p>
+        <p>Bandingkan dengan <code>/radius monitor [find service~"ppp"] once</code> di MikroTik. Jika bad-replies bertambah atau paket diabaikan, periksa IP sumber NAS dan kecocokan secret. Jika paket masuk tidak bertambah, periksa alamat tujuan dan jalur UDP.</p>
+      </details>
+    <% } %>
     <% const pool = radiusStatus.isolationUsage; if (pool) { %>
       <section class="card mb16" aria-label="Kapasitas IP isolir">
         <div class="card-bd" style="padding:16px">

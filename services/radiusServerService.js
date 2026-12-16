@@ -28,6 +28,7 @@ function isolationUsage() {
 }
 const { getSetting, saveSettings } = require('../config/settingsManager');
 const { logger } = require('../config/logger');
+const udp = require('./radiusUdp')(logger);
 const {
   CODES,
   ATTR_TYPES,
@@ -154,9 +155,8 @@ function findUserCredentials(username) {
 /**
  * Memproses RADIUS Access-Request (Authentication)
  */
-function handleAuthMessage(msg, rinfo) {
+function handleAuthMessage(msg, rinfo, secret) {
   const nasIp = rinfo.address;
-  const secret = getNasSecret(nasIp);
 
   let reqPacket;
   try {
@@ -172,7 +172,7 @@ function handleAuthMessage(msg, rinfo) {
 
   const username = reqPacket.parsedAttrs.username || '';
 
-  logger.info(`[RADIUS Auth] Request dari NAS ${nasIp} untuk user '${username}'`);
+  logger.debug(`[RADIUS Auth] Request dari NAS ${nasIp} untuk user '${username}'`);
 
   const user = findUserCredentials(username);
   if (!user) {
@@ -251,7 +251,7 @@ function handleAuthMessage(msg, rinfo) {
         if (isolirIpPoolEnabled) {
           const ip = reserveIsolationIp.immediate(username, nasIp, reqPacket.parsedAttrs.callingStationId || '', isolirIpPoolStart, isolirIpPoolEnd, user.routerId, isPpp);
           isolirAttrs.push({ type: ATTR_TYPES.FRAMED_IP_ADDRESS, value: ip, isIp: true });
-          logger.info(`[RADIUS Auth] Isolir '${username}' IP=${ip} NAS=${nasIp}`);
+          logger.debug(`[RADIUS Auth] Isolir '${username}' IP=${ip} NAS=${nasIp}`);
         } else {
           const remote = snapshot?.profiles.get(profile);
           const pool = snapshot?.pools.has(remote) ? remote :
@@ -274,7 +274,7 @@ function handleAuthMessage(msg, rinfo) {
         });
       }
 
-      logger.info(`[RADIUS Auth] Accept (Isolir) '${username}' - Terisolir`);
+      logger.debug(`[RADIUS Auth] Accept (Isolir) '${username}' - Terisolir`);
       sendAuthResponse(CODES.ACCESS_ACCEPT, reqPacket, [...authAttrs, ...isolirAttrs], secret, rinfo);
       return;
     }
@@ -325,7 +325,7 @@ function handleAuthMessage(msg, rinfo) {
   let allocatedIp = null;
   if (routerAddress) {
     if (routerAddress.pool) responseAttrs.push({ type: ATTR_TYPES.FRAMED_POOL, value: routerAddress.pool });
-    logger.info(`[RADIUS Auth] PPP '${username}' NAS ${nasIp}: profil=${routerAddress.group || '(default server)'} pool=${routerAddress.pool || '(remote-address profil)'}`);
+    logger.debug(`[RADIUS Auth] PPP '${username}' NAS ${nasIp}: profil=${routerAddress.group || '(default server)'} pool=${routerAddress.pool || '(remote-address profil)'}`);
   } else if (user.staticIp) {
     responseAttrs.push({ type: ATTR_TYPES.FRAMED_IP_ADDRESS, value: user.staticIp, isIp: true });
     responseAttrs.push({ type: ATTR_TYPES.FRAMED_IP_NETMASK, value: '255.255.255.255', isIp: true });
@@ -334,7 +334,7 @@ function handleAuthMessage(msg, rinfo) {
     if (allocatedIp) {
       responseAttrs.push({ type: ATTR_TYPES.FRAMED_IP_ADDRESS, value: allocatedIp, isIp: true });
       responseAttrs.push({ type: ATTR_TYPES.FRAMED_IP_NETMASK, value: '255.255.255.255', isIp: true });
-      logger.info(`[RADIUS Auth] Dynamic IP '${allocatedIp}' dialokasikan untuk '${username}'`);
+      logger.debug(`[RADIUS Auth] Dynamic IP '${allocatedIp}' dialokasikan untuk '${username}'`);
     } else if (framedPool) {
       responseAttrs.push({ type: ATTR_TYPES.FRAMED_POOL, value: framedPool });
     }
@@ -352,7 +352,7 @@ function handleAuthMessage(msg, rinfo) {
       vendorType: MIKROTIK_VSAS.RATE_LIMIT,
       value: rateLimitStr
     });
-    logger.info(`[RADIUS Auth] Rate-limit '${rateLimitStr}' dikirim untuk '${username}'`);
+    logger.debug(`[RADIUS Auth] Rate-limit '${rateLimitStr}' dikirim untuk '${username}'`);
   }
 
   // Kirimkan nama paket / profile ke MikroTik via Mikrotik-Group hanya jika diset & valid
@@ -367,7 +367,7 @@ function handleAuthMessage(msg, rinfo) {
     });
   }
 
-  logger.info(`[RADIUS Auth] Accept '${username}' - Berhasil diautentikasi`);
+  logger.debug(`[RADIUS Auth] Accept '${username}' - Berhasil diautentikasi`);
 
   // Record instant online session entry upon Access-Accept
   try {
@@ -390,26 +390,30 @@ function handleAuthMessage(msg, rinfo) {
 }
 
 function sendAuthResponse(code, reqPacket, attributes, secret, rinfo) {
+  const proxy = reqPacket.attributes.filter(a => a.type === 33);
+  const encode = (decision,attrs) => encodeResponsePacket({
+    code:decision, identifier:reqPacket.identifier,
+    requestAuthenticator:reqPacket.authenticator,
+    attributes:[...attrs,...proxy], secret
+  });
+  let packet;
   try {
-    const resBuf = encodeResponsePacket({
-      code,
-      identifier: reqPacket.identifier,
-      requestAuthenticator: reqPacket.authenticator,
-      attributes,
-      secret
-    });
-    authSocket.send(resBuf, rinfo.port, rinfo.address);
+    packet = encode(code,attributes);
+    if (packet.length > 4096) throw Error('Respons melebihi 4096 byte');
   } catch (err) {
-    logger.error(`[RADIUS Auth] Gagal me-reply response: ${err.message}`);
+    logger.error('[RADIUS Auth] Atribut respons tidak valid: ' + err.message);
+    // Do not silently time out or accept without the configured policy.
+    packet = encode(CODES.ACCESS_REJECT,[]);
+    if (packet.length > 4096) throw err;
   }
+  rinfo.reply(packet);
 }
 
 /**
  * Memproses RADIUS Accounting-Request
  */
-function handleAcctMessage(msg, rinfo) {
+function handleAcctMessage(msg, rinfo, secret) {
   const nasIp = rinfo.address;
-  const secret = getNasSecret(nasIp);
 
   let reqPacket;
   try {
@@ -551,10 +555,10 @@ function handleAcctMessage(msg, rinfo) {
       code: CODES.ACCOUNTING_RESPONSE,
       identifier: reqPacket.identifier,
       requestAuthenticator: reqPacket.authenticator,
-      attributes: [],
+      attributes: reqPacket.attributes.filter(a => a.type === 33),
       secret
     });
-    acctSocket.send(resBuf, rinfo.port, rinfo.address);
+    rinfo.reply(resBuf);
   } catch (err) {
     logger.error(`[RADIUS Acct] Gagal me-reply Accounting-Response: ${err.message}`);
   }
@@ -666,10 +670,12 @@ function listen(socket, port, label, handler) {
     }
     socket.once('error', failed);
     socket.on('message', (msg, peer) => {
-      if (isRunning && (socket === authSocket || socket === acctSocket)) handler(msg, peer);
+      if (!isRunning || (socket !== authSocket && socket !== acctSocket)) return;
+      udp.handle(socket,label,msg,peer,getNasSecret(peer.address),handler);
     });
     socket.bind(port, '0.0.0.0', () => {
       socket.off('error', failed);
+      try { socket.setRecvBufferSize(1024 * 1024); } catch { /* OS default */ }
       socket.on('error', err => logger.error('[RADIUS] ' + label + ' UDP ' + port + ': ' + err.message));
       resolve();
     });
@@ -678,6 +684,7 @@ function listen(socket, port, label, handler) {
 
 async function closeSockets() {
   isRunning = false;
+  udp.reset();
   lastPoolSync = 0;
   clearInterval(pppConfigTimer);
   pppConfigTimer = null;
@@ -893,6 +900,7 @@ function getStatus() {
   return {
     enabled: getSetting('radius_enabled', '0') === '1',
     running: isRunning,
+    udp: udp.stats(),
     lastError,
     authPort: parseInt(getSetting('radius_auth_port', 1812), 10) || 1812,
     acctPort: parseInt(getSetting('radius_acct_port', 1813), 10) || 1813,
