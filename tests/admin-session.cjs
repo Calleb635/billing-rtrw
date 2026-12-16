@@ -89,6 +89,39 @@ async function test(){
     await login();
     await api.get('/admin/logout',{maxRedirects:0});
     assert.equal(await poll(),401);
+    // Drive the unattended page timer as well as the server's deadline.
+    await login();
+    const idle=await context.newPage();
+    await idle.clock.install();
+    const opened=idle.waitForResponse(r=>r.url().endsWith('/session-event'));
+    await idle.goto('/admin');
+    await opened;
+    await idle.waitForTimeout(150);
+    now+=30*60000;
+    await idle.clock.fastForward(30*60000+500);
+    await idle.waitForURL('**/admin/login',{timeout:8000});
+    await idle.close();
+
+    // Close the entire browser, then reopen the same persistent profile.
+    const profile=require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(),'billing-chrome-'));
+    const launch=()=>chromium.launchPersistentContext(profile,{
+      baseURL,executablePath:process.env.CHROME,headless:true
+    });
+    const before=await launch();
+    try {
+      await before.request.post('/admin/login',{form:{username:'fixture',password:'fixture-only'},maxRedirects:0});
+      const tab=await before.newPage();
+      await tab.goto('/admin');
+      assert.equal(tab.url(),baseURL+'/admin');
+      await tab.waitForTimeout(300);
+    } finally {await before.close();}
+    const after=await launch();
+    try {
+      const tab=await after.newPage();
+      await tab.goto('/admin');
+      assert.equal(tab.url(),baseURL+'/admin/login');
+    } finally {await after.close();}
+    console.log('PASS idle redirect and full Chrome restart using same profile');
     console.log('PASS admin session, real Chrome, multiple tabs, idle, back, reload and last close');
   } finally { await browser.close(); server.close(); }
 }
