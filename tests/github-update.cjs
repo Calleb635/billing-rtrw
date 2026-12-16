@@ -21,7 +21,15 @@ async function test(){
     git('-C',remote,'add',file);
     git('-C',remote,'commit','-m','change '+file);
   }
+  const legacy = process.env.PREVIOUS_PANEL === '1';
+  const release = fs.readFileSync('release-notes.json','utf8');
+  const version = fs.readFileSync('version.txt','utf8').trim();
+  assert.equal(JSON.parse(release).version,version);
+  // Only the temporary fixture is rewritten.
+  fs.unlinkSync('release-notes.json');
+  fs.unlinkSync('version.txt');
   setup(remote);
+  commit('version.txt','B 4.8.1-R27');
   commit('sample.txt','old');
   setup(root);
   git('remote','add','origin','https://invalid.invalid/other.git');
@@ -54,9 +62,21 @@ async function test(){
   };
   assert.match(await page(),/Terbaru/);
   commit('sample.txt','new');
+  commit('release-notes.json',release);
+  commit('version.txt',version);
   const body=await page();
-  assert.match(body,/1 commit baru/);
+  assert.match(body,/Update Sekarang/);
+  if (legacy) {
+    assert.match(body,/Commit server/);
+  } else {
+    assert.match(body,/B 4\.8\.1-R27/);
+    assert(body.includes(version));
+    assert.match(body,/Keterangan pembaruan/);
+    assert(body.includes(JSON.parse(release).id[0]));
+    assert.doesNotMatch(body,/Commit server|Commit GitHub|> main<|commit baru/i);
+  }
   const target=git('-C',remote,'rev-parse','HEAD');
+  assert(body.includes('name="commit" value="'+target+'"'));
   session.isAdmin=false;
   session.isCashier=true;
   const blocked=await fetch(url.replace('/update','/api/system/update'),{method:'POST',redirect:'manual'});
@@ -73,9 +93,19 @@ async function test(){
   assert.equal(fs.readFileSync('settings.json','utf8'),settings);
   assert.equal(db.prepare('SELECT name FROM customers').pluck().get(),'Uji update');
   assert(fs.readdirSync('backups').some(n=>n.endsWith('.db')));
-  assert.match(await page(),/Terbaru/);
+  assert.equal(fs.readFileSync('version.txt','utf8').trim(),version);
+  const latest = await page();
+  assert.match(latest,/Terbaru/);
+  if (legacy) {
+    console.log('PASS previous admin panel installed '+version+' via POST /admin/update/run');
+    server.close();
+    return;
+  }
+  assert.doesNotMatch(latest,/Update Sekarang|Commit server|Commit GitHub/);
+  assert(latest.includes(version));
   commit('sample.txt','third');
-  await assert.rejects(updater.run(target),/Commit GitHub/);
+  assert.match(await page(),/Pembaruan tersedia/);
+  await assert.rejects(updater.run(target),/Versi di GitHub/);
   fs.writeFileSync('sample.txt','admin modified');
   await assert.rejects(updater.run(),/Git menolak/);
   assert.equal(fs.readFileSync('sample.txt','utf8'),'admin modified');

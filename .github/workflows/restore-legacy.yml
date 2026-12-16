@@ -1,4 +1,4 @@
-name: Uji restore SQLite dan RADIUS
+name: Uji restore SQLite, RADIUS dan Update GitHub
 on: [push, pull_request]
 permissions:
   contents: read
@@ -13,6 +13,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -48,3 +49,13 @@ jobs:
           cd "$target"
           echo '{"company_name":"Uji","timezone":"Asia/Jakarta"}' > settings.json
           sudo unshare -n bash -ec 'ip link set lo up; exec runuser -u runner -- env RESTORE_FIXTURE="$PWD" "$1" tests/github-update.cjs' _ "$(command -v node)"
+      - name: Verify upgrade from the previous R27 panel on the R28 transition
+        run: |
+          if [[ "$(git show HEAD^:version.txt 2>/dev/null || true)" != "B 4.8.1-R27" || "$(cat version.txt)" != "B 4.8.1-R28" ]]; then exit 0; fi
+          target=$(mktemp -d)
+          git archive HEAD | tar --exclude=database --exclude=backups --exclude=settings.json -x -C "$target"
+          git archive HEAD^ routes/adminPortal.js services/githubUpdateService.js views/admin/update.ejs | tar -x -C "$target"
+          ln -s "$PWD/node_modules" "$target/node_modules"
+          cd "$target"
+          echo '{"company_name":"Uji","timezone":"Asia/Jakarta"}' > settings.json
+          sudo unshare -n bash -ec 'ip link set lo up; exec runuser -u runner -- env PREVIOUS_PANEL=1 RESTORE_FIXTURE="$PWD" "$1" tests/github-update.cjs' _ "$(command -v node)"

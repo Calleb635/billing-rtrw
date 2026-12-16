@@ -345,11 +345,6 @@ function requireSidebarMenuAccess(menuKey) {
   };
 }
 
-function popUpdateLog(req) {
-  const l = req.session._updateLog;
-  delete req.session._updateLog;
-  return l || '';
-}
 
 function genCode(len, charset) {
   const n = Math.max(4, Math.min(16, Number(len) || 6));
@@ -4389,7 +4384,7 @@ router.get('/update', requireAdminSession, requireSidebarMenuAccess('update'), r
   req.session.updateToken ||= crypto.randomBytes(32).toString('hex');
   res.render('admin/update', {
     title: 'Update GitHub', company: company(), activePage: 'update',
-    msg: flashMsg(req), info, updateToken: req.session.updateToken, log: popUpdateLog(req)
+    msg: flashMsg(req), info, updateToken: req.session.updateToken
   });
 });
 
@@ -4399,10 +4394,8 @@ router.post('/update/run', requireAdminSession, restrictToAdmin, requireSidebarM
         !/^[a-f0-9]{40}$/.test(req.body?.commit || '')) return res.status(403).send('Muat ulang halaman Update GitHub.');
     try {
       const text = await githubUpdate.run(req.body.commit);
-      req.session._updateLog = text;
-      req.session._msg = {type:'success',text:'Pemeriksaan update selesai. Lihat log di bawah.'};
+      req.session._msg = {type:'success',text};
     } catch(err) {
-      req.session._updateLog = err.message;
       req.session._msg = {type:'error',text:err.message};
     }
     res.redirect('/admin/update');

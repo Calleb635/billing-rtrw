@@ -24,20 +24,41 @@ async function git(args, message = 'Periksa status Git dan izin folder instalasi
 }
 
 async function inspect() {
-  const info = { repository, branch:'main', local:'', remote:'', commitsBehind:0, needsUpdate:false };
+  const info = { repository, local:'', remote:'', installed:'—', latest:'—', needsUpdate:false, notes:{} };
+  const version = async revision => {
+    const value = (await git(['show',revision+':version.txt']).catch(() => '')).trim();
+    return value && value.length <= 48 ? value : '—';
+  };
   try {
     const folder = (await git(['rev-parse','--show-toplevel'],'Instalasi harus berasal dari git clone.')).trim();
     if (fs.realpathSync(folder) !== fs.realpathSync(root)) throw new Error('Root Git berbeda dari folder billing.');
-    if ((await git(['branch','--show-current'])).trim() !== 'main') throw new Error('Pilih cabang main di server sebelum update.');
+    if ((await git(['branch','--show-current'])).trim() !== 'main') throw new Error('Cabang instalasi berbeda dari sumber pembaruan. Periksa konfigurasi Git.');
     info.local = (await git(['rev-parse','HEAD'])).trim();
+    info.installed = await version(info.local);
     await git(['fetch','--no-tags','--no-recurse-submodules',repository+'.git','+refs/heads/main:'+ref],
-      'Gagal mengambil main dari Calleb635/billing-rtrw. Periksa koneksi GitHub dan izin Git.');
+      'Gagal memeriksa versi. Periksa koneksi GitHub dan izin Git.');
     info.remote = (await git(['rev-parse',ref])).trim();
-    info.subject = (await git(['log','-1','--format=%s',info.remote])).trim().slice(0,180);
+    info.latest = await version(info.remote);
+    const sameVersionUpdate = info.local !== info.remote && info.installed === info.latest;
+    if (!sameVersionUpdate) {
+      const raw = await git(['show',info.remote+':release-notes.json']).catch(() => '');
+      try {
+        const release = JSON.parse(raw);
+        if (release.version === info.latest) {
+          for (const language of ['id','en']) {
+            const notes = release[language];
+            if (Array.isArray(notes)) info.notes[language] = notes.filter(n=>typeof n === 'string' && n.trim()).slice(0,5).map(n=>n.slice(0,220));
+          }
+        }
+      } catch { /* Rilis lama belum memiliki catatan terstruktur. */ }
+    }
     if (info.local === info.remote) return info;
     await git(['merge-base','--is-ancestor',info.local,info.remote],
-      'Riwayat Git lokal berbeda dari main. Update dibatalkan agar commit lokal tetap aman.');
-    info.commitsBehind = Number(await git(['rev-list','--count',info.local+'..'+info.remote]));
+      'Riwayat instalasi berbeda. Periksa perubahan lokal sebelum memperbarui.');
+    if (!info.notes.id?.length) {
+      const summaries = await git(['log','--no-merges','-3','--format=%s',info.local+'..'+info.remote]);
+      info.notes.id = summaries.split('\n').filter(Boolean).map(line=>line.slice(0,160));
+    }
     info.needsUpdate = true;
   } catch (err) { info.error = err.message; }
   return info;
@@ -72,7 +93,7 @@ async function run(expected) {
     const info = await check();
     if (info.error) throw new Error(info.error);
     if (!info.needsUpdate) return 'Aplikasi sudah terbaru.';
-    if (expected && expected !== info.remote) throw new Error('Commit GitHub sudah berubah. Periksa kembali sebelum update.');
+    if (expected && expected !== info.remote) throw new Error('Versi di GitHub telah diperbarui. Periksa kembali sebelum update.');
     const files = (await git(['diff','--no-renames','--name-only','-z',info.local,info.remote])).split('\0').filter(Boolean);
     const auth = path.relative(root,path.resolve(root,getSetting('whatsapp_auth_folder','auth_info_baileys') || 'auth_info_baileys')).split(path.sep).join('/');
     const protectedPaths = ['settings.json','.env','database','database.sqlite','backups','public/uploads','data','logs','auth_info_baileys','.wwebjs_auth','.wwebjs_cache','node_modules',auth].filter(Boolean);
@@ -120,7 +141,7 @@ async function run(expected) {
         child.unref();
       }, 2500);
     }
-    return 'Update '+info.local.slice(0,8)+' → '+info.remote.slice(0,8)+'. Backup: '+saved.fileName+'. '+restart;
+    return 'Pembaruan berhasil. '+(info.latest === '—' ? '' : 'Versi '+info.latest+'. ')+'Cadangan tersimpan. '+restart;
   } finally {
     if (dir && !keep) {
       try { fs.rmSync(dir,{recursive:true,force:true}); } catch { logger.warn('[Update] Periksa folder sementara '+dir); }

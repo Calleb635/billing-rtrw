@@ -5,6 +5,31 @@
   <title><%= title %> | <%= company %></title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <link rel="stylesheet" href="/css/admin.css">
+  <style>
+    .release{max-width:710px;width:100%;margin:clamp(4px,3vw,40px) auto;line-height:1.5}
+    .release-box{background:var(--bg2);border:1px solid var(--border);border-radius:20px;padding:clamp(16px,3vw,30px);box-shadow:0 12px 36px #0b12200a}
+    .release-head,.release-actions,.release-source,.release-state{display:flex;align-items:center;gap:10px}
+    .release-head,.release-actions{justify-content:space-between;flex-wrap:wrap}
+    .release-source{font-size:16px;letter-spacing:-.35px;font-weight:700;color:var(--text);text-decoration:none}
+    .release-source .bi-github{font-size:24px}
+    .release-source .bi-arrow-up-right{font-size:12px;color:var(--muted)}
+    .release-state{font-size:12px;font-weight:600;padding:5px 11px;border-radius:30px;gap:6px;background:var(--sdim);color:var(--success)}
+    .release-state.ready{color:var(--info);background:var(--idim)}
+    .release-state.failed{color:var(--danger);background:var(--ddim)}
+    .release-versions{margin:20px 0;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;text-align:center;gap:8px;padding:18px 6px;border-radius:14px;background:linear-gradient(110deg,var(--bg3),var(--pdim))}
+    .release-versions dt,.release-hint{font-size:12px;color:color-mix(in srgb,var(--text) 74%,var(--muted))}
+    .release-versions dd{margin:4px 0 0;font-size:clamp(15px,2.2vw,22px);letter-spacing:-.45px;font-weight:700;overflow-wrap:anywhere}
+    .release-versions>i{color:var(--muted);font-size:18px}
+    .release h2{font-size:14px;font-weight:700;margin:0 0 10px}
+    .release ul{list-style:none;padding:0;margin:0}
+    .release li{font-size:13px;display:flex;gap:9px;margin:7px 0;overflow-wrap:anywhere}
+    .release li i{color:var(--success)}
+    .release-actions{margin-top:20px;border-top:1px solid var(--border);padding-top:18px;justify-content:flex-end}
+    .release-actions .btn{border-radius:10px;justify-content:center;padding:10px 15px;min-height:42px}
+    .release-actions .btn-p{background:#5145cd;color:white}
+    .release-hint{margin-top:12px;text-align:center}
+    @media(max-width:520px){.release-actions>*{flex:1}.release-actions .btn{width:100%;font-size:12px;padding:9px 5px;white-space:normal}.release-versions{gap:3px}.release-versions dt{font-size:11px}.release-versions dd{font-size:14px}.release-state{font-size:11px}.release-source{font-size:14px}}
+  </style>
 </head>
 <body>
 <%- include('partials/sidebar', { activePage: activePage || 'update', company }) %>
@@ -17,60 +42,67 @@
     </div>
   </div>
   <div class="page">
-    <% if (msg) { %>
-      <div class="alert alert-<%= msg.type==='success'?'s':'d' %>">
-        <i class="bi bi-<%= msg.type==='success'?'check-circle':'exclamation-circle' %>"></i> <%= msg.text %>
-      </div>
-    <% } %>
-
-    <% if (log) { %>
-      <div class="card mb16">
-        <div class="card-hd"><h6><i class="bi bi-terminal"></i> <%= t('admin.update.log_title', 'Log Update') %></h6></div>
-        <div class="card-bd" style="overflow-wrap:anywhere"><%= log %></div>
-      </div>
-    <% } %>
-    <div class="card mb16">
-      <div class="card-hd"><h6><i class="bi bi-git"></i> <%= t('admin.update.status_title', 'Status Versi') %></h6></div>
-      <div class="card-bd">
-        <div class="mb16" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
-          <a href="<%= info.repository %>" target="_blank" rel="noopener noreferrer" style="font-weight:700;overflow-wrap:anywhere"><i class="bi bi-github"></i> Calleb635/billing-rtrw</a>
-          <a href="<%= info.repository %>/tree/main" target="_blank" rel="noopener noreferrer"><i class="bi bi-git"></i> main</a>
+    <%
+      const en = lang === 'en';
+      const ready = info.needsUpdate && !info.error;
+      const notes = info.notes?.[lang]?.length ? info.notes[lang] : (info.notes?.id || []);
+    %>
+    <section class="release">
+      <% if (msg) { %>
+        <div role="status" class="alert alert-<%= msg.type==='success'?'s':'d' %>"><%= msg.text %></div>
+      <% } %>
+      <div class="release-box">
+        <div class="release-head">
+          <a class="release-source" href="<%= info.repository %>" target="_blank" rel="noopener noreferrer">
+            <i class="bi bi-github"></i> Billing RT/RW <i class="bi bi-arrow-up-right"></i>
+          </a>
+          <% if (info.error) { %>
+            <span class="release-state failed"><i class="bi bi-exclamation-circle"></i><%= en?'Check failed':'Gagal memeriksa' %></span>
+          <% } else if (ready) { %>
+            <span class="release-state ready"><i class="bi bi-arrow-up-circle"></i><%= en?'Update available':'Pembaruan tersedia' %></span>
+          <% } else { %>
+            <span class="release-state"><i class="bi bi-check-circle-fill"></i><%= en?'Up to date':'Terbaru' %></span>
+          <% } %>
+        </div>
+        <div class="release-versions">
+          <dl><dt><%= en?'Installed version':'Versi terpasang' %></dt><dd><%= info.installed || '—' %></dd></dl>
+          <i class="bi bi-arrow-right" aria-hidden="true"></i>
+          <dl><dt><%= en?'Latest version':'Versi terbaru' %></dt><dd><%= info.latest || '—' %></dd></dl>
         </div>
         <% if (info.error) { %>
-          <div class="alert alert-d" role="alert"><%= info.error %></div>
+          <div role="alert" class="alert alert-d"><%= info.error %></div>
         <% } else { %>
-          <div class="form-row">
-            <div class="fg"><div class="fl">Commit server</div><code><%= info.local.slice(0,10) %></code></div>
-            <div class="fg"><div class="fl">Commit GitHub</div>
-              <a href="<%= info.repository %>/commit/<%= info.remote %>" target="_blank" rel="noopener noreferrer"><code><%= info.remote.slice(0,10) %></code></a>
-            </div>
-          </div>
-          <p style="overflow-wrap:anywhere"><%= info.subject %></p>
-          <% if (info.needsUpdate) { %>
-            <a class="btn btn-g btn-sm" href="<%= info.repository %>/compare/<%= info.local %>...<%= info.remote %>" target="_blank" rel="noopener noreferrer"><%= info.commitsBehind %> commit baru · Lihat perubahan</a>
+          <h2><%= en?'Release notes':'Keterangan pembaruan' %></h2>
+          <% if (notes.length) { %>
+            <ul><% notes.forEach(note => { %><li><i class="bi bi-check2" aria-hidden="true"></i><%= note %></li><% }) %></ul>
           <% } else { %>
-            <span class="badge badge-s"><i class="bi bi-check2-circle"></i> <%= t('admin.update.latest','Terbaru') %></span>
+            <p><%= en?'No release notes available.':'Belum ada keterangan untuk versi ini.' %></p>
           <% } %>
         <% } %>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
-          <a class="btn btn-g" href="/admin/update"><i class="bi bi-arrow-repeat"></i> <%= t('admin.update.check','Cek Versi') %></a>
-          <form method="POST" action="/admin/update/run" onsubmit="return confirmUpdate(this)">
-            <input type="hidden" name="token" value="<%= updateToken %>">
-            <input type="hidden" name="commit" value="<%= info.remote %>">
-            <button type="submit" class="btn btn-s" <%= info.needsUpdate && !info.error ? '' : 'disabled' %>><i class="bi bi-cloud-arrow-down"></i> <%= t('admin.update.run','Update Sekarang') %></button>
-          </form>
+        <div class="release-actions">
+          <a class="btn btn-g" href="/admin/update"><i class="bi bi-arrow-repeat"></i> <%= en?'Check again':'Cek Versi' %></a>
+          <% if (ready) { %>
+            <form method="POST" action="/admin/update/run" onsubmit="return confirmUpdate(this)">
+              <input type="hidden" name="token" value="<%= updateToken %>">
+              <input type="hidden" name="commit" value="<%= info.remote %>">
+              <button type="submit" class="btn btn-p"><i class="bi bi-cloud-arrow-down"></i> <%= en?'Update now':'Update Sekarang' %></button>
+            </form>
+          <% } %>
         </div>
-        <p style="margin-top:12px;color:var(--muted);font-size:12px;line-height:1.6">Database dan settings.json dicadangkan sebelum update. PM2 akan memulai ulang aplikasi setelah kode diperbarui. Pilih waktu sepi karena RADIUS dapat terputus sebentar.</p>
       </div>
-    </div>
+      <% if (ready) { %>
+        <p class="release-hint"><i class="bi bi-shield-check"></i> <%= en?'Automatic backup before update. RADIUS may briefly disconnect during restart.':'Cadangan dibuat otomatis. RADIUS dapat terputus sebentar saat aplikasi dimulai ulang.' %></p>
+      <% } %>
+    </section>
   </div>
 </div>
 <script>
   function confirmUpdate(form) {
-    if (!confirm('Terapkan pembaruan dari Calleb635/billing-rtrw cabang main sekarang?')) return false;
+    const en = document.documentElement.lang === 'en';
+    if (!confirm(en ? 'Install this update and restart the application?' : 'Pasang pembaruan dan mulai ulang aplikasi sekarang?')) return false;
     const button = form.querySelector('button');
     button.disabled = true;
-    button.textContent = 'Memperbarui…';
+    button.textContent = en ? 'Updating…' : 'Memperbarui…';
     return true;
   }
 </script>

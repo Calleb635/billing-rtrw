@@ -199,7 +199,7 @@ Installer menyimpan proses bernama `billing-rtrw`. Periksa dengan `pm2 status` a
 ## Update GitHub dari panel admin
 
 1. Masuk sebagai admin lalu buka **Update GitHub** di `/admin/update`. Panel selalu memeriksa [Calleb635/billing-rtrw](https://github.com/Calleb635/billing-rtrw/tree/main) cabang `main`, terlepas dari alamat `origin` lokal.
-2. Klik **Cek Versi**. Bandingkan commit server dengan commit GitHub dan buka **Lihat perubahan**. Commit baru terdeteksi walaupun `version.txt` tetap sama.
+2. Klik **Cek Versi**. Bandingkan **Versi terpasang** dengan **Versi terbaru** dan baca **Keterangan pembaruan**. Pembaruan tetap terdeteksi meski nomor versi sama. Untuk rilis baru, sesuaikan `version.txt` dan kolom `version`, `id`, serta `en` di `release-notes.json`.
 3. Pilih waktu sepi. Klik **Update Sekarang** lalu konfirmasi. Panel menyiapkan dependensi bila diperlukan, membuat cadangan SQLite dan pengaturan di `backups/`, kemudian memperbarui kode secara fast-forward. PM2 menjadwalkan restart proses billing yang menjalankan panel. RADIUS dan panel mungkin berhenti sebentar.
 4. Muat ulang setelah layanan siap. Pastikan status **Terbaru** dan periksa operasional RADIUS.
 
