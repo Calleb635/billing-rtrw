@@ -176,6 +176,24 @@
       </div>
     </div>
 
+    <% const pool = radiusStatus.isolationUsage; if (pool) { %>
+      <section class="card mb16" aria-label="Kapasitas IP isolir">
+        <div class="card-bd" style="padding:16px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <strong>Pool IP isolir · <%= pool.percent %>% terpakai</strong>
+            <span><%= pool.used %> terpakai / dicadangkan · <%= pool.free %> tersedia · <%= pool.total %> total</span>
+          </div>
+          <progress aria-label="IP terpakai atau dicadangkan" value="<%= pool.used %>" max="<%= pool.total %>" style="width:100%;height:10px;margin:10px 0;accent-color:<%= pool.warning ? '#dc2626' : '#059669' %>"></progress>
+          <div class="text-muted"><%= radiusStatus.isolirIpPoolStart %> – <%= radiusStatus.isolirIpPoolEnd %> ·
+            <%= pool.synced ? 'Tersinkron dengan MikroTik' : 'Sinkronisasi PPP belum lengkap. Angka mengikuti reservasi billing.' %>
+          </div>
+          <% if (pool.warning) { %>
+            <strong role="alert" style="display:block;margin-top:8px;color:#dc2626"><%= pool.free ? 'Pool isolir hampir penuh. Periksa kapasitas sebelum menambah pelanggan.' : 'Pool isolir penuh. Koneksi baru yang membutuhkan IP isolir akan ditolak.' %></strong>
+          <% } %>
+        </div>
+      </section>
+    <% } %>
+
     <!-- TABS NAVIGATION -->
     <div class="mtabs mb16">
       <button type="button" class="mtab active" id="tab-btn-online" onclick="switchTab('online')">

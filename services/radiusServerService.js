@@ -11,6 +11,21 @@ function remoteIPv4(value) {
   return isIPv4(ip) && !['0.0.0.0', '255.255.255.254', '255.255.255.255'].includes(ip) ? ip : '';
 }
 const db = require('../config/database');
+const leases = require('./isolationLeases')(db);
+let lastPoolSync = 0;
+function isolationRange() {
+  const start=getSetting('radius_isolir_ip_pool_start','10.10.99.2');
+  const end=getSetting('radius_isolir_ip_pool_end','10.10.99.254');
+  if (getSetting('radius_isolir_action','pool') !== 'pool' ||
+      !['1','true'].includes(String(getSetting('radius_isolir_ip_pool_enabled','1'))) ||
+      !validIsolationRange(start,end)) return null;
+  return [start,end];
+}
+function isolationUsage() {
+  const range=isolationRange();
+  if (!range) return null;
+  return {...leases.stats(...range), synced:lastPoolSync>0 && Date.now()-lastPoolSync<150000};
+}
 const { getSetting, saveSettings } = require('../config/settingsManager');
 const { logger } = require('../config/logger');
 const {
@@ -234,7 +249,7 @@ function handleAuthMessage(msg, rinfo) {
 
       try {
         if (isolirIpPoolEnabled) {
-          const ip = reserveIsolationIp.immediate(username, nasIp, reqPacket.parsedAttrs.callingStationId || '', isolirIpPoolStart, isolirIpPoolEnd);
+          const ip = reserveIsolationIp.immediate(username, nasIp, reqPacket.parsedAttrs.callingStationId || '', isolirIpPoolStart, isolirIpPoolEnd, user.routerId, isPpp);
           isolirAttrs.push({ type: ATTR_TYPES.FRAMED_IP_ADDRESS, value: ip, isIp: true });
           logger.info(`[RADIUS Auth] Isolir '${username}' IP=${ip} NAS=${nasIp}`);
         } else {
@@ -472,7 +487,7 @@ function handleAcctMessage(msg, rinfo) {
             if (!effectiveFramedIp) {
               const pending = db.prepare(`SELECT framed_ip FROM radius_accounting
                 WHERE username = ? AND nas_ip = ? AND session_id LIKE 'auth-%' AND calling_station_id = ?
-                  AND updated_at >= datetime('now', 'localtime', '-1 minute')
+                  AND (session_id LIKE 'auth-iso-%' OR updated_at >= datetime(NOW_LOCAL(), '-1 minute'))
                 ORDER BY id DESC LIMIT 1`).get(username, nasIp, callingStationId);
               effectiveFramedIp = remoteIPv4(pending?.framed_ip);
             }
@@ -491,6 +506,9 @@ function handleAcctMessage(msg, rinfo) {
           acctSessionTime, acctTerminateCause, callingStationId, calledStationId
         );
       }
+
+      const range = isolationRange();
+      if (range) leases.accounting(username,nasIp,callingStationId,acctSessionId,acctStatusType,effectiveFramedIp,...range);
 
       // Hitung total bytes termasuk Gigawords (untuk sesi > 4GB)
       const totalBytesIn = (acctInputGigawords * 4294967296) + acctInputOctets;
@@ -541,10 +559,10 @@ let pppConfigTimer = null;
 let pppRouterConfigs = new Map();
 
 function radiusRouters(mikrotik) {
-  const routers = mikrotik.getAllRouters().filter(router => Number(router.is_active));
-  if (routers.length) return routers;
+  const configured = mikrotik.getAllRouters();
+  if (configured.length) return configured.filter(router => Number(router.is_active));
   const host = getSetting('mikrotik_host', '');
-  return host ? [{ id: 'settings_json', host, is_active: 1 }] : [];
+  return host && getSetting('mikrotik_user','') ? [{ id: 'settings_json', host, is_active: 1 }] : [];
 }
 
 function startPppConfigRefresh() {
@@ -557,14 +575,22 @@ function startPppConfigRefresh() {
     try {
       const mikrotik = require('./mikrotikService');
       const routers = radiusRouters(mikrotik);
-      await Promise.all(routers.map(async router => {
+      const range = isolationRange();
+      const started = Date.now();
+      const round = await Promise.all(routers.map(async router => {
         try {
-          const config = await mikrotik.getRadiusPppAddressConfig(router.id);
-          snapshots.set(router.id, { ...config, host: router.host, updated: Date.now() });
+          const config = await mikrotik.getRadiusPppAddressConfig(router.id, !!range);
+          const {active,...profileConfig} = config;
+          snapshots.set(router.id, { ...profileConfig, host: router.host, updated: Date.now() });
+          return {router,rows:active};
         } catch (error) {
           logger.warn(`[RADIUS] Tidak dapat membaca profil/pool router #${router.id}: ${error.message}`);
+          return {router,rows:null};
         }
       }));
+      if (range && snapshots===pppRouterConfigs) {
+        lastPoolSync = leases.reconcile(round,...range,started) ? Date.now() : 0;
+      }
     } catch (error) {
       logger.warn(`[RADIUS] Gagal membaca daftar router: ${error.message}`);
     } finally {
@@ -643,6 +669,7 @@ function listen(socket, port, label, handler) {
 
 async function closeSockets() {
   isRunning = false;
+  lastPoolSync = 0;
   clearInterval(pppConfigTimer);
   pppConfigTimer = null;
   pppRouterConfigs = new Map();
@@ -660,6 +687,8 @@ async function activate() {
   lastError = '';
   try {
     const [auth, acct] = ports(getSetting('radius_auth_port', 1812), getSetting('radius_acct_port', 1813));
+    const range = isolationRange();
+    if (range) leases.seed(...range);
     authSocket = dgram.createSocket('udp4');
     await listen(authSocket, auth, 'Auth', handleAuthMessage);
     acctSocket = dgram.createSocket('udp4');
@@ -787,12 +816,10 @@ function validIsolationRange(start, end) {
     !(ipToInt(start) <= 0x7fffffff && ipToInt(end) >= 0x7f000000));
 }
 
-const reserveIsolationIp = db.transaction((username, nasIp, station, start, end) => {
+const reserveIsolationIp = db.transaction((username, nasIp, station, start, end, router, ppp) => {
   if (!validIsolationRange(start, end)) throw new Error('Rentang IPv4 isolir tidak valid');
-  db.prepare(`DELETE FROM radius_accounting WHERE session_id LIKE 'auth-iso-%'
-    AND updated_at < datetime(NOW_LOCAL(), '-1 minute')`).run();
-  const ip = allocateDynamicIp(username, start, end, nasIp, station);
-  if (!ip) throw new Error('Tidak ada IP isolir yang tersedia untuk dialokasikan');
+  const ip = leases.reserve(username,nasIp,station,start,end,router,ppp,
+    blocked => allocateDynamicIp(username,start,end,nasIp,station,blocked));
   db.prepare(`DELETE FROM radius_accounting WHERE username=? AND nas_ip=? AND calling_station_id=?
     AND session_id LIKE 'auth-iso-%'`).run(username, nasIp, station);
   db.prepare(`INSERT INTO radius_accounting
@@ -801,7 +828,7 @@ const reserveIsolationIp = db.transaction((username, nasIp, station, start, end)
   return ip;
 });
 
-function allocateDynamicIp(username, startIpStr, endIpStr, nasIp, station = null) {
+function allocateDynamicIp(username, startIpStr, endIpStr, nasIp, station = null, blocked = null) {
   try {
     const startInt = ipToInt(startIpStr);
     const endInt = ipToInt(endIpStr);
@@ -814,7 +841,7 @@ function allocateDynamicIp(username, startIpStr, endIpStr, nasIp, station = null
         AND status_type IN (1, 3) AND framed_ip IS NOT NULL AND framed_ip != ''
       ORDER BY id DESC LIMIT 1
     `).get(username, nasIp, station, station);
-    if (userSession && userSession.framed_ip) {
+    if (!blocked && userSession && userSession.framed_ip) {
       const sessInt = ipToInt(userSession.framed_ip);
       if (sessInt >= startInt && sessInt <= endInt) {
         return userSession.framed_ip;
@@ -826,6 +853,8 @@ function allocateDynamicIp(username, startIpStr, endIpStr, nasIp, station = null
       WHERE status_type IN (1, 3) AND framed_ip IS NOT NULL AND framed_ip != ''
     `).all();
     const usedIps = new Set(assignedRows.map(r => r.framed_ip));
+
+    for (const ip of blocked || db.prepare('SELECT ip FROM radius_isolation_leases').pluck().all()) usedIps.add(ip);
 
     let hash = 0;
     for (let i = 0; i < username.length; i++) {
@@ -859,6 +888,7 @@ function getStatus() {
     authPort: parseInt(getSetting('radius_auth_port', 1812), 10) || 1812,
     acctPort: parseInt(getSetting('radius_acct_port', 1813), 10) || 1813,
     secret: getSetting('radius_secret', 'secret123'),
+    isolationUsage: isolationUsage(),
     isolirAction: getSetting('radius_isolir_action', 'pool'),
     isolirPool: getSetting('radius_isolir_pool', 'isolir'),
     isolirRateLimit: getSetting('radius_isolir_rate_limit', '512k/512k'),

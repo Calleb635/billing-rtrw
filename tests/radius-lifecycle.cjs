@@ -160,6 +160,7 @@ async function test() {
     assert.equal(radius.getStatus().lastError,'');
     await radius.stop();
   }
+  await require('./isolation-leases.cjs')({db,radius,routerOS,settings,post,page,bind});
   const otherAuth = await bind(1812);
   const otherAcct = await bind(1813);
   assert.equal((await post('radius/restart')).type,'danger');

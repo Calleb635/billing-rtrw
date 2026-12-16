@@ -594,6 +594,19 @@ db.exec(`
     created_at DATETIME DEFAULT (NOW_LOCAL())
   );
 
+  CREATE TABLE IF NOT EXISTS radius_isolation_leases (
+    ip TEXT PRIMARY KEY,
+    username TEXT NOT NULL,
+    nas TEXT NOT NULL,
+    station TEXT NOT NULL DEFAULT '',
+    router TEXT NOT NULL DEFAULT '',
+    session TEXT NOT NULL DEFAULT '',
+    touched INTEGER NOT NULL,
+    missing INTEGER NOT NULL DEFAULT 0,
+    seen INTEGER NOT NULL DEFAULT 0,
+    ppp INTEGER NOT NULL DEFAULT 1
+  );
+
   CREATE TABLE IF NOT EXISTS radius_accounting (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT NOT NULL,

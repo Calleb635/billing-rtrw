@@ -419,19 +419,26 @@ async function getSystemIdentity(routerId = null) {
   }
 }
 
-async function getRadiusPppAddressConfig(routerId) {
+async function getRadiusPppAddressConfig(routerId, includeActive = false) {
   const conn = await getConnection(routerId);
   try {
     const read = async (command, fields) => {
       const rows = await conn.api.send([command, '=.proplist=' + fields]);
       return rows.map(augmentRow);
     };
+    let active = null;
+    if (includeActive) {
+      try {
+        active = await withTimeout(read('/ppp/active/print', 'name,address,caller-id'), 4000, 'isolir-active');
+      } catch { /* keep leases on an incomplete snapshot */ }
+    }
     const profiles = await read('/ppp/profile/print', 'name,remote-address');
     const pools = await read('/ip/pool/print', 'name');
     const servers = await read('/interface/pppoe-server/server/print', 'disabled,default-profile');
     const defaults = new Set(servers.filter(row => String(row.disabled) !== 'true' && row.disabled !== 'yes')
       .map(row => row.defaultProfile || row['default-profile'] || 'default'));
     return {
+      active,
       profiles: new Map(profiles.map(row => [row.name, row.remoteAddress || row['remote-address'] || ''])),
       pools: new Set(pools.map(row => row.name)),
       defaultProfile: defaults.size === 1 ? [...defaults][0] : ''

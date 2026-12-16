@@ -1,11 +1,11 @@
 {
-  "version": "B 4.8.1-R33",
+  "version": "B 4.8.1-R34",
   "id": [
-    "Sesi panel admin berakhir setelah 30 menit tanpa aktivitas.",
-    "Cookie admin terpisah dari pelanggan dan sesi diakhiri saat tab admin terakhir ditutup."
+    "Reservasi IP isolir disimpan meski Accounting terlambat atau layanan dimulai ulang.",
+    "Sinkronisasi sesi PPP MikroTik dan pemantauan kapasitas pool dengan peringatan mulai 90%."
   ],
   "en": [
-    "Admin sessions expire after 30 minutes of inactivity.",
-    "Separate admin session cookie and sign-out on closing the last admin tab."
+    "Isolation IP reservations survive delayed accounting and restarts.",
+    "MikroTik active PPP reconciliation and pool capacity alerts at 90%."
   ]
 }
