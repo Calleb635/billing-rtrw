@@ -38,7 +38,7 @@ function getBackupTimestamp() {
 async function backupDatabase() {
   try {
     const timestamp = getBackupTimestamp();
-    const backupFileName = `billing_db_${timestamp}.db`;
+    const backupFileName = `billing_db_${timestamp}_${require("node:crypto").randomUUID()}.db`;
     const backupFilePath = path.join(backupDir, backupFileName);
 
     // 1. Flush transaksi yang ada di WAL (Write-Ahead Log) ke file database utama
@@ -128,114 +128,66 @@ async function backupAll() {
   };
 }
 
-/**
- * Restore database dari backup
- */
+// Jalankan migrasi startup pada salinan privat. Jangan menimpa file SQLite
+// yang sedang terbuka dengan copyFile atau menghapus WAL secara manual.
+let restoring = false;
+
+function checkBillingSchema(db) {
+  if (db.pragma('integrity_check', { simple: true }) !== 'ok') {
+    throw new Error('Integritas database SQLite gagal.');
+  }
+  db.prepare('SELECT id, name, package_id, status FROM customers LIMIT 0').all();
+  db.prepare(`SELECT id, customer_id, period_month, period_year, status, amount,
+    billing_kind, line_items, creation_token, usage_period, package_billing_type
+    FROM invoices LIMIT 0`).all();
+  db.prepare('SELECT id, name, kind, price FROM billing_catalog LIMIT 0').all();
+  db.prepare('SELECT customer_id, item_id FROM customer_billing_items LIMIT 0').all();
+  db.prepare('SELECT customer_id, name, price, quantity, frequency FROM customer_custom_charges LIMIT 0').all();
+}
+
 async function restoreDatabase(backupFileName) {
-  let testDb = null;
+  if (restoring) return { success: false, error: 'Restore database masih berlangsung.' };
+  restoring = true;
+  let source, staged, directory;
   try {
     const safeName = path.basename(backupFileName);
-    const backupFilePath = path.join(backupDir, safeName);
-
-    // Cek apakah file backup ada
-    if (!fs.existsSync(backupFilePath)) {
-      return {
-        success: false,
-        error: `File backup tidak ditemukan: ${safeName}`
-      };
+    const file = path.join(backupDir, safeName);
+    if (!fs.lstatSync(file).isFile()) throw new Error('Berkas backup tidak valid.');
+    const active = require('../config/database');
+    source = new Database(file, { readonly: true, fileMustExist: true });
+    const required = source.prepare(`SELECT count(*) FROM sqlite_master
+      WHERE type='table' AND name IN ('customers','invoices','packages')`).pluck().get();
+    if (required !== 3 || source.pragma('integrity_check', { simple: true }) !== 'ok') {
+      throw new Error('Backup rusak atau tabel customers, invoices, packages tidak lengkap.');
     }
+    directory = fs.mkdtempSync(path.join(path.dirname(dbPath), '.restore-'));
+    const stagedFile = path.join(directory, 'billing.db');
+    await source.backup(stagedFile);
+    source.close();
+    staged = new Database(stagedFile, { fileMustExist: true });
+    active.initializeDatabase(staged);
+    checkBillingSchema(staged);
+    const size = fs.statSync(file).size;
+    const timestamp = getNowLocalISO();
+    const safety = await backupDatabase();
+    if (!safety.success) throw new Error('Backup keselamatan gagal: ' + safety.error);
 
-    // 1. Verifikasi integritas SQLite database sebelum merestore
-    try {
-      testDb = new Database(backupFilePath, { readonly: true, fileMustExist: true });
-      const check = testDb.pragma('integrity_check');
-      if (!check || check.length === 0 || check[0].integrity_check !== 'ok') {
-        throw new Error('Integritas SQLite gagal (file backup corrupt).');
-      }
-      const tableCheck = testDb.prepare("SELECT count(*) as c FROM sqlite_master WHERE type='table' AND name IN ('customers', 'invoices', 'users')").get();
-      if (!tableCheck || tableCheck.c === 0) {
-        throw new Error('Struktur database tidak cocok (tabel sistem billing tidak ditemukan).');
-      }
-    } catch (valErr) {
-      if (testDb) { try { testDb.close(); } catch(_) {} }
-      return {
-        success: false,
-        error: `File backup rusak / tidak valid: ${valErr.message}`
-      };
-    }
-
-    // 2. Buat backup keselamatan (pre-restore backup) dari database saat ini
-    const preRestoreBackup = await backupDatabase();
-    if (!preRestoreBackup.success) {
-      logger.warn('[Backup] Gagal membuat pre-restore backup: ' + preRestoreBackup.error);
-    }
-
-    // 3. Terapkan pemulihan menggunakan SQLite Online Backup API (Aman dari OS file lock & WAL corruption)
-    let restoreSuccess = false;
-    try {
-      if (typeof testDb.backup === 'function') {
-        await testDb.backup(dbPath);
-        restoreSuccess = true;
-      }
-    } catch (backupApiErr) {
-      logger.warn('[Backup] SQLite backup API restore gagal, mencoba fallback: ' + backupApiErr.message);
-    } finally {
-      if (testDb) { try { testDb.close(); } catch(_) {} }
-      testDb = null;
-      // Bersihkan temporary wal/shm backup jika terbentuk saat inspeksi
-      try {
-        if (fs.existsSync(`${backupFilePath}-wal`)) fs.unlinkSync(`${backupFilePath}-wal`);
-        if (fs.existsSync(`${backupFilePath}-shm`)) fs.unlinkSync(`${backupFilePath}-shm`);
-      } catch (_) {}
-    }
-
-    // Fallback jika backup API tidak tersedia
-    if (!restoreSuccess) {
-      const walPath = `${dbPath}-wal`;
-      const shmPath = `${dbPath}-shm`;
-      if (fs.existsSync(walPath)) { try { fs.unlinkSync(walPath); } catch (_) {} }
-      if (fs.existsSync(shmPath)) { try { fs.unlinkSync(shmPath); } catch (_) {} }
-      fs.copyFileSync(backupFilePath, dbPath);
-    }
-
-    // 4. Checkpoint WAL pada database yang baru dipulihkan
-    try {
-      const activeDb = require('../config/database');
-      activeDb.pragma('wal_checkpoint(TRUNCATE)');
-    } catch (_) {}
-
-    const stats = fs.statSync(dbPath);
-    const sizeKB = Math.round(stats.size / 1024);
-
-    logger.info(`[Backup] Database restored successfully from: ${safeName} (${sizeKB} KB)`);
-    
-    // 5. Jadwalkan reload PM2 otomatis jika di lingkungan server produksi
-    const isPm2 = process.env.pm_id !== undefined || process.env.PM2_HOME !== undefined;
-    if (isPm2) {
-      logger.info('[Backup] Menjadwalkan PM2 reload dalam 1.5 detik...');
-      setTimeout(() => {
-        try {
-          const { spawn } = require('child_process');
-          spawn('pm2', ['reload', 'billing'], { detached: true, stdio: 'ignore' }).unref();
-        } catch (_) {}
-      }, 1500);
-    }
-
-    return {
-      success: true,
-      fileName: safeName,
-      size: stats.size,
-      timestamp: getNowLocalISO(),
-      preRestoreBackup: preRestoreBackup.fileName || null,
-      isPm2
-    };
+    // SQLite Online Backup melakukan commit atomik ke database aktif.
+    await staged.backup(dbPath);
+    logger.info(`[Backup] Restore dan migrasi selesai: ${safeName}. Cadangan: ${safety.fileName}`);
+    return { success: true, fileName: safeName, size, timestamp, preRestoreBackup: safety.fileName };
   } catch (e) {
-    if (testDb) { try { testDb.close(); } catch(_) {} }
-    logger.error(`[Backup] Failed to restore database: ${e.message}`);
-    return {
-      success: false,
-      error: e.message
-    };
+    logger.error('[Backup] Gagal restore database: ' + e.message);
+    return { success: false, error: e.message };
+  } finally {
+    for (const handle of [source, staged]) {
+      try { if (handle?.open) handle.close(); } catch (e) { logger.warn(e.message); }
+    }
+    if (directory) {
+      try { fs.rmSync(directory, { recursive: true, force: true }); }
+      catch (e) { logger.warn('[Backup] Gagal membersihkan salinan sementara: ' + e.message); }
+    }
+    restoring = false;
   }
 }
 

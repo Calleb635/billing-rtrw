@@ -10,9 +10,7 @@ if (!fs.existsSync(dbDir)) fs.mkdirSync(dbDir, { recursive: true });
 
 const dbPath = path.join(dbDir, 'billing.db');
 
-let db;
-try {
-  db = new Database(dbPath);
+function initializeDatabase(db) {
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   db.pragma('cache_size = -64000');   // 64MB page cache (negatif = KB)
@@ -46,10 +44,6 @@ try {
     
     return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`;
   });
-} catch (err) {
-  console.error('[DB] Gagal membuka database:', err.message);
-  process.exit(1);
-}
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS areas (
@@ -1265,6 +1259,11 @@ if (!db.prepare('PRAGMA table_info(invoices)').all().some(column => column.name 
   db.exec("ALTER TABLE invoices ADD COLUMN package_billing_type TEXT");
 }
 
+db.getAppSetting = getAppSetting;
+db.saveAppSetting = saveAppSetting;
+return db;
+}
+
+const db = initializeDatabase(new Database(dbPath));
 module.exports = db;
-module.exports.getAppSetting = getAppSetting;
-module.exports.saveAppSetting = saveAppSetting;
+module.exports.initializeDatabase = initializeDatabase;

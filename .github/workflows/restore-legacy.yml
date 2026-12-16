@@ -1,0 +1,29 @@
+name: Restore SQLite lama
+on: push
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install dependencies
+        run: |
+          git config --global url.https://github.com/.insteadOf ssh://git@github.com/
+          npm ci --omit=dev --no-audit --no-fund
+      - name: Restore in isolated loopback namespace
+        run: |
+          node --check config/database.js
+          node --check services/backupService.js
+          target=$(mktemp -d)
+          git archive HEAD | tar --exclude=database --exclude=backups --exclude=settings.json -x -C "$target"
+          ln -s "$PWD/node_modules" "$target/node_modules"
+          cd "$target"
+          echo '{"company_name":"Uji","timezone":"Asia/Jakarta"}' > settings.json
+          sudo unshare -n bash -ec 'ip link set lo up; exec runuser -u runner -- env RESTORE_FIXTURE="$PWD" "$1" tests/restore-legacy.cjs' _ "$(command -v node)"
