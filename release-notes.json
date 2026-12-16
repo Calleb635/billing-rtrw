@@ -1,11 +1,11 @@
 {
-  "version": "B 4.8.1-R30",
+  "version": "B 4.8.1-R31",
   "id": [
-    "Aktifkan atau nonaktifkan secret lokal per akun di MikroTik → PPPoE Secrets untuk transisi ke RADIUS.",
-    "Status sesi ditampilkan terpisah. Perubahan diverifikasi di router tanpa memutus sesi."
+    "Sesi PPPoE RADIUS aktif dari MikroTik tampil meski Accounting belum masuk.",
+    "Tabel menampilkan sumber sesi, IP, durasi dan tombol muat ulang."
   ],
   "en": [
-    "Enable or disable individual local secrets in MikroTik → PPPoE Secrets for RADIUS migration.",
-    "Session status is shown separately. Changes are verified on the router without disconnecting sessions."
+    "Active MikroTik RADIUS PPPoE sessions appear even before accounting arrives.",
+    "Added session source, live address, uptime and refresh control."
   ]
 }

@@ -752,6 +752,21 @@ async function createPppoeSecret({ username, password, profile, remoteAddress, r
   }
 }
 
+// Fresh snapshot only. An unavailable router must never look like an empty
+// successful response or return expired data from the monitoring cache.
+async function readRadiusPppActive(routerId, connect = getConnection) {
+  const { api } = await connect(routerId);
+  try {
+    const rows = await withTimeout(api.send(['/ppp/active/print',
+      '=.proplist=.id,name,service,radius,address,caller-id,uptime,session-id'
+    ]), 4000, 'radius-ppp-active');
+    if (!Array.isArray(rows)) throw Error('Respons PPP tidak valid');
+    return rows;
+  } finally {
+    await api.close();
+  }
+}
+
 async function getPppoeActive(routerId = null) {
   const ck = cacheKey(routerId, 'pppoeActive');
   const cached = getCachedList(ck, 2000); // Very short cache (2s) for real-time active sessions
@@ -2095,6 +2110,7 @@ module.exports = {
   upsertHotspotUser,
   getHotspotProfiles,
   getPppoeActive,
+  readRadiusPppActive,
   getActivePppoeSessionsMap,
   getAllActiveSessionsMap,
   getHotspotActive,

@@ -57,6 +57,48 @@ async function test() {
   assert.equal((await post('radius-settings',settings)).type,'success');
   assert.equal(radius.getStatus().running,true);
   assert.match(await page(),/> Running/);
+  const savedRouters = routerOS.getAllRouters;
+  const read = routerOS.readRadiusPppActive;
+  routerOS.getAllRouters = () => [
+    {id:10,host:'192.0.2.1',is_active:1},
+    {id:11,host:'192.0.2.2',is_active:1},
+    {id:12,host:'192.0.2.3',is_active:0}
+  ];
+  let calls=0,closed=0;
+  const live={name:'uji-radius',service:'pppoe',radius:'true',address:'10.20.1.5',uptime:'2d3h', 'caller-id':'AA:BB:CC:DD:EE:FF'};
+  routerOS.readRadiusPppActive = id=>read(id,async routerId=>({api:{
+    async send(words){
+      calls++;
+      assert.equal(words[0],'/ppp/active/print');
+      assert(words[1].includes('radius'));
+      if(routerId===11) return [{...live,radius:true,address:'10.20.2.5'}];
+      return [live,{...live,name:'uji-lokal',radius:'false'},{...live,name:'uji-vpn',service:'l2tp'}];
+    },close(){closed++}
+  }}));
+  let html=await page();
+  assert.match(html,/10\.20\.1\.5/);
+  assert.match(html,/10\.20\.2\.5/);
+  assert.match(html,/2d3h/);
+  assert.doesNotMatch(html,/uji-lokal|uji-vpn/);
+  assert.equal(calls,2);
+  assert.equal(closed,2);
+  assert.equal(radius.getOnlineSessions().length,0);
+  db.prepare("INSERT INTO radius_accounting(username,session_id,nas_ip,status_type,calling_station_id) VALUES ('uji-radius','s1','192.0.2.1',3,'aa-bb-cc-dd-ee-ff')").run();
+  const merged=await radius.getOnlineSessionsWithAddresses();
+  assert.equal(merged.length,2);
+  assert.equal(merged[0].session_id,'s1');
+  assert.equal(merged[0].framed_ip,live.address);
+  assert(merged[1].router_only);
+  db.prepare("UPDATE radius_accounting SET updated_at=datetime(NOW_LOCAL(),'-2 days')").run();
+  assert.equal((await radius.getOnlineSessionsWithAddresses()).length,2);
+  db.prepare("UPDATE radius_accounting SET updated_at=NOW_LOCAL()").run();
+  routerOS.readRadiusPppActive=async()=>{throw Error('simulated')};
+  const warnings=[];
+  assert.equal((await radius.getOnlineSessionsWithAddresses(warnings)).length,1);
+  assert.equal(warnings.length,1);
+  routerOS.getAllRouters=savedRouters;
+  routerOS.readRadiusPppActive=read;
+  db.prepare('DELETE FROM radius_accounting').run();
   for(const port of [1812,1813]) await assert.rejects(bind(port),{code:'EADDRINUSE'});
   for(let i=0;i<5;i++) assert.equal((await post('radius/restart')).type,'success');
   await Promise.all([radius.restart(),radius.restart()]);

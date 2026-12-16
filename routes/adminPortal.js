@@ -7924,7 +7924,8 @@ const radiusSvc = require('../services/radiusServerService');
 router.get('/radius-settings', requireAdminSession, restrictToAdmin, async (req, res) => {
   try {
     const radiusStatus = radiusSvc.getStatus();
-    const onlineSessions = await radiusSvc.getOnlineSessionsWithAddresses();
+    const sessionWarnings = [];
+    const onlineSessions = await radiusSvc.getOnlineSessionsWithAddresses(sessionWarnings);
     const acctLogs = radiusSvc.getAccountingLogs(100);
     const nasList = db.prepare(`SELECT * FROM radius_nas ORDER BY id DESC`).all() || [];
 
@@ -7962,7 +7963,7 @@ router.get('/radius-settings', requireAdminSession, restrictToAdmin, async (req,
       activePage: 'radius_settings',
       session: req.session,
       radiusStatus,
-      onlineSessions,
+      onlineSessions, sessionWarnings,
       acctLogs,
       nasList,
       todayTrafficMB,

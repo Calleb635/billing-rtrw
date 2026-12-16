@@ -369,7 +369,7 @@ function handleAuthMessage(msg, rinfo) {
       authSessionId,
       reqPacket.parsedAttrs.callingStationId || ''
     );
-  } catch (e) {}
+  } catch (e) { logger.warn("[RADIUS] Gagal mencatat sesi awal: " + e.message); }
 
   sendAuthResponse(CODES.ACCESS_ACCEPT, reqPacket, [...authAttrs, ...responseAttrs], secret, rinfo);
 }
@@ -879,44 +879,95 @@ function getOnlineSessions() {
     return db.prepare(`
       SELECT ra.*, c.name as customer_name, c.router_id as customer_router_id
       FROM radius_accounting ra
-      LEFT JOIN customers c ON (c.pppoe_username = ra.username OR c.name = ra.username)
+      LEFT JOIN customers c ON c.id = COALESCE(
+        (SELECT id FROM customers WHERE pppoe_username = ra.username LIMIT 1),
+        (SELECT id FROM customers WHERE name = ra.username LIMIT 1))
       WHERE ra.status_type IN (1, 3)
-        AND ra.updated_at >= datetime('now', 'localtime', '-24 hours')
-      ORDER BY ra.updated_at DESC LIMIT 200
+        AND ra.updated_at >= datetime(NOW_LOCAL(), '-24 hours')
+      ORDER BY ra.updated_at DESC, ra.id DESC
     `).all();
   } catch (e) {
+    logger.warn('[RADIUS] Gagal membaca sesi Accounting: ' + e.message);
     return [];
   }
 }
 
-async function getOnlineSessionsWithAddresses() {
+const retryAfter = new Map();
+async function getOnlineSessionsWithAddresses(warnings = []) {
   const sessions = getOnlineSessions();
-  const missing = sessions.filter(session => !remoteIPv4(session.framed_ip));
-  if (!missing.length) return sessions;
+  if (getSetting('radius_enabled', '0') !== '1') return sessions;
   const mikrotik = require('./mikrotikService');
-  const routers = radiusRouters(mikrotik);
-  const byRouter = new Map();
-  for (const session of missing) {
-    const router = routers.find(row => row.host === session.nas_ip) ||
-      routers.find(row => row.id === session.customer_router_id) ||
-      routers.find(row => row.id === 'settings_json');
-    if (!router || !Number(router.is_active)) continue;
-    if (!byRouter.has(router.id)) byRouter.set(router.id, []);
-    byRouter.get(router.id).push(session);
-  }
-  await Promise.all(Array.from(byRouter, async ([id, group]) => {
+  const configured = mikrotik.getAllRouters();
+  const routers = configured.length ? configured.filter(r => Number(r.is_active)) :
+    (getSetting('mikrotik_user', '') ? radiusRouters(mikrotik) : []);
+  if (!routers.length) return sessions;
+
+  const snapshots = await Promise.all(routers.map(async router => {
+    const key = router.id + ':' + router.host;
+    let timer;
     try {
-      const active = await mikrotik.getPppoeActive(id);
-      for (const session of group) {
-        const matches = active.filter(row => row.name === session.username &&
-          (!session.calling_station_id || !row['caller-id'] || row['caller-id'] === session.calling_station_id));
-        if (matches.length === 1) session.framed_ip = remoteIPv4(matches[0].address);
-      }
-    } catch (err) {
-      logger.warn(`[RADIUS] Pembacaan alamat PPP router #${id} gagal: ${err.message}`);
+      if (retryAfter.get(key) > Date.now()) return null;
+      const rows = await Promise.race([
+        mikrotik.readRadiusPppActive(router.id),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(Error('timeout')), 5000);
+        })
+      ]);
+      retryAfter.delete(key);
+      return rows;
+    } catch {
+      retryAfter.set(key, Date.now() + 60000);
+      logger.warn('[RADIUS] Gagal membaca sesi PPP router #' + router.id);
+      return null;
+    } finally {
+      clearTimeout(timer);
     }
   }));
-  return sessions;
+  if (snapshots.includes(null)) warnings.push('Sebagian router tidak dapat dibaca. Sesi router tersebut mengikuti data Accounting terakhir.');
+
+  const customers = new Map();
+  for (const c of db.prepare("SELECT name, pppoe_username, router_id FROM customers WHERE pppoe_username <> ''").all()) {
+    customers.set(JSON.stringify([c.router_id,c.pppoe_username]), c.name);
+  }
+  const now = db.prepare('SELECT NOW_LOCAL() AS stamp').get().stamp;
+  const station = value => String(value || '').replace(/[:-]/g,'').toUpperCase();
+  const matched = new Set();
+  const result = [];
+  for (const [i,rows] of snapshots.entries()) {
+    if (!rows) continue;
+    const router = routers[i];
+    for (const row of rows) {
+      if (!row.name || (row.service && row.service !== 'pppoe')) continue;
+      const flag = String(row.radius ?? '').toLowerCase();
+      const confirmed = ['true','yes','1'].includes(flag);
+      if (!confirmed && flag !== '') continue;
+      const ip = remoteIPv4(row.address);
+      const mac = station(row['caller-id']);
+      const candidates = sessions.filter(s => !matched.has(s) && s.username === row.name &&
+        (s.nas_ip === router.host || (!routers.some(r => r.host === s.nas_ip) &&
+          (String(s.customer_router_id) === String(router.id) || (routers.length === 1 && !s.customer_router_id)))) &&
+        (!mac || !s.calling_station_id || mac === station(s.calling_station_id)));
+      const current = candidates.find(s => row['session-id'] && row['session-id'] === s.session_id) ||
+        candidates.find(s => ip && ip === s.framed_ip && !s.session_id.startsWith('auth-')) ||
+        (candidates.length === 1 ? candidates[0] : candidates.find(s => !s.session_id.startsWith('auth-')));
+      if (!current && !confirmed) continue;
+      if (current) {
+        matched.add(current);
+        for (const pending of candidates) {
+          if (pending.session_id.startsWith('auth-') && pending.nas_ip === current.nas_ip &&
+              station(pending.calling_station_id) === station(current.calling_station_id)) matched.add(pending);
+        }
+      }
+      result.push({
+        ...current, username:row.name, nas_ip:current?.nas_ip || router.host,
+        customer_name:customers.get(JSON.stringify([router.id,row.name])) ||
+          customers.get(JSON.stringify([null,row.name])) || current?.customer_name,
+        framed_ip:ip || current?.framed_ip, updated_at:now, live:true,
+        live_uptime:row.uptime, router_only:!current
+      });
+    }
+  }
+  return result.concat(sessions.filter(s => !matched.has(s)));
 }
 
 function getAccountingLogs(limit = 100) {
