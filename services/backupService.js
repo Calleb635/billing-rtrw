@@ -83,7 +83,7 @@ async function backupDatabase() {
 function backupSettings() {
   try {
     const timestamp = getBackupTimestamp();
-    const backupFileName = `settings_${timestamp}.json`;
+    const backupFileName = `settings_${timestamp}_${require("node:crypto").randomUUID()}.json`;
     const backupFilePath = path.join(backupDir, backupFileName);
 
     fs.copyFileSync(settingsPath, backupFilePath);

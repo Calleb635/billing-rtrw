@@ -75,8 +75,8 @@ async function run(expected) {
     if (expected && expected !== info.remote) throw new Error('Commit GitHub sudah berubah. Periksa kembali sebelum update.');
     const files = (await git(['diff','--no-renames','--name-only','-z',info.local,info.remote])).split('\0').filter(Boolean);
     const auth = path.relative(root,path.resolve(root,getSetting('whatsapp_auth_folder','auth_info_baileys') || 'auth_info_baileys')).split(path.sep).join('/');
-    const protectedPaths = ['settings.json','.env','database','database.sqlite','backups','public/uploads','data','auth_info_baileys','node_modules',auth].filter(Boolean);
-    if (files.some(file => protectedPaths.some(p => file === p || file.startsWith(p+'/') || p.startsWith(file+'/')))) {
+    const protectedPaths = ['settings.json','.env','database','database.sqlite','backups','public/uploads','data','logs','auth_info_baileys','.wwebjs_auth','.wwebjs_cache','node_modules',auth].filter(Boolean);
+    if (files.some(file => /^database\.sqlite-(wal|shm|journal)$/.test(file) || protectedPaths.some(p => file === p || file.startsWith(p+'/') || p.startsWith(file+'/')))) {
       throw new Error('Update menyentuh konfigurasi atau data runtime. Periksa perubahan secara manual.');
     }
     const deps = files.some(name => ['package.json','package-lock.json','.npmrc'].includes(name));
@@ -99,7 +99,7 @@ async function run(expected) {
     }
     try {
       if (deps) fs.renameSync(path.join(dir,'node_modules'),modules);
-      await git(['merge','--ff-only','--no-overwrite-ignore',info.remote],
+      await git(['-c','merge.autoStash=false','merge','--ff-only','--no-overwrite-ignore',info.remote],
         'Git menolak update. Periksa git status untuk konflik lokal. Tidak ada reset paksa.');
     } catch (err) {
       if (deps) {

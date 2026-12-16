@@ -57,6 +57,12 @@ async function test(){
   const body=await page();
   assert.match(body,/1 commit baru/);
   const target=git('-C',remote,'rev-parse','HEAD');
+  session.isAdmin=false;
+  session.isCashier=true;
+  const blocked=await fetch(url.replace('/update','/api/system/update'),{method:'POST',redirect:'manual'});
+  assert.equal(blocked.status,403);
+  session.isCashier=false;
+  session.isAdmin=true;
   const submit=token=>fetch(url+'/run',{method:'POST',body:new URLSearchParams({token,commit:target}),redirect:'manual'});
   assert.equal((await submit('bad')).status,403);
   assert.equal((await submit(session.updateToken)).status,302);
@@ -76,6 +82,7 @@ async function test(){
   commit('settings.json','{}');
   await assert.rejects(updater.run(),/konfigurasi/);
   assert.equal(git('rev-parse','HEAD'),target);
+  assert.equal(fs.readdirSync('backups').filter(name=>name.startsWith('settings_')).length,2);
   server.close();
   console.log('PASS GitHub admin: fixed repo, commit check, backup, fast-forward, stale request, local conflict and protected settings');
 }

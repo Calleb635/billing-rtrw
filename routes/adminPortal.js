@@ -4399,8 +4399,10 @@ router.post('/update/run', requireAdminSession, restrictToAdmin, requireSidebarM
         !/^[a-f0-9]{40}$/.test(req.body?.commit || '')) return res.status(403).send('Muat ulang halaman Update GitHub.');
     try {
       const text = await githubUpdate.run(req.body.commit);
-      req.session._msg = {type:'success',text};
+      req.session._updateLog = text;
+      req.session._msg = {type:'success',text:'Pemeriksaan update selesai. Lihat log di bawah.'};
     } catch(err) {
+      req.session._updateLog = err.message;
       req.session._msg = {type:'error',text:err.message};
     }
     res.redirect('/admin/update');

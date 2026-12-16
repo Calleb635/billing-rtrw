@@ -120,7 +120,7 @@ Sistem manajemen ISP yang mengintegrasikan **penagihan**, **GenieACS**, **OLT (S
 
 ### Backup & pemeliharaan
 - **Backup & restore** database dari panel admin; pembersihan file backup lama.
-- **Jalur update** (halaman update + eksekusi skrip) untuk pemeliharaan server (sesuai implementasi `update.sh` / panel).
+- **Update GitHub** dari [Calleb635/billing-rtrw](https://github.com/Calleb635/billing-rtrw/tree/main) cabang `main` melalui panel admin.
 
 ### Bahasa antarmuka (i18n)
 - Pilihan bahasa lewat **query `?lang=`**, sesi, atau pintasan **`/lang/:lang`**; berkas teks di folder `locales/`.
@@ -195,6 +195,15 @@ Entry point aplikasi adalah **`app-customer.js`** (bukan `app.js`).
 Installer menyimpan proses bernama `billing-rtrw`. Periksa dengan `pm2 status` atau `pm2 logs billing-rtrw --lines 30 --nostream`.
 
 ---
+
+## Update GitHub dari panel admin
+
+1. Masuk sebagai admin lalu buka **Update GitHub** di `/admin/update`. Panel selalu memeriksa [Calleb635/billing-rtrw](https://github.com/Calleb635/billing-rtrw/tree/main) cabang `main`, terlepas dari alamat `origin` lokal.
+2. Klik **Cek Versi**. Bandingkan commit server dengan commit GitHub dan buka **Lihat perubahan**. Commit baru terdeteksi walaupun `version.txt` tetap sama.
+3. Pilih waktu sepi. Klik **Update Sekarang** lalu konfirmasi. Panel menyiapkan dependensi bila diperlukan, membuat cadangan SQLite dan pengaturan di `backups/`, kemudian memperbarui kode secara fast-forward. PM2 menjadwalkan restart proses billing yang menjalankan panel. RADIUS dan panel mungkin berhenti sebentar.
+4. Muat ulang setelah layanan siap. Pastikan status **Terbaru** dan periksa operasional RADIUS.
+
+Instalasi perlu berupa checkout Git cabang `main`, dengan akses HTTPS ke GitHub dan izin tulis untuk akun PM2. Bila ada konflik lokal, riwayat bercabang, atau perubahan Git yang menyentuh database dan konfigurasi server, panel membatalkan update. Periksa `git status` dan cadangan sebelum melanjutkan. Update hanya dijalankan atas perintah admin.
 
 ## Uninstall total Billing RT/RW Node.js
 
