@@ -5171,7 +5171,7 @@ router.get('/api/device/:tag', requireAdmin, async (req, res) => {
   try {
     const data = await customerDevice.getCustomerDeviceData(req.params.tag);
     if (!data || data.status === 'Tidak ditemukan') return res.status(404).json({ error: 'Device not found' });
-    res.json(data);
+    res.json(linkCustomers([data], db)[0]);
   } catch (e) {
     res.status(500).json({ error: 'Failed to get device details' });
   }

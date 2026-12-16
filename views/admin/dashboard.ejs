@@ -557,6 +557,7 @@ async function loadStats() {
 // ── DONUT CHART ────────────────────────────────────────────────
 function updateDonut(online, offline) {
   const ctx = document.getElementById('donutChart');
+  if (!ctx || typeof Chart !== 'function') return;
   if (donutChart) { donutChart.data.datasets[0].data = [online, offline]; donutChart.update(); return; }
   donutChart = new Chart(ctx, {
     type: 'doughnut',
@@ -650,7 +651,7 @@ async function loadDevices() {
       }
       const lastUpdateEl = document.getElementById('last-update-time');
       if (lastUpdateEl) {
-        const uiTime = new Date().toLocaleTimeString('id-ID', { timeZone: '<%= settings.timezone %>' });
+        const uiTime = new Date().toLocaleTimeString('id-ID', { timeZone: '<%= settings.timezone || 'Asia/Jakarta' %>' });
         lastUpdateEl.textContent = latestSyncRaw
           ? `TR-069: ${new Date(latestSyncRaw).toLocaleString('id-ID', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' })} | UI: ${uiTime}`
           : `${I18N.updatePrefix} ${uiTime}`;
@@ -677,7 +678,7 @@ async function loadDevices() {
           <td>
             <div class="fw6" style="font-size:13px">${d.model !== '-' ? escHtml(d.model) : I18N.onuDevice}</div>
             <div style="font-size:11px;color:var(--muted)">SN: <code style="color:var(--info);background:transparent;padding:0">${escHtml(d.serialNumber)}</code></div>
-            <div style="font-size:11px;color:var(--muted)">SW: ${d.softwareVersion}</div>
+            <div style="font-size:11px;color:var(--muted)">SW: ${escHtml(d.softwareVersion)}</div>
           </td>
           <td>
             <div style="font-size:12px;margin-bottom:2px" title="IP Address"><i class="bi bi-globe" style="color:var(--primary)"></i> ${d.pppoeIP !== '-' ? d.pppoeIP : I18N.noIp}</div>
@@ -732,6 +733,7 @@ async function loadDevices() {
     // Dashboard will not auto-refresh during sync operations
 
   } catch(e) {
+    console.error('Monitoring ONU:', e.message);
     tbody.innerHTML = '<tr><td colspan="7" class="text-center" style="padding:32px;color:var(--danger)"><i class="bi bi-exclamation-circle"></i> ' + I18N.errorLoadData + '</td></tr>';
   } finally {
     loading.style.display = 'none';
@@ -791,10 +793,10 @@ async function showDetail(tag) {
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px">
         <div style="background:var(--card-bg);border:1px solid var(--border);border-radius:12px;overflow:hidden">
           <div style="padding:14px 18px;border-bottom:1px solid var(--border);font-weight:700;color:var(--muted)"><i class="bi bi-info-circle"></i> Device Info</div>
-          <div style="display:flex;justify-content:space-between;padding:8px 18px;border-bottom:1px solid rgba(51,65,85,.10)"><span style="color:var(--muted)">Tag</span><span style="font-weight:800">${d.phone || '-'}</span></div>
-          <div style="display:flex;justify-content:space-between;padding:8px 18px;border-bottom:1px solid rgba(51,65,85,.10)"><span style="color:var(--muted)">Model</span><span>${d.model || '-'}</span></div>
-          <div style="display:flex;justify-content:space-between;padding:8px 18px;border-bottom:1px solid rgba(51,65,85,.10)"><span style="color:var(--muted)">Serial</span><code style="color:var(--info)">${d.serialNumber || '-'}</code></div>
-          <div style="display:flex;justify-content:space-between;padding:8px 18px"><span style="color:var(--muted)">SW Version</span><span>${d.softwareVersion || '-'}</span></div>
+          <div style="display:flex;justify-content:space-between;padding:8px 18px;border-bottom:1px solid rgba(51,65,85,.10)"><span style="color:var(--muted)">Tag</span><span style="font-weight:800">${escHtml(d.displayTag || d.phone || '-')}</span></div>
+          <div style="display:flex;justify-content:space-between;padding:8px 18px;border-bottom:1px solid rgba(51,65,85,.10)"><span style="color:var(--muted)">Model</span><span>${escHtml(d.model || '-')}</span></div>
+          <div style="display:flex;justify-content:space-between;padding:8px 18px;border-bottom:1px solid rgba(51,65,85,.10)"><span style="color:var(--muted)">Serial</span><code style="color:var(--info)">${escHtml(d.serialNumber || '-')}</code></div>
+          <div style="display:flex;justify-content:space-between;padding:8px 18px"><span style="color:var(--muted)">SW Version</span><span>${escHtml(d.softwareVersion || '-')}</span></div>
         </div>
 
         <div style="background:var(--card-bg);border:1px solid var(--border);border-radius:12px;overflow:hidden">

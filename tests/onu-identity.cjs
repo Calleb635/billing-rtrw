@@ -38,6 +38,8 @@ module.exports = async function testOnu(page, api, visit) {
     assert.equal(result.devices[1].displayTag,'00260');
     assert.equal(result.devices[1].customerName,'Kantor Uji');
     assert.equal((await (await api.get('/admin/api/devices?search=Rumah%20Uji')).json()).total,1);
+    page.on('pageerror',err=>console.error('Dashboard:',err.message));
+    page.on('console',msg=>{ if(msg.text().startsWith('Monitoring ONU:')) console.error(msg.text()); });
     await page.route('**/admin/api/devices*',r=>r.continue());
     await page.locator('#tab-mon').click();
     const first=page.locator('#devices-tbody tr').first();
@@ -45,6 +47,11 @@ module.exports = async function testOnu(page, api, visit) {
     const text=await first.innerText();
     for (const part of ['00259','Rumah Uji','HG8145V5',sn]) assert(text.includes(part),part);
     assert.equal(await first.locator('.btn-dev-detail').getAttribute('data-tag'),id);
+    await page.route('**/admin/api/device/*',r=>r.continue());
+    await first.locator('.btn-dev-detail').click();
+    await page.locator('#device-detail code').first().waitFor();
+    assert((await page.locator('#device-detail').innerText()).includes('00259'));
+    assert(!(await page.locator('#device-detail').innerText()).includes(id));
     await visit('/admin/acs/device/'+id);
     const fields=await page.locator('.info-row').allTextContents();
     for (const [label,value] of [['Tag/ID','00259'],['Model','HG8145V5'],['Serial Number',sn],['SW Version','V5R021C10S235']]) {
