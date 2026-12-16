@@ -51,6 +51,8 @@ async function test() {
   const invoice = db.prepare('SELECT billing_kind,line_items,amount FROM invoices WHERE customer_id=1');
   assert.deepEqual(invoice.get(),{billing_kind:'monthly',line_items:'[]',amount:100000});
   assert.deepEqual(catalog.listCatalog(),[]);
+  fs.writeFileSync('backups/settings-old.json',JSON.stringify({company_name:'PerusahaanUji',timezone:'Asia/Jakarta'}));
+  assert.equal(service.restoreSettings('settings-old.json').success,true);
   await get('/admin/customers');
   await get('/admin/billing?year=2027&month=1');
   const bad = new Database('backups/bad.db');
@@ -62,6 +64,15 @@ async function test() {
   const again = await service.restoreDatabase('old.db');
   assert(again.success,again.error);
   assert.equal(invoice.get().billing_kind,'monthly');
+  db.exec("INSERT INTO billing_catalog (name,kind,price) VALUES ('Kabel','addon',15000); INSERT INTO invoices (customer_id,period_month,period_year,amount,billing_kind,line_items) VALUES (1,1,2027,15000,'one_time','[{\"name\":\"Kabel\",\"amount\":15000}]')");
+  await db.backup('backups/current.db');
+  db.exec("DELETE FROM billing_catalog; DELETE FROM invoices WHERE billing_kind='one_time'");
+  const modern = await service.restoreDatabase('current.db');
+  assert(modern.success,modern.error);
+  assert.equal(catalog.listCatalog()[0].name,'Kabel');
+  assert.equal(JSON.parse(db.prepare("SELECT line_items FROM invoices WHERE billing_kind='one_time'").pluck().get())[0].amount,15000);
+  await get('/admin/customers');
+  await get('/admin/billing?year=2027&month=1');
   console.log('PASS: backup, migration, invalid restore, repeat restore');
   server.close();
 }

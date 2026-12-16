@@ -397,6 +397,34 @@ Di menu **Setup Server & Printer Bluetooth**, Anda juga dapat menghubungkan prin
 
 ## Troubleshooting
 
+### Pelanggan atau Tagihan gagal dibuka setelah restore
+
+Jika muncul `no such column: billing_kind` atau `no such table: billing_catalog`, database lama mungkin belum dimigrasikan. Jangan hapus database, WAL, atau folder instalasi. Tidak perlu mengunggah ulang backup. Pilih waktu sepi dan hentikan transaksi selama pemulihan.
+
+Jalankan dengan akun PM2 yang memasang aplikasi. Sesuaikan direktori jika berbeda. Blok ini menyimpan salinan SQLite konsisten dan pengaturan di luar proyek sebelum memperbarui kode.
+
+```bash
+cd ~/billing-rtrw &&
+. "${NVM_DIR:-$HOME/.nvm}/nvm.sh" &&
+nvm use 24 &&
+(
+  set -e
+  umask 077
+  dir=$(mktemp -d "$HOME/billing-sebelum-migrasi.XXXXXXXX")
+  cp settings.json "$dir/"
+  if [ -f .env ]; then cp .env "$dir/"; fi
+  node -e 'const db = require("better-sqlite3")("database/billing.db", {readonly:true, fileMustExist:true}); db.backup(process.argv[1]).then(()=>db.close()).catch(e=>{console.error(e.message);process.exit(1)})' "$dir/billing.db"
+  echo "Cadangan privat di $dir"
+  git pull --ff-only origin main
+  pm2 restart billing-rtrw
+)
+```
+
+Bila Git menolak perubahan lokal, hentikan pembaruan dan periksa `git status`. Hindari reset paksa. Setelah restart, cek `pm2 status billing-rtrw` lalu buka kembali **Pelanggan** dan **Tagihan**. Migrasi startup menandai invoice lama tanpa kolom jenis sebagai bulanan. Invoice sekali bayar yang sudah memiliki jenis tetap dipertahankan.
+
+Untuk restore berikutnya dari menu Backup, aplikasi memigrasikan salinan sementara dan memeriksa skema sebelum mengganti database aktif. Sediakan ruang untuk salinan sementara dan cadangan keselamatan. Jika validasi gagal, periksa pesan di panel dan `pm2 logs billing-rtrw --err --lines 30 --nostream`. Setelah memulihkan pengaturan, periksa alamat perangkat sebelum memulai ulang layanan.
+
+
 ### Error: "no such column: hotspot_username"
 
 Jika Anda mendapat error ini di server produksi, artinya database belum memiliki kolom-kolom baru yang ditambahkan. Solusi:
