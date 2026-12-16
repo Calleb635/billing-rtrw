@@ -190,6 +190,14 @@
           <% } %>
           </tbody></table>
         </div>
+        <% for (const [label,c] of Object.entries(radiusStatus.udp)) { %>
+          <% if (c.lastIp) { %>
+            <div><%= label %> terakhir · <%= c.lastIp %> · Secret <%= c.source %> · <%= c.lastAt %></div>
+          <% } %>
+          <% if (c.lastInvalid) { %>
+            <p role="alert" style="color:var(--danger)"><%= label %> · <%= c.signatures %> tanda tangan tidak valid. Terakhir dari <%= c.lastInvalid.ip %> memakai secret <%= c.lastInvalid.source %> pada <%= c.lastInvalid.at %>. Periksa kesamaan secret MikroTik dan billing.</p>
+          <% } %>
+        <% } %>
         <p class="text-muted">Waktu proses diukur pada aplikasi hingga pengiriman UDP lokal. Muat ulang untuk memperbarui angka.</p>
         <p>Bandingkan dengan <code>/radius monitor [find service~"ppp"] once</code> di MikroTik. Jika bad-replies bertambah atau paket diabaikan, periksa IP sumber NAS dan kecocokan secret. Jika paket masuk tidak bertambah, periksa alamat tujuan dan jalur UDP.</p>
       </details>
@@ -417,6 +425,20 @@
               </div>
 
               <div class="fg" style="margin-bottom:0;">
+                <%
+                  const enabledNas = nasList.filter(n => Number(n.is_active) && n.secret);
+                  const wildcard = enabledNas.find(n => ['0.0.0.0','0.0.0.0/0'].includes(n.nasname));
+                  const fallbackSecret = wildcard ? wildcard.secret : radiusStatus.secret;
+                  const quoteRos = value => String(value).replace(/[\x00-\x1f"\\$]/g, c => '\\' + c.charCodeAt(0).toString(16).padStart(2,'0').toUpperCase());
+                %>
+                <label class="fl" for="radius-script-nas">IP sumber NAS untuk skrip MikroTik</label>
+                <select class="fs" id="radius-script-nas" onchange="updateRadiusScriptSecret(this)">
+                  <option value="<%= quoteRos(fallbackSecret) %>">IP lainnya · <%= wildcard ? 'NAS #' + wildcard.id : 'Secret global' %></option>
+                  <% for (const nas of enabledNas.filter(n => !['0.0.0.0','0.0.0.0/0'].includes(n.nasname))) { %>
+                    <option value="<%= quoteRos(nas.secret) %>"><%= nas.nasname %> · NAS #<%= nas.id %></option>
+                  <% } %>
+                </select>
+                <p class="text-muted">Pilih IP sumber yang terlihat di Diagnostik UDP RADIUS. Pilihan ini hanya mengubah contoh skrip. Untuk router yang sudah terpasang, cocokkan secret pada entri RADIUS yang ada.</p>
                 <label class="fl">2. Script Integrasi RADIUS & Isolir di MikroTik (RouterOS Terminal)</label>
                 <small class="text-muted" style="font-size:11px;display:block;margin-bottom:6px;">Copy dan pastekan seluruh script di bawah ini ke <strong>Terminal MikroTik</strong> (IP server otomatis terisi dari IP di atas):</small>
                 <textarea id="mikrotik-script-area" class="fc" rows="14" style="font-family:monospace;font-size:11px;background:var(--bg3);color:#10b981;line-height:1.4;white-space:pre;" readonly># =========================================================
@@ -431,7 +453,7 @@
 
 # 3. Tambahkan Server RADIUS Billing ke MikroTik
 /radius remove [find comment="RTRW-Billing-RADIUS"]
-/radius add service=ppp address=<%= typeof serverIp !== 'undefined' ? serverIp : '192.168.8.88' %> secret="<%= radiusStatus.secret %>" authentication-port=<%= radiusStatus.authPort %> accounting-port=<%= radiusStatus.acctPort %> timeout=3000ms comment="RTRW-Billing-RADIUS"
+/radius add service=ppp address=<%= typeof serverIp !== 'undefined' ? serverIp : '192.168.8.88' %> secret="<%= quoteRos(fallbackSecret) %>" authentication-port=<%= radiusStatus.authPort %> accounting-port=<%= radiusStatus.acctPort %> timeout=3000ms comment="RTRW-Billing-RADIUS"
 
 # 4. Tambahkan IP Address Gateway Subnet Isolir RADIUS
 /ip address remove [find comment="Gateway-Isolir-RADIUS"]
@@ -788,6 +810,12 @@
     document.getElementById('edit_nas_description').value = nas.description || '';
     document.getElementById('edit_nas_is_active').value = nas.is_active ? '1' : '0';
     showModal('editNasModal');
+  }
+
+  function updateRadiusScriptSecret(select) {
+    const el = document.getElementById('mikrotik-script-area');
+    el.value = el.value.replace(/ secret="[^"]*" authentication-port=/, () =>
+      ' secret="' + select.value + '" authentication-port=');
   }
 
   function updateScriptIp(newIp) {

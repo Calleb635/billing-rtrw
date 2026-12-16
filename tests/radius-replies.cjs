@@ -5,7 +5,7 @@ const crypto=require('node:crypto');
 
 module.exports=async ({db,radius,settings,bind,page})=>{
   const client=await bind(0);
-  const secret=settings.radius_secret;
+  let secret=settings.radius_secret;
   const attr=(type,data)=>Buffer.concat([Buffer.from([type,data.length+2]),Buffer.from(data)]);
   const hmac=bytes=>crypto.createHmac('md5',secret).update(bytes).digest();
   const proxy=attr(33,'fixture');
@@ -68,6 +68,28 @@ module.exports=async ({db,radius,settings,bind,page})=>{
     });
     console.log('PASS signed CHAP and duplicate replies, 50 loopback replies in '+Math.ceil(performance.now()-start)+' ms');
     assert.match(await page(),/Diagnostik UDP RADIUS/);
+    const nas=db.prepare("INSERT INTO radius_nas(nasname,secret) VALUES (?,?)");
+    nas.run('0.0.0.0/0','fallback-fixture');
+    const id=nas.run('127.0.0.1','specific-fixture').lastInsertRowid;
+    try {
+      // Same datagram after a secret change must never use the old cached Accept.
+      const ignored=once(client,'message',{signal:AbortSignal.timeout(180)});
+      client.send(packet,1812,'127.0.0.1');
+      await assert.rejects(ignored,{name:'AbortError'});
+      const stats=radius.getStatus().udp.Auth;
+      assert.equal(stats.signatures,1);
+      assert.equal(stats.lastInvalid.source,'NAS #'+id);
+      assert(!JSON.stringify(stats).includes('specific-fixture'));
+      secret='specific-fixture';
+      await send(request('user-88',99),2);
+      const html=await page();
+      assert(html.includes('tanda tangan tidak valid'));
+      assert(html.includes('127.0.0.1 · NAS #'+id));
+      assert(html.includes('secret="fallback-fixture" authentication-port='));
+      console.log('PASS NAS signature diagnostics and secret precedence');
+    } finally {
+      db.prepare("DELETE FROM radius_nas WHERE nasname IN ('0.0.0.0/0','127.0.0.1')").run();
+    }
   } finally {
     client.close();
     db.prepare("DELETE FROM radius_accounting WHERE username LIKE 'user-%'").run();

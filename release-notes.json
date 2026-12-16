@@ -1,11 +1,11 @@
 {
-  "version": "B 4.8.1-R35",
+  "version": "B 4.8.1-R36",
   "id": [
-    "Percepat pencarian pelanggan dan pengiriman ulang respons autentikasi PPPoE.",
-    "Tambahkan diagnostik UDP Auth dan Accounting di RADIUS Server."
+    "Pilih NAS pada contoh skrip RADIUS MikroTik agar secret mengikuti IP sumber.",
+    "Diagnostik UDP menunjukkan IP sumber dan tanda tangan yang tidak valid."
   ],
   "en": [
-    "Faster customer lookups and PPPoE authentication retries.",
-    "Added UDP authentication and accounting diagnostics."
+    "Select the source NAS for the MikroTik RADIUS setup script.",
+    "UDP diagnostics show the NAS source and invalid signatures."
   ]
 }

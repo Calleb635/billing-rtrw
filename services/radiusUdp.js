@@ -6,13 +6,20 @@ const {performance} = require('node:perf_hooks');
 // The key covers the full datagram, NAS address/port and current shared secret.
 module.exports = function radiusUdp(logger) {
   const cache = new Map();
-  const blank = () => ({received:0, sent:0, retries:0, invalid:0, failures:0, maxMs:0});
+  const blank = () => ({received:0, sent:0, retries:0, invalid:0, signatures:0, failures:0, maxMs:0});
   let counters = {Auth:blank(), Accounting:blank()};
 
-  function handle(socket,label,msg,peer,secret,handler) {
+  function handle(socket,label,msg,peer,{secret,source},handler) {
     const stats = counters[label];
     const started = performance.now();
     stats.received++;
+    stats.lastIp=peer.address;
+    stats.source=source;
+    stats.lastAt=new Date().toISOString();
+    const invalidSignature=()=>{
+      stats.signatures++;
+      stats.lastInvalid={ip:peer.address,source,at:stats.lastAt};
+    };
     const key = label === 'Auth' ? peer.address+':'+peer.port+':'+
       createHmac('sha256',secret).update(msg).digest('hex') : null;
     const entry = key && cache.get(key);
@@ -39,7 +46,7 @@ module.exports = function radiusUdp(logger) {
         return reply(entry.packet);
       }
       if (entry) cache.delete(key);
-      handler(msg,{...peer,reply},secret);
+      handler(msg,{...peer,reply,invalidSignature},secret);
       if (!responded) stats.invalid++;
     } catch (err) {
       stats.failures++;

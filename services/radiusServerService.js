@@ -51,18 +51,18 @@ function getNasSecret(nasIp) {
   const cleanIp = String(nasIp || '').replace(/^::ffff:/, '').trim();
   try {
     const nasRow = db.prepare(`
-      SELECT secret FROM radius_nas
+      SELECT id,secret FROM radius_nas
       WHERE is_active = 1 AND (nasname = ? OR nasname = '0.0.0.0' OR nasname = '0.0.0.0/0')
       ORDER BY CASE WHEN nasname = ? THEN 1 ELSE 2 END ASC, id DESC LIMIT 1
     `).get(cleanIp, cleanIp);
 
     if (nasRow && nasRow.secret) {
-      return nasRow.secret;
+      return {secret:nasRow.secret,source:'NAS #' + nasRow.id};
     }
   } catch (err) {
     logger.error(`[RADIUS] Error getNasSecret: ${err.message}`);
   }
-  return defaultSecret;
+  return {secret:defaultSecret,source:'Global'};
 }
 
 /**
@@ -162,6 +162,7 @@ function handleAuthMessage(msg, rinfo, secret) {
   try {
     reqPacket = decodePacket(msg, secret);
   } catch (err) {
+    if (err.message.includes("Message-Authenticator")) rinfo.invalidSignature();
     logger.warn(`[RADIUS Auth] Gagal decode paket dari ${nasIp}:${rinfo.port} - ${err.message}`);
     return;
   }
@@ -432,6 +433,7 @@ function handleAcctMessage(msg, rinfo, secret) {
     .update(Buffer.alloc(16)).update(msg.subarray(20,msg.readUInt16BE(2)))
     .update(secret).digest();
   if (!crypto.timingSafeEqual(expected, reqPacket.authenticator)) {
+    rinfo.invalidSignature();
     logger.warn('[RADIUS Acct] Tanda tangan Accounting tidak cocok. Periksa secret NAS.');
     return;
   }
