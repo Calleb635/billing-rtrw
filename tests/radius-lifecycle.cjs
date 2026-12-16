@@ -30,6 +30,7 @@ async function test() {
   const session = {isAdmin:true};
   const app = express();
   app.set('view engine','ejs');
+  app.use(express.urlencoded({extended:true}));
   app.use((req,res,next) => {
     req.session = session;
     Object.assign(res.locals, {lang:'id', availableLangs:['id','en'], tz:'Asia/Jakarta', t:(key,fallback)=>fallback||key});
