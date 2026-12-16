@@ -116,6 +116,15 @@
     </div>
     <% } %>
 
+    <% if (!radiusStatus.running && radiusStatus.lastError?.includes('EADDRINUSE')) { %>
+      <div class="alert alert-w mb16" role="alert">
+        <strong>Port UDP sedang digunakan.</strong>
+        Periksa pemilik port di Ubuntu dengan <code>sudo ss -lunp</code>.
+        Jika layanan lain masih dipakai, pilih dua port kosong di bagian Port Jaringan UDP
+        (misalnya 2812 dan 2813), lalu simpan. Setelah status Running,
+        sesuaikan port autentikasi dan accounting pada entri RADIUS MikroTik dan aturan firewall untuk IP router.
+      </div>
+    <% } %>
     <!-- SUMMARY STAT CARDS -->
     <div class="stat-grid mb16">
       <div class="sc p">
@@ -224,13 +233,13 @@
               <div class="form-row">
                 <div class="fg">
                   <label class="fl">Port Auth (UDP)</label>
-                  <input type="number" name="radius_auth_port" class="fc" value="<%= radiusStatus.authPort %>" required>
+                  <input type="number" name="radius_auth_port" min="1" max="65535" class="fc" value="<%= radiusStatus.authPort %>" required>
                   <small class="text-muted" style="font-size:11px;display:block;margin-top:4px;">Default: 1812</small>
                 </div>
 
                 <div class="fg">
                   <label class="fl">Port Acct (UDP)</label>
-                  <input type="number" name="radius_acct_port" class="fc" value="<%= radiusStatus.acctPort %>" required>
+                  <input type="number" name="radius_acct_port" min="1" max="65535" class="fc" value="<%= radiusStatus.acctPort %>" required>
                   <small class="text-muted" style="font-size:11px;display:block;margin-top:4px;">Default: 1813</small>
                 </div>
               </div>

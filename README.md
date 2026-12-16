@@ -397,6 +397,19 @@ Di menu **Setup Server & Printer Bluetooth**, Anda juga dapat menghubungkan prin
 
 ## Troubleshooting
 
+### RADIUS berstatus Stopped
+
+RADIUS bawaan berada dalam proses PM2 `billing-rtrw`. Instalasi baru memakai pengaturan Nonaktif. Periksa IP dan kredensial MikroTik serta gunakan secret privat yang sama di kedua sisi sebelum memilih **Aktif** dan **Simpan Konfigurasi RADIUS** di `/admin/radius-settings`. Restart hanya menjalankan ulang layanan yang sudah diaktifkan. Running berarti kedua port UDP sudah berhasil dibuka.
+
+```bash
+pm2 pid billing-rtrw
+sudo ss -lunp | grep -E ':(1812|1813|2812|2813)\b'
+pm2 logs billing-rtrw --lines 100 --nostream | grep -iE 'RADIUS|EADDRINUSE|EACCES' | tail -20
+```
+
+Jika muncul `EADDRINUSE`, cocokkan PID pemilik port dengan PID PM2. Jangan hentikan layanan lain yang mungkin masih melayani pelanggan. Jika 1812 dan 1813 sudah digunakan, pilih pasangan kosong seperti Auth 2812 dan Acct 2813. Simpan dan periksa kembali pemilik kedua port. Izinkan UDP dari IP router sesuai kebijakan jaringan. Sesuaikan port pada entri RADIUS MikroTik yang ditujukan ke billing ini setelah server siap. Lakukan uji satu pelanggan sebelum beralih. Untuk `EACCES`, periksa hak akses proses dan pilih port yang diizinkan.
+
+
 ### Pelanggan atau Tagihan gagal dibuka setelah restore
 
 Jika muncul `no such column: billing_kind` atau `no such table: billing_catalog`, database lama mungkin belum dimigrasikan. Jangan hapus database, WAL, atau folder instalasi. Tidak perlu mengunggah ulang backup. Pilih waktu sepi dan hentikan transaksi selama pemulihan.

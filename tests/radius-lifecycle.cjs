@@ -78,13 +78,21 @@ async function test() {
     assert.equal(radius.getStatus().lastError,'');
     await radius.stop();
   }
+  const otherAuth = await bind(1812);
+  const otherAcct = await bind(1813);
+  assert.equal((await post('radius/restart')).type,'danger');
+  assert.match(await page(),/Port UDP sedang digunakan/);
   for(const value of [1,true]){
     saveSettings({radius_enabled:value});
     delete require.cache[require.resolve('../config/settingsManager')];
     assert.equal(require('../config/settingsManager').getSetting('radius_enabled'),'1');
   }
   assert.equal((await post('radius-settings',{...settings,radius_auth_port:'2812',radius_acct_port:'2813'})).type,'success');
-  await assert.rejects(bind(2812),{code:'EADDRINUSE'});
+  for(const port of [2812,2813]) await assert.rejects(bind(port),{code:'EADDRINUSE'});
+  assert.equal(otherAuth.address().port,1812);
+  assert.equal(otherAcct.address().port,1813);
+  otherAuth.close();
+  otherAcct.close();
   assert.equal((await post('radius-settings',{...settings,radius_enabled:'0'})).type,'success');
   assert.equal(radius.getStatus().running,false);
   server.close();
