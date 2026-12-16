@@ -337,7 +337,7 @@ function requireSidebarMenuAccess(menuKey) {
     }
 
     if (access.reason === 'locked') {
-      req.session._msg = { type: 'error', text: `Menu "${access.menu.labelDefault}" terkunci. Hubungi ${sidebarMenuSvc.FEATURE_CONTACT_PHONE} untuk mendapatkan password.` };
+      req.session._msg = { type: 'error', text: `Menu "${access.menu.labelDefault}" terkunci.` };
       return res.redirect('/admin/sidebar-settings');
     }
 
@@ -4052,6 +4052,7 @@ router.get('/reports/export-csv', requireAdminSession, requireSidebarMenuAccess(
 
 // ─── SETTINGS ──────────────────────────────────────────────────────────────
 router.get('/sidebar-settings', requireAdminSession, (req, res) => {
+  req.session.sidebarToken ||= randomBytes(24).toString('hex');
   res.render('admin/sidebar_settings', {
     title: 'Pengaturan Sidebar',
     company: company(),
@@ -4059,18 +4060,20 @@ router.get('/sidebar-settings', requireAdminSession, (req, res) => {
     msg: flashMsg(req),
     canManageSidebar: Boolean(req.session?.isAdmin),
     menuConfigs: sidebarMenuSvc.getConfigMenus(),
-    featureContactPhone: sidebarMenuSvc.getFeatureContactPhone()
+    sidebarToken: req.session.sidebarToken
   });
 });
 
 router.post('/sidebar-settings', requireAdminSession, restrictToAdmin, express.urlencoded({ extended: true }), (req, res) => {
+  if (!req.session.sidebarToken || req.body?.sidebar_token !== req.session.sidebarToken) {
+    return res.status(403).send('Sesi formulir tidak valid. Muat ulang halaman.');
+  }
   try {
-    const featurePassword = String(req.body.feature_password || '').trim();
-    if (!sidebarMenuSvc.isFeaturePasswordValid(featurePassword)) {
-      throw new Error(`Password aktivasi salah. Hubungi ${sidebarMenuSvc.getFeatureContactPhone()} untuk mendapatkan password yang benar.`);
+    const menuStates = sidebarMenuSvc.getStoredMenuStates();
+    for (const { key } of sidebarMenuSvc.getConfigMenus()) {
+      const value = req.body.menu_state?.[key];
+      if (['visible', 'hidden', 'locked'].includes(value)) menuStates[key] = value;
     }
-
-    const menuStates = sidebarMenuSvc.sanitizeMenuStates(req.body.menu_state || {});
     const success = sidebarMenuSvc.saveMenuStates(menuStates);
     if (!success) throw new Error('Gagal menyimpan pengaturan sidebar');
 
@@ -4082,7 +4085,7 @@ router.post('/sidebar-settings', requireAdminSession, restrictToAdmin, express.u
         actor_type: req.session?.isAdmin ? 'admin' : 'cashier',
         actor_id: String(req.session?.adminUser || req.session?.cashierUsername || ''),
         actor_name: req.session?.adminUser || req.session?.cashierName || 'Admin',
-        details: { menuStates, password_verified: true },
+        details: { menuStates },
         ip_address: req.ip,
         user_agent: req.get('user-agent')
       });
@@ -4129,12 +4132,10 @@ router.get('/settings', requireAdminSession, requireSidebarMenuAccess('settings'
   const protocol = req.headers['x-forwarded-proto'] || req.protocol;
   const host = req.get('host');
   const baseUrl = (settings && settings.app_url ? String(settings.app_url) : `${protocol}://${host}`).replace(/\/+$/, '');
-  const digiflazzWebhookUrl = `${baseUrl}/webhook/digiflazz`;
   const paymentWebhookUrl = `${baseUrl}/customer/payment/callback`;
   res.render('admin/settings', {
     title: 'Pengaturan Sistem', company: company(), activePage: 'settings',
     settings, msg: flashMsg(req),
-    digiflazzWebhookUrl,
     paymentWebhookUrl
   });
 });
@@ -4144,12 +4145,10 @@ router.get('/ewallet-logs', requireAdminSession, requireSidebarMenuAccess('setti
   const protocol = req.headers['x-forwarded-proto'] || req.protocol;
   const host = req.get('host');
   const baseUrl = (settings && settings.app_url ? String(settings.app_url) : `${protocol}://${host}`).replace(/\/+$/, '');
-  const digiflazzWebhookUrl = `${baseUrl}/webhook/digiflazz`;
   const paymentWebhookUrl = `${baseUrl}/customer/payment/callback`;
   res.render('admin/settings', {
     title: 'Log Notifikasi E-Wallet (Webhook)', company: company(), activePage: 'ewallet_logs',
     settings, msg: flashMsg(req),
-    digiflazzWebhookUrl,
     paymentWebhookUrl,
     viewMode: 'ewallet_logs'
   });
@@ -4231,84 +4230,7 @@ router.post('/settings/logo-upload', requireAdminSession, qrisUpload.single('log
   res.redirect('/admin/settings');
 });
 
-router.get('/digiflazz', requireAdminSession, requireSidebarMenuAccess('digiflazz'), restrictToAdmin, async (req, res) => {
-  const settings = getSettings();
-  const protocol = req.headers['x-forwarded-proto'] || req.protocol;
-  const host = req.get('host');
-  const baseUrl = (settings && settings.app_url ? String(settings.app_url) : `${protocol}://${host}`).replace(/\/+$/, '');
-  const digiflazzWebhookUrl = `${baseUrl}/webhook/digiflazz`;
-  let digi = { configured: digiflazzConfigured(), deposit: null, error: null };
-  if (digi.configured) {
-    try {
-      const data = await digiflazzCekSaldo();
-      digi.deposit = Number(data?.deposit || 0);
-    } catch (e) {
-      digi.error = String(e?.message || e || '');
-    }
-  }
-
-  const q = String(req.query.q || '').trim();
-  const category = String(req.query.category || '').trim();
-  const status = String(req.query.status || '').trim();
-
-  const where = [];
-  const params = [];
-  if (q) {
-    where.push('(sku LIKE ? OR product_name LIKE ? OR brand LIKE ? OR category LIKE ?)');
-    const like = `%${q}%`;
-    params.push(like, like, like, like);
-  }
-  if (category) {
-    where.push('category = ?');
-    params.push(category);
-  }
-  if (status === 'active') where.push('status = 1');
-  if (status === 'inactive') where.push('status = 0');
-
-  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  const products = db.prepare(`SELECT * FROM digiflazz_products ${whereSql} ORDER BY category, brand, price_sell LIMIT 300`).all(...params);
-  const categories = db.prepare("SELECT category FROM digiflazz_products WHERE category IS NOT NULL AND TRIM(category)<>'' GROUP BY category ORDER BY category").all().map(r => r.category);
-  const stats = db.prepare('SELECT COUNT(1) AS total, SUM(CASE WHEN status=1 THEN 1 ELSE 0 END) AS active, SUM(CASE WHEN status=0 THEN 1 ELSE 0 END) AS inactive FROM digiflazz_products').get();
-  const lastSync = db.prepare('SELECT * FROM digiflazz_sync_logs ORDER BY id DESC LIMIT 1').get();
-  const webhookLogs = db.prepare(
-    `
-    SELECT id, created_at, ref_id, status, signature_ok, matched_agent_tx_id, ip
-    FROM digiflazz_webhook_logs
-    ORDER BY id DESC
-    LIMIT 80
-  `
-  ).all();
-
-  const recentPulsaTx = db.prepare(
-    `
-    SELECT t.*, a.name AS agent_name, a.username AS agent_username
-    FROM agent_transactions t
-    JOIN agents a ON a.id = t.agent_id
-    WHERE t.type = 'pulsa'
-    ORDER BY t.id DESC
-    LIMIT 60
-  `
-  ).all();
-
-  res.render('admin/digiflazz', {
-    title: 'Digiflazz',
-    company: company(),
-    activePage: 'digiflazz',
-    msg: flashMsg(req),
-    settings,
-    digi,
-    digiflazzWebhookUrl,
-    q,
-    category,
-    status,
-    products,
-    categories,
-    stats,
-    lastSync,
-    recentPulsaTx,
-    webhookLogs
-  });
-});
+router.get('/digiflazz', requireAdminSession, (req, res) => res.redirect('/admin/settings'));
 
 router.post('/digiflazz/check-balance', requireAdminSession, restrictToAdmin, async (req, res) => {
   try {
@@ -6339,18 +6261,7 @@ router.post('/whatsapp/test-fonnte', requireAdminSession, express.json(), async 
 });
 
 // LIVE CHAT ROUTES
-router.get('/whatsapp/live-chat', requireAdminSession, requireSidebarMenuAccess('whatsapp'), async (req, res) => {
-  const waGatewayType = getSetting('wa_gateway_type', 'baileys');
-  const customers = customerSvc.getAllCustomers();
-  res.render('admin/whatsapp_live_chat', {
-    title: 'Live Chat WhatsApp',
-    company: company(),
-    activePage: 'whatsapp_live_chat',
-    msg: flashMsg(req),
-    gatewayType: waGatewayType,
-    customers: customers || []
-  });
-});
+router.get('/whatsapp/live-chat', requireAdminSession, (req, res) => res.redirect('/admin/whatsapp'));
 
 router.get('/api/whatsapp/conversations', requireAdminSession, (req, res) => {
   try {
@@ -6387,15 +6298,7 @@ router.post('/api/whatsapp/send-direct', requireAdminSession, express.json(), as
 // ==========================================
 // VOICE AI ASSISTANT (TALK-TO-SPEECH) ROUTES
 // ==========================================
-router.get('/voice-assistant', requireAdminSession, requireSidebarMenuAccess('voice_assistant'), (req, res) => {
-  res.render('admin/voice_assistant', {
-    title: 'Voice AI Assistant',
-    company: company(),
-    activePage: 'voice_assistant',
-    adminName: req.session.adminUser?.name || 'Administrator',
-    msg: flashMsg(req)
-  });
-});
+router.get('/voice-assistant', requireAdminSession, (req, res) => res.redirect('/admin/settings'));
 
 function requireAdminOrVoiceToken(req, res, next) {
   if (req.session?.isAdmin || req.session?.isCashier) return next();

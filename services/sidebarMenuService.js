@@ -1,18 +1,7 @@
-const crypto = require('crypto');
-const { getSetting, getSettings, saveSettings } = require('../config/settingsManager');
+const { getSetting } = require('../config/settingsManager');
 const { getAppSetting, saveAppSetting } = require('../config/database');
 
-const FEATURE_PASSWORD_HASH = '45d841d9f79ebadb8db21b0068b6b6d10a49ff66865e9fbf88267cceccd3c784';
-const FEATURE_CONTACT_PHONE = '081947215703';
-
-function getFeaturePasswordHash() {
-  return getSetting('feature_password_hash', FEATURE_PASSWORD_HASH);
-}
-
-function getFeatureContactPhone() {
-  return getSetting('feature_contact_phone', FEATURE_CONTACT_PHONE);
-}
-
+const retiredPages = new Set(['whatsapp_live_chat', 'voice_assistant', 'digiflazz']);
 const SETTINGS_KEY = 'sidebar_menu_states';
 const STATE_VISIBLE = 'visible';
 const STATE_HIDDEN = 'hidden';
@@ -129,79 +118,17 @@ const SECTION_DEFINITIONS = [
   { key: 'system', labelKey: 'admin.section.system', labelDefault: 'SISTEM' }
 ];
 
-function sha256(input) {
-  return crypto.createHash('sha256').update(String(input || '')).digest('hex');
-}
-
 function normalizeState(value) {
   const normalized = String(value || '').trim().toLowerCase();
   return VALID_STATES.has(normalized) ? normalized : STATE_VISIBLE;
 }
 
 function getStoredMenuStates() {
-  // Coba ambil dari Database dulu (Lebih Aman)
-  let raw = getAppSetting(SETTINGS_KEY, null);
-  let activationKeys = getAppSetting('sidebar_activation_keys', {});
-
-  // Fallback ke settings.json jika di DB masih kosong (Migration)
-  if (raw === null) {
-    raw = getSetting(SETTINGS_KEY, {});
-    activationKeys = getSetting('sidebar_activation_keys', {});
-    // Langsung migrasi ke DB agar kedepannya pakai DB
-    if (Object.keys(raw).length > 0) {
-      saveAppSetting(SETTINGS_KEY, raw);
-      saveAppSetting('sidebar_activation_keys', activationKeys);
-    }
-  }
-
-  const stateMap = {};
-
-  for (const menu of MENU_DEFINITIONS) {
-    const defaultState = DEFAULT_MENU_STATES[menu.key] || STATE_VISIBLE;
-    let storedState = raw && raw[menu.key] ? raw[menu.key] : defaultState;
-    
-    const normalized = normalizeState(storedState);
-
-    // Jika menu aslinya LOCKED tapi diubah jadi VISIBLE/HIDDEN, cek kunci aktivasinya
-    if (defaultState === STATE_LOCKED && normalized !== STATE_LOCKED) {
-      const expectedKey = sha256(menu.key + getFeaturePasswordHash());
-      const providedKey = activationKeys[menu.key];
-
-      if (providedKey !== expectedKey) {
-        // Kunci tidak cocok! Kembalikan ke LOCKED
-        stateMap[menu.key] = STATE_LOCKED;
-        continue;
-      }
-    }
-
-    stateMap[menu.key] = normalized;
-  }
-  return stateMap;
+  return sanitizeMenuStates(getAppSetting(SETTINGS_KEY, null) ?? getSetting(SETTINGS_KEY, {}));
 }
 
 function saveMenuStates(stateMap) {
-  const activationKeys = getAppSetting('sidebar_activation_keys', {});
-  const passwordHash = getFeaturePasswordHash();
-
-  for (const key in stateMap) {
-    const newState = stateMap[key];
-    const defaultState = DEFAULT_MENU_STATES[key] || STATE_VISIBLE;
-
-    // Jika menu yang aslinya LOCKED diaktifkan (jadi visible/hidden), generate kunci
-    if (defaultState === STATE_LOCKED && newState !== STATE_LOCKED) {
-      activationKeys[key] = sha256(key + passwordHash);
-    } else if (newState === STATE_LOCKED) {
-      // Jika dikunci kembali, hapus kuncinya
-      delete activationKeys[key];
-    }
-  }
-
-  // Simpan ke Database (Utama)
-  saveAppSetting(SETTINGS_KEY, sanitizeMenuStates(stateMap));
-  saveAppSetting('sidebar_activation_keys', activationKeys);
-
-  // Hanya gunakan database, tidak perlu backup ke settings.json
-  return true;
+  return saveAppSetting(SETTINGS_KEY, sanitizeMenuStates(stateMap));
 }
 
 function sanitizeMenuStates(input) {
@@ -232,7 +159,7 @@ function enrichMenu(menu, states) {
     locked,
     hidden,
     hrefResolved: menu.href,
-    lockedMessage: locked ? `Menu "${menu.labelDefault}" terkunci. Hubungi ${getFeatureContactPhone()} untuk mendapatkan password aktivasi.` : ''
+    lockedMessage: locked ? `Menu "${menu.labelDefault}" terkunci.` : ''
   };
 }
 
@@ -240,7 +167,7 @@ function getSidebarSections(session) {
   const states = getStoredMenuStates();
   return SECTION_DEFINITIONS.map((section) => {
     const items = MENU_DEFINITIONS
-      .filter((menu) => menu.section === section.key)
+      .filter((menu) => !retiredPages.has(menu.key) && menu.section === section.key)
       .filter((menu) => isMenuAllowedForSession(menu, session))
       .map((menu) => enrichMenu(menu, states))
       .filter((menu) => !menu.hidden);
@@ -255,7 +182,7 @@ function getSidebarSections(session) {
 function getBottomNavItems(session) {
   const states = getStoredMenuStates();
   return MENU_DEFINITIONS
-    .filter((menu) => menu.bottomNav)
+    .filter((menu) => !retiredPages.has(menu.key) && menu.bottomNav)
     .filter((menu) => isMenuAllowedForSession(menu, session))
     .map((menu) => enrichMenu(menu, states))
     .filter((menu) => !menu.hidden);
@@ -263,7 +190,7 @@ function getBottomNavItems(session) {
 
 function getConfigMenus() {
   const states = getStoredMenuStates();
-  return MENU_DEFINITIONS.map((menu) => {
+  return MENU_DEFINITIONS.filter(menu => !retiredPages.has(menu.key)).map((menu) => {
     const section = SECTION_DEFINITIONS.find((s) => s.key === menu.section);
     return {
       ...menu,
@@ -281,10 +208,6 @@ function getConfigMenus() {
 
 function getMenuDefinition(key) {
   return MENU_DEFINITIONS.find((menu) => menu.key === key) || null;
-}
-
-function isFeaturePasswordValid(password) {
-  return sha256(password) === getFeaturePasswordHash();
 }
 
 function evaluateMenuAccess(menuKey, session) {
@@ -309,8 +232,6 @@ function evaluateMenuAccess(menuKey, session) {
 }
 
 module.exports = {
-  getFeatureContactPhone,
-  getFeaturePasswordHash,
   STATE_VISIBLE,
   STATE_HIDDEN,
   STATE_LOCKED,
@@ -321,7 +242,6 @@ module.exports = {
   getMenuDefinition,
   getStoredMenuStates,
   sanitizeMenuStates,
-  isFeaturePasswordValid,
   saveMenuStates,
   evaluateMenuAccess,
 };

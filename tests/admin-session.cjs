@@ -26,7 +26,7 @@ app.use((req,res,next)=>{
   next();
 });
 app.get('/customer/test',(req,res)=>{req.session.phone ||= 'test'; res.send(req.session.phone);});
-app.get('/admin',(req,res)=>req.session.isAdmin ?
+app.get('/admin',(req,res,next)=>req.query.layout ? next() : req.session.isAdmin ?
   res.send('<!DOCTYPE html><html><head></head><body><button>Aktivitas</button></body></html>') : res.redirect('/admin/login'));
 app.get('/admin/api/poll',(req,res)=>res.sendStatus(req.session.isAdmin ? 200 : 401));
 app.use('/admin',require('../routes/adminPortal'));
@@ -59,6 +59,7 @@ async function test(){
     }
     const original=await login();
     const first=await open();
+    await require('./admin-layout.cjs')(context,baseURL);
     const second=await open();
     await first.close({runBeforeUnload:true});
     now+=29*60000;

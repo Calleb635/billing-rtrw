@@ -683,45 +683,6 @@
             </div>
           </div>
 
-          <div class="form-row" style="margin-top:20px">
-            <div class="fg">
-              <label class="fl">Digiflazz Username</label>
-              <input class="fc" name="digiflazz_username" value="<%= settings.digiflazz_username || '' %>" placeholder="username digiflazz">
-            </div>
-            <div class="fg">
-              <label class="fl">Digiflazz API Key</label>
-              <input class="fc" type="password" name="digiflazz_api_key" value="<%= settings.digiflazz_api_key || '' %>" placeholder="api key digiflazz">
-            </div>
-          </div>
-          <div class="form-row">
-            <div class="fg">
-              <label class="fl">Digiflazz Webhook Secret</label>
-              <input class="fc" name="digiflazz_webhook_secret" value="<%= settings.digiflazz_webhook_secret || '' %>" placeholder="secret untuk verifikasi webhook">
-              <div style="font-size:10px; color:var(--muted); margin-top:4px">Header yang dicek: <span class="mono">X-Hub-Signature</span> (HMAC-SHA1) dan event di <span class="mono">X-Digiflazz-Event</span>.</div>
-            </div>
-            <div class="fg">
-              <label class="fl">Digiflazz Webhook ID (Opsional)</label>
-              <input class="fc" name="digiflazz_webhook_id" value="<%= settings.digiflazz_webhook_id || '' %>" placeholder="contoh: ABC123">
-              <div style="font-size:10px; color:var(--muted); margin-top:4px">Dipakai untuk validasi ping event (hook_id). Tidak wajib untuk transaksi.</div>
-            </div>
-          </div>
-          <div class="form-row">
-            <div class="fg">
-              <label class="fl">Webhook URL</label>
-              <div class="hint"><span class="mono"><%= (typeof digiflazzWebhookUrl !== 'undefined' && digiflazzWebhookUrl) ? digiflazzWebhookUrl : ('http://' + (settings.server_host || 'localhost') + ':' + (settings.server_port || 3001) + '/webhook/digiflazz') %></span></div>
-            </div>
-          </div>
-          <div class="form-row">
-            <div class="fg">
-              <label class="fl">Digiflazz Markup (Rp)</label>
-              <input class="fc" type="number" name="digiflazz_markup" value="<%= settings.digiflazz_markup || 0 %>" min="0">
-              <div style="font-size:10px; color:var(--muted); margin-top:4px">Dipakai saat Sync Produk: harga jual = modal + markup.</div>
-            </div>
-            <div class="fg">
-              <label class="fl">Halaman Admin Digiflazz</label>
-              <div class="hint"><a href="/admin/digiflazz" style="color:var(--brand);font-weight:700;text-decoration:none">Buka Dashboard Digiflazz</a></div>
-            </div>
-          </div>
         </div>
 
         <!-- Admin Auth -->
@@ -817,8 +778,8 @@
             </div>
           </div>
 
-          <div style="background: rgba(0,0,0,0.02); padding: 15px; border-radius: 12px; margin-bottom: 15px;">
-            <h6 style="font-size:12px; margin-bottom: 10px;">QRIS Statis (Semi-Otomatis)</h6>
+          <div class="static-qris">
+            <h6><i class="bi bi-qr-code"></i> QRIS Statis (Semi-Otomatis)</h6>
             <div class="form-row3">
               <div class="fg">
                 <label class="fl">Status QRIS Statis</label>
@@ -944,8 +905,9 @@
           </div>
 
           <!-- Tripay Section -->
-          <div style="background: rgba(0,0,0,0.02); padding: 15px; border-radius: 12px; margin-bottom: 15px;">
-            <h6 style="font-size:12px; margin-bottom: 10px;">Tripay Configuration</h6>
+          <details class="gateway-config">
+            <summary><i class="bi bi-credit-card" aria-hidden="true"></i>Tripay Configuration</summary>
+            <div class="gateway-fields">
             <div class="form-row3">
               <div class="fg">
                 <label class="fl">Status Tripay</label>
@@ -976,11 +938,13 @@
                 </select>
               </div>
             </div>
-          </div>
+            </div>
+          </details>
 
           <!-- Midtrans Section -->
-          <div style="background: rgba(0,0,0,0.02); padding: 15px; border-radius: 12px;">
-            <h6 style="font-size:12px; margin-bottom: 10px;">Midtrans Configuration</h6>
+          <details class="gateway-config">
+            <summary><i class="bi bi-credit-card" aria-hidden="true"></i>Midtrans Configuration</summary>
+            <div class="gateway-fields">
             <div class="form-row3">
               <div class="fg">
                 <label class="fl">Status Midtrans</label>
@@ -1001,11 +965,13 @@
                 </select>
               </div>
             </div>
-          </div>
+            </div>
+          </details>
 
           <!-- Xendit Section -->
-          <div style="background: rgba(0,0,0,0.02); padding: 15px; border-radius: 12px; margin-top: 15px;">
-            <h6 style="font-size:12px; margin-bottom: 10px;">Xendit Configuration</h6>
+          <details class="gateway-config">
+            <summary><i class="bi bi-credit-card" aria-hidden="true"></i>Xendit Configuration</summary>
+            <div class="gateway-fields">
             <div class="form-row2">
               <div class="fg">
                 <label class="fl">Status Xendit</label>
@@ -1020,11 +986,13 @@
               </div>
             </div>
             <div style="font-size: 10px; color: var(--muted); margin-top: 4px;">Xendit menggunakan callback token yang disetting di dashboard Xendit.</div>
-          </div>
+            </div>
+          </details>
 
           <!-- Duitku Section -->
-          <div style="background: rgba(0,0,0,0.02); padding: 15px; border-radius: 12px; margin-top: 15px;">
-            <h6 style="font-size:12px; margin-bottom: 10px;">Duitku Configuration</h6>
+          <details class="gateway-config">
+            <summary><i class="bi bi-credit-card" aria-hidden="true"></i>Duitku Configuration</summary>
+            <div class="gateway-fields">
             <div class="form-row3">
               <div class="fg">
                 <label class="fl">Status Duitku</label>
@@ -1051,7 +1019,8 @@
                 </select>
               </div>
             </div>
-          </div>
+            </div>
+          </details>
 
           <div class="fg" style="margin-top: 15px;">
             <label class="fl">Link Webhook (Copy ke Dashboard Gateway)</label>

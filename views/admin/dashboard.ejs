@@ -78,6 +78,22 @@
     <!-- DASHBOARD SECTION                                       -->
     <!-- ═══════════════════════════════════════════════════════ -->
     <div id="dashboard-section">
+      <section class="network-overview">
+        <svg aria-hidden="true" viewBox="0 0 440 130" fill="none">
+          <g stroke="currentColor" stroke-width="1.3">
+            <path d="M0 103H80L119 64H240L275 29H440M55 130L98 87H239L283 43H440M125 130L145 110H268L293 85H440M150 0L191 41H229L280 -10M312 130L347 95H440"/>
+            <circle cx="260" cy="66" r="35" opacity=".45"/><circle cx="260" cy="66" r="56" opacity=".2"/>
+          </g>
+          <g fill="#adfff5">
+            <circle cx="119" cy="64" r="3"/><circle cx="191" cy="41" r="3"/><circle cx="260" cy="66" r="6"/><circle cx="293" cy="85" r="4"/><circle cx="353" cy="43" r="3"/>
+          </g>
+        </svg>
+        <div>
+          <small><%= lang === 'en' ? 'Network & billing' : 'Jaringan & penagihan' %></small>
+          <h1><%= company %></h1>
+          <span><%= new Date().toLocaleDateString(lang === 'en' ? 'en-GB' : 'id-ID', {weekday:'long', day:'numeric', month:'long', year:'numeric', timeZone: typeof tz === 'string' && tz || 'Asia/Jakarta'}) %></span>
+        </div>
+      </section>
 
       <!-- ONU Stats -->
       <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:10px">

@@ -689,3 +689,65 @@ html[data-theme="light"] code {
     outline-offset: 2px;
   }
 }
+
+/* Admin workspace */
+@media screen {
+  :root {
+    --bg:#080f20; --bg2:#101c30; --bg3:#192b43; --text:#edf5ff; --muted:#9cafc7;
+    --border:#90bfff26; --primary:#60cfff; --pdim:#22b8f51a; --aqua:#45e3ce;
+    --depth:0 10px 32px #01091529;
+  }
+  html[data-theme="light"], html.light-theme, body.light-theme {
+    --bg:#eff5fc; --bg2:#fff; --bg3:#edf4fc; --text:#112845; --muted:#506681;
+    --border:#173d6e22; --primary:#075cbb; --pdim:#1672de10; --aqua:#007c74;
+    --depth:0 8px 24px #1b416a0c;
+  }
+  .mw {min-width:0;background:radial-gradient(ellipse at 85% 0%,var(--pdim),transparent 50%),var(--bg)}
+  .mw .topbar {background:color-mix(in srgb,var(--bg2) 90%,transparent);backdrop-filter:blur(16px)}
+  .sidebar .sb-icon,.mw .btn-p {background:linear-gradient(118deg,#2355cb,#007693);color:white;border-color:transparent;box-shadow:0 4px 14px #007ad42b}
+  .sidebar .sb-section {letter-spacing:.13em;font-size:10px;font-weight:700}
+  .sidebar .sb-item {border-radius:11px;min-height:37px}
+  .sidebar .sb-item.active {background:linear-gradient(100deg,var(--pdim),transparent),var(--pdim);border-left-color:var(--aqua);color:var(--primary);font-weight:700}
+  .sidebar .sb-item.active i {color:var(--aqua)}
+  .page .card,.page .sc {border:1px solid var(--border);border-radius:17px;box-shadow:var(--depth)}
+  .page .card-hd {background:linear-gradient(100deg,var(--pdim),transparent);min-height:50px}
+  .page .card-hd h6 {letter-spacing:-.015em;font-size:14px}
+  .page .dtbl th {font-weight:700;font-size:11px;letter-spacing:.055em;background:var(--bg3)}
+  .page .dtbl td {font-variant-numeric:tabular-nums}
+  .page :is(.fc,.fs,.btn) {border-radius:10px}
+  .page :is(.fc,.fs):focus {border-color:var(--primary);box-shadow:0 0 0 3px var(--pdim)}
+  .mw :is(a,button,summary):focus-visible {outline:2px solid var(--primary);outline-offset:2px}
+  .network-overview {
+    position:relative;isolation:isolate;overflow:hidden;border-radius:18px;margin:0 0 22px;
+    padding:20px clamp(18px,3vw,32px);color:white;background:linear-gradient(112deg,#122853 18%,#153e77 59%,#00656b);
+    box-shadow:var(--depth);border:1px solid #63cfff36
+  }
+  .network-overview svg {position:absolute;right:0;top:0;height:100%;color:#58e3de;z-index:-1;mask-image:linear-gradient(90deg,transparent,#000 65%);filter:drop-shadow(0 0 6px #40eecd)}
+  .network-overview small {font-size:10px;text-transform:uppercase;letter-spacing:.18em;color:#80f1de;font-weight:800}
+  .network-overview h1 {font-size:clamp(22px,2.4vw,32px);letter-spacing:-.04em;margin:5px 0;overflow-wrap:anywhere;color:white}
+  .network-overview span {font-size:12px;color:#d2e6ff}
+  .page .sc::before {height:2px;left:18px;right:65%;border-radius:2px}
+  .page .sc-icon {font-size:20px;opacity:.72}
+  .page .sc-label {padding-right:25px;font-weight:600}
+  .page .sc-val {letter-spacing:-.035em;line-height:1.25;overflow-wrap:anywhere}
+  .page .sc-sub {margin-top:6px}
+  .menu-save {display:flex;justify-content:flex-end;margin-top:16px}
+  .static-qris,.gateway-config {border:1px solid var(--border);border-radius:14px;margin-bottom:10px;background:var(--bg2)}
+  .static-qris {padding:16px;background:linear-gradient(120deg,var(--pdim),transparent);border-color:var(--primary);margin-bottom:18px}
+  .static-qris h6,.gateway-config summary {display:flex;align-items:center;gap:10px;font-size:14px;font-weight:650;color:var(--text)}
+  .static-qris h6 {margin-bottom:16px}
+  .gateway-config summary {list-style:none;cursor:pointer;padding:14px 16px;border-radius:13px}
+  .gateway-config summary::-webkit-details-marker {display:none}
+  .gateway-config summary::after {content:'+';margin-left:auto;font-size:18px;color:var(--primary)}
+  .gateway-config[open] summary::after {content:'−'}
+  .gateway-config summary i,.static-qris h6 i {color:var(--primary);font-size:18px}
+  .gateway-config[open] summary,.gateway-config summary:hover {background:var(--pdim)}
+  .gateway-fields {padding:16px}
+  @media (max-width:760px) {
+    .network-overview svg {opacity:.27;right:-110px}
+    .gateway-fields,.static-qris {padding:12px}
+    .gateway-fields :is(.form-row,.form-row2,.form-row3) {grid-template-columns:minmax(0,1fr)}
+    .menu-save .btn {width:100%;justify-content:center}
+  }
+  @media (prefers-reduced-motion:reduce) { .page .sc:hover {transform:none} }
+}

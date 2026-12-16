@@ -1,11 +1,11 @@
 {
-  "version": "B 4.8.1-R37",
+  "version": "B 4.8.1-R38",
   "id": [
-    "Auto Isolir OFF menjaga akses fasum aktif walau masa aktif habis dan tagihan belum lunas. Suspen manual tetap berlaku.",
-    "Auto Isolir ON mengikuti tanggal isolir dan tagihan bulanan. Prabayar juga diperiksa saat login RADIUS dan setiap menit untuk masa aktif yang habis."
+    "Dasbor dan panel admin diperbarui. Admin dapat menyimpan pengaturan sidebar tanpa kode aktivasi.",
+    "QRIS Statis langsung terlihat. Konfigurasi gateway lain dapat dilipat. Voice AI, Live Chat WA dan Digiflazz disembunyikan dari panel."
   ],
   "en": [
-    "Active exempt customers retain access after expiry or unpaid invoices. Manual suspensions still apply.",
-    "Both plans follow the unpaid monthly invoice schedule. Prepaid expiry is also checked at RADIUS login and every minute."
+    "Updated admin dashboard and sidebar settings. Admins can now save menu states without an activation code.",
+    "Static QRIS stays visible while other gateways expand on demand. Voice AI, WhatsApp Live Chat and Digiflazz are hidden from the panel."
   ]
 }
