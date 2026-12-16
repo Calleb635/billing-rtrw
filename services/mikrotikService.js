@@ -752,15 +752,53 @@ async function createPppoeSecret({ username, password, profile, remoteAddress, r
   }
 }
 
+// Match only within this router snapshot. A shared username alone cannot
+// identify the correct counter when several PPP sessions have the same name.
+function attachPppTraffic(rows, interfaces) {
+  const byName = new Map();
+  const counts = new Map();
+  const clean = name => String(name || '').replace(/^<(.+)>$/, '$1');
+  const counter = value => /^\d+$/.test(String(value)) && Number.isSafeInteger(Number(value))
+    ? Number(value) : undefined;
+  for (const row of rows) counts.set(row.name, (counts.get(row.name) || 0) + 1);
+  for (const iface of interfaces) {
+    if (iface.type && iface.type !== 'pppoe-in') continue;
+    const name = clean(iface.name);
+    if (name) byName.set(name, byName.has(name) ? null : iface);
+  }
+  for (const row of rows) {
+    const key = row.interface ? clean(row.interface) : 'pppoe-' + row.name;
+    const iface = row.interface || counts.get(row.name) === 1 ? byName.get(key) : null;
+    row.uploadBytes = counter(row['bytes-in'] ?? row.bytesIn) ??
+      counter(iface?.['rx-byte'] ?? iface?.rxByte ?? iface?.['rx-bytes']);
+    row.downloadBytes = counter(row['bytes-out'] ?? row.bytesOut) ??
+      counter(iface?.['tx-byte'] ?? iface?.txByte ?? iface?.['tx-bytes']);
+  }
+}
+
 // Fresh snapshot only. An unavailable router must never look like an empty
 // successful response or return expired data from the monitoring cache.
 async function readRadiusPppActive(routerId, connect = getConnection) {
   const { api } = await connect(routerId);
   try {
     const rows = await withTimeout(api.send(['/ppp/active/print',
-      '=.proplist=.id,name,service,radius,address,caller-id,uptime,session-id'
+      '=.proplist=.id,name,service,radius,address,caller-id,uptime,session-id,interface,bytes-in,bytes-out'
     ]), 4000, 'radius-ppp-active');
     if (!Array.isArray(rows)) throw Error('Respons PPP tidak valid');
+    let interfaces = [];
+    if (rows.some(row => (!row.service || row.service === 'pppoe') &&
+        (row['bytes-in'] == null || row['bytes-out'] == null))) {
+      try {
+        const stats = await withTimeout(api.send(['/interface/print',
+          '=stats=', '=.proplist=name,type,rx-byte,tx-byte', '?type=pppoe-in'
+        ]), 1500, 'radius-interface-stats');
+        if (Array.isArray(stats)) interfaces = stats;
+      } catch {
+        // Missing permission or slow interface stats must not hide active sessions.
+        logger.warn('[RADIUS] Statistik interface PPPoE tidak tersedia untuk router #' + routerId);
+      }
+    }
+    attachPppTraffic(rows, interfaces);
     return rows;
   } finally {
     await api.close();

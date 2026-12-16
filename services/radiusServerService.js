@@ -910,7 +910,7 @@ async function getOnlineSessionsWithAddresses(warnings = []) {
       const rows = await Promise.race([
         mikrotik.readRadiusPppActive(router.id),
         new Promise((_, reject) => {
-          timer = setTimeout(() => reject(Error('timeout')), 5000);
+          timer = setTimeout(() => reject(Error('timeout')), 6500);
         })
       ]);
       retryAfter.delete(key);
@@ -970,6 +970,7 @@ async function getOnlineSessionsWithAddresses(warnings = []) {
         customer_name:customers.get(JSON.stringify([router.id,row.name])) ||
           customers.get(JSON.stringify([null,row.name])) || current?.customer_name,
         framed_ip:ip || current?.framed_ip, updated_at:now, live:true,
+        uploadBytes:row.uploadBytes, downloadBytes:row.downloadBytes,
         live_uptime:row.uptime, router_only:!current
       });
     }

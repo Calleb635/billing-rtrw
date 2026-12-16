@@ -519,10 +519,14 @@
                 <% if (onlineSessions && onlineSessions.length > 0) { %>
                   <% onlineSessions.forEach(s => { %>
                     <%
-                      const totalIn = ((s.input_gigawords || 0) * 4294967296) + (s.input_octets || 0);
-                      const totalOut = ((s.output_gigawords || 0) * 4294967296) + (s.output_octets || 0);
-                      const inMB = totalIn >= 1073741824 ? (totalIn / 1073741824).toFixed(2) + ' GB' : (totalIn / 1048576).toFixed(2) + ' MB';
-                      const outMB = totalOut >= 1073741824 ? (totalOut / 1073741824).toFixed(2) + ' GB' : (totalOut / 1048576).toFixed(2) + ' MB';
+                      const hasAccounting = !s.router_only && !s.session_id.startsWith('auth-');
+                      const usage = (live, high, low) => {
+                        const bytes = live ?? (hasAccounting ? Number(high || 0) * 4294967296 + Number(low || 0) : null);
+                        if (bytes == null) return '—';
+                        if (bytes < 1024) return bytes + ' B';
+                        const unit = Math.min(4, Math.floor(Math.log2(bytes) / 10));
+                        return (bytes / 1024 ** unit).toFixed(2) + ' ' + ['B','KB','MB','GB','TB'][unit];
+                      };
                       const st = s.session_time || 0;
                       const h = Math.floor(st / 3600);
                       const m = Math.floor((st % 3600) / 60);
@@ -535,8 +539,8 @@
                       <td><%= s.customer_name || '-' %></td>
                       <td><%= s.framed_ip || '-' %></td>
                       <td><%= s.nas_ip || '-' %></td>
-                      <td><%= s.router_only ? '—' : inMB %></td>
-                      <td><%= s.router_only ? '—' : outMB %></td>
+                      <td title="<%= s.uploadBytes != null ? 'MikroTik' : hasAccounting ? 'Accounting' : 'Data belum tersedia' %>"><%= usage(s.uploadBytes, s.input_gigawords, s.input_octets) %></td>
+                      <td title="<%= s.downloadBytes != null ? 'MikroTik' : hasAccounting ? 'Accounting' : 'Data belum tersedia' %>"><%= usage(s.downloadBytes, s.output_gigawords, s.output_octets) %></td>
                       <td><code><%= s.live_uptime || (s.router_only ? '—' : stStr) %></code></td>
                       <td><%= s.updated_at %></td>
                       <td style="text-align:right;white-space:nowrap;">

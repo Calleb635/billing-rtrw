@@ -62,7 +62,7 @@ async function test() {
   async function accounting(status) {
     const attr = (type, data) => Buffer.concat([Buffer.from([type, data.length+2]), Buffer.from(data)]);
     const packet = Buffer.concat([Buffer.alloc(20), attr(1,'uji-udp'), attr(44,'acct-test'),
-      attr(40,[0,0,0,status]), attr(8,[10,100,5,1])]);
+      attr(40,[0,0,0,status]), attr(8,[10,100,5,1]),attr(42,[0,0,8,0]),attr(43,[0,16,0,0]),attr(53,[0,0,0,1])]);
     packet[0]=4;
     packet[1]=status;
     packet.writeUInt16BE(packet.length,2);
@@ -74,6 +74,7 @@ async function test() {
   await accounting(1);
   assert.match(await page(),/10\.100\.5\.1/);
   await accounting(3);
+  assert.match(await page(),/title="Accounting">2\.00 KB<\/td>\s*<td title="Accounting">4\.00 GB/);
   assert.equal(radius.getOnlineSessions().length,1);
   await accounting(2);
   assert.equal(radius.getOnlineSessions().length,0);
@@ -89,6 +90,10 @@ async function test() {
   const live={name:'uji-radius',service:'pppoe',radius:'true',address:'10.20.1.5',uptime:'2d3h', 'caller-id':'AA:BB:CC:DD:EE:FF'};
   routerOS.readRadiusPppActive = id=>read(id,async routerId=>({api:{
     async send(words){
+      if(words[0]==='/interface/print'){
+        assert(words.includes('?type=pppoe-in'));
+        return [{name:'<pppoe-uji-radius>',type:'pppoe-in','rx-byte':routerId===10?'5242880':'65','tx-byte':routerId===10?'9437184':'0'}];
+      }
       calls++;
       assert.equal(words[0],'/ppp/active/print');
       assert(words[1].includes('radius'));
@@ -101,6 +106,8 @@ async function test() {
   assert.match(html,/10\.20\.2\.5/);
   assert.match(html,/2d3h/);
   assert.doesNotMatch(html,/uji-lokal|uji-vpn/);
+  assert.match(html,/title="MikroTik">5\.00 MB<\/td>\s*<td title="MikroTik">9\.00 MB/);
+  assert.match(html,/title="MikroTik">65 B<\/td>\s*<td title="MikroTik">0 B/);
   assert.equal(calls,2);
   assert.equal(closed,2);
   assert.equal(radius.getOnlineSessions().length,0);
@@ -110,6 +117,18 @@ async function test() {
   assert.equal(merged[0].session_id,'s1');
   assert.equal(merged[0].framed_ip,live.address);
   assert(merged[1].router_only);
+  assert.equal(merged[0].uploadBytes,5242880);
+  assert.equal(merged[1].downloadBytes,0);
+  const originalRead=routerOS.readRadiusPppActive;
+  routerOS.readRadiusPppActive=id=>read(id,async()=>({api:{
+    async send(words){
+      if(words[0]==='/interface/print')throw Error('stats unavailable');
+      return [{...live,'bytes-in':'100'}];
+    },close(){}
+  }}));
+  db.prepare("UPDATE radius_accounting SET output_octets=8192 WHERE session_id='s1'").run();
+  assert.match(await page(),/title="MikroTik">100 B<\/td>\s*<td title="Accounting">8\.00 KB/);
+  routerOS.readRadiusPppActive=originalRead;
   db.prepare("UPDATE radius_accounting SET updated_at=datetime(NOW_LOCAL(),'-2 days')").run();
   assert.equal((await radius.getOnlineSessionsWithAddresses()).length,2);
   db.prepare("UPDATE radius_accounting SET updated_at=NOW_LOCAL()").run();
