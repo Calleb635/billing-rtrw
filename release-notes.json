@@ -1,9 +1,9 @@
 {
-  "version": "B 4.8.1-R46",
+  "version": "B 4.8.1-R47",
   "id": [
-    "Koordinat GPS pelanggan di Peta Jaringan membuka lokasi di Google Maps pada tab baru. Tombol Tambah ODP tetap tersedia di tab ODP."
+    "Buka Detail pada titik jaringan dan Fiberline di peta utama. Tombol Label ON/OFF mengatur nama titik, pelanggan, dan jalur sekaligus."
   ],
   "en": [
-    "Customer GPS coordinates open Google Maps in a new tab. The duplicate Add ODP button was removed from the top bar."
+    "View network point and Fiberline details on the main map. Toggle site, customer and line labels together."
   ]
 }

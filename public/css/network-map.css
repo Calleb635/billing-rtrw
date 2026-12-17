@@ -114,3 +114,8 @@
   .data-tabs-panel .panel-filter-bar>div {min-width:0;max-width:100%}
   .data-tabs-panel .data-table :is(th,td) {padding:10px}
 }
+
+#map .odp-marker-node .net-pin{width:26px;height:26px;flex-shrink:0}
+#map .net-fiber-label{background:none;border:0;box-shadow:none;padding:0;pointer-events:none;color:#a7fff1}
+.net-fiber-label::before{display:none}
+#net-body,.popup-content{overflow-wrap:anywhere}

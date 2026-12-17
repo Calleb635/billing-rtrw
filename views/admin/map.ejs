@@ -286,6 +286,7 @@
       text-overflow: ellipsis;
       display: inline-block;
     }
+    .hide-marker-labels .net-fiber-label,
     .hide-marker-labels .onu-marker-label,
     .hide-marker-labels .odp-marker-label {
       display: none !important;
@@ -332,6 +333,7 @@
       white-space: nowrap;
       z-index: 2;
     }
+    .net-fiber-label,
     .odp-marker-name {
       font-weight: 800;
       font-size: 11px;
@@ -630,7 +632,7 @@
         <button type="button" class="map-pill-btn" id="pillSuspended" onclick="applyStatusFilter('suspended')" title="Hanya ONU isolir">
           <i class="bi bi-x-circle-fill text-danger"></i> Isolir (<%= customers.filter(c => c.status !== 'active' && c.lat && c.lng).length %>)
         </button>
-        <button type="button" class="map-pill-btn active" id="pillLabels" onclick="toggleMarkerLabels()" title="Sembunyikan/Tampilkan label nama di marker">
+        <button type="button" class="map-pill-btn active" id="pillLabels" aria-pressed="true" onclick="toggleMarkerLabels()" title="Sembunyikan/Tampilkan label nama di marker">
           <i class="bi bi-tag-fill text-primary"></i> <span id="labelToggleText">Label: ON</span>
         </button>
         <button type="button" class="map-pill-btn" onclick="fitAllMarkers()" title="Pusatkan peta ke semua titik">
@@ -1009,6 +1011,7 @@
           <div><strong>${I18N.popupDescription}:</strong> ${escapeHtml(odp.description || '-')}</div>
           <div><strong>${I18N.popupLocation}:</strong> ${lat.toFixed(6)}, ${lng.toFixed(6)}</div>
           <div class="popup-actions" style="margin-top: 10px;">
+            <button type="button" class="btn btn-g btn-sm" data-net-detail="o${Number(odp.id)}">Detail</button>
             <button class="btn btn-sm btn-p" data-odp-id="${Number(odp.id)}" onclick="editOdpFromBtn(this)"><i class="bi bi-pencil me-1"></i>${I18N.popupEdit}</button>
           </div>
         </div>
@@ -1426,6 +1429,7 @@
   function toggleMarkerLabels() {
     showLabels = !showLabels;
     const btn = document.getElementById('pillLabels');
+    btn.setAttribute('aria-pressed',String(showLabels));
     const txt = document.getElementById('labelToggleText');
     const mapEl = document.getElementById('map');
 
@@ -1951,6 +1955,6 @@
   }
 </script>
 <script src="/js/network-kmz.js"></script>
-<script src="/js/network-map.js"></script>
+<script src="/js/network-map.js?v=47"></script>
 </body>
 </html>

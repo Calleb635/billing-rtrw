@@ -16,16 +16,19 @@
   if(hasMap) {
     for(const p of points){
       if(p.kind==='odp') continue;
-      const icon=L.divIcon({className:'',html:'<span class="net-pin" style="background:'+colors[p.kind]+'"><i class="bi bi-'+icons[p.kind]+'"></i></span>',iconSize:[30,30]});
-      const free=p.capacity?' · 1:'+p.capacity+' · Sisa '+Math.max(0,p.capacity-p.used)+' port':'';
-      const marker=L.marker(p.xy,{icon}).addTo(map).bindTooltip(esc(p.name),{direction:'top',offset:[0,-13]});
-      marker.bindPopup('<strong>'+esc(p.name)+'</strong><br>'+names[p.kind]+free+'<br>'+esc(p.note)+(token?'<br>'+button('Edit','edit',p.key):''));
+      const icon=L.divIcon({className:'',iconSize:[26,26],iconAnchor:[13,13],
+        html:'<div class="odp-marker-node"><div class="net-pin" style="background:'+colors[p.kind]+'"><i class="bi bi-'+icons[p.kind]+'"></i></div>'+
+          '<div class="odp-marker-label"><span class="odp-marker-name">'+esc(p.name)+'</span></div></div>'});
+      const marker=L.marker(p.xy,{icon,title:'',alt:p.name}).addTo(map);
+      marker.getElement().setAttribute('aria-label',p.name);
+      marker.bindPopup(popup(p.name,pointInfo(p),p.key,button('Edit','edit',p.key)));
       layers.set(p.key,marker);
     }
     for(const l of fibers){
       const path=L.polyline(l.path,{color:'#007583',weight:6,opacity:.8}).addTo(map);
       L.polyline(l.path,{color:'#86ffea',weight:3,dashArray:'8 16',className:'net-flow',interactive:false}).addTo(map);
-      path.bindPopup('<strong>'+esc(l.name)+'</strong><br>'+routeName(l)+(token?'<br>'+button('Edit','line',l.id):''));
+      path.bindTooltip(esc(l.name),{permanent:true,direction:'center',className:'net-fiber-label',interactive:false});
+      path.bindPopup(popup(l.name,routeName(l),'l'+l.id,button('Edit','line',l.id)));
       layers.set('l'+l.id,path);
     }
     window.networkLayers=[...layers.values()];
@@ -105,6 +108,32 @@
   }
   function routeName(l){
     return l.src?esc(lookup.get(l.src)?.name)+' → '+esc(lookup.get(l.dst)?.name):'Jalur bebas';
+  }
+  function popup(name,info,key,edit){
+    return '<div class="popup-content"><h6><strong>'+esc(name)+'</strong></h6>'+info+
+      '<div class="popup-actions">'+button('Detail','net-detail',key)+(token?edit:'')+'</div></div>';
+  }
+  function pointInfo(p){
+    const gps=p.xy.join(',');
+    const ports=p.capacity?'<div class="net-ports">Splitter 1:'+p.capacity+' · Sisa '+Math.max(0,p.capacity-p.used)+' port</div>':'';
+    return '<strong>'+names[p.kind]+'</strong>'+ports+'<div>'+esc(p.note||'—')+'</div>'+
+      '<a target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(gps)+'">'+esc(p.xy.join(', '))+'</a>';
+  }
+  function details(key){
+    const p=lookup.get(key);
+    map.closePopup();
+    if(!p){
+      const l=fibers.find(item=>'l'+item.id===key);
+      if(!l)return;
+      const meters=l.path.slice(1).reduce((sum,to,i)=>sum+map.distance(l.path[i],to),0);
+      open('Detail Fiberline','<strong>'+esc(l.name)+'</strong>'+routeName(l)+
+        '<p>'+l.path.length+' titik · '+Math.round(meters).toLocaleString('id-ID')+' m</p>',null);
+      return;
+    }
+    const links=fibers.filter(l=>l.src===key||l.dst===key);
+    open('Detail '+names[p.kind],'<strong>'+esc(p.name)+'</strong><div>'+pointInfo(p)+'</div>'+
+      '<strong>Fiberline ('+links.length+')</strong>'+links.map(l=>
+        '<div class="net-row"><div>'+esc(l.name)+'<br>'+routeName(l)+'</div>'+button('Lokasi','focus','l'+l.id)+'</div>').join(''),null);
   }
   function lines(){
     open('Fiberline',fibers.map(l=>'<div class="net-row"><strong>'+esc(l.name)+'</strong> · '+routeName(l)+
@@ -206,6 +235,7 @@
   document.addEventListener('click',async e=>{
     const b=e.target.closest('button'); if(!b)return;
     const {add,edit,line,remove,focus}=b.dataset;
+    if(b.dataset.netDetail)return details(b.dataset.netDetail);
     if(focus)window.focusNetwork(focus);
     if(!token)return;
     if(add)editPoint(add);

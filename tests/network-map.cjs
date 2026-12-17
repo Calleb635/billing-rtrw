@@ -21,7 +21,7 @@ module.exports=async function testMap(page,api,visit){
   assert.throws(()=>maps.save({...sample,fibers:[...sample.fibers,{...sample.fibers[0],dst:'c'},{...sample.fibers[0],dst:'b'}]},true),/penuh/);
   assert.equal(db.prepare('SELECT count(*) n FROM network_fibers').get().n,1);
   assert.throws(()=>maps.save({points:[{kind:'pop',xy:[99,0],name:'Invalid'}]}),/Koordinat/);
-  await page.route('**/js/network-*.js',r=>r.continue());
+  await page.route('**/js/network-*.js*',r=>r.continue());
   await page.route('**/admin/map-assets/leaflet/**',r=>r.continue());
   const setTheme=async theme=>page.evaluate(theme=>document.documentElement.setAttribute('data-theme',theme),theme);
   async function checkTheme(selector){
@@ -48,6 +48,33 @@ module.exports=async function testMap(page,api,visit){
   assert.equal(await page.locator('#map .fiber-handle').count(),1);
   await page.locator('#fiber-stop').click();
   assert.equal(await page.locator('.fiber-handle').count(),0);
+  const labels=page.locator('#map .odp-marker-label,#map .onu-marker-label,#map .net-fiber-label');
+  assert.equal(await page.locator('#map .net-pin + .odp-marker-label').count(),4);
+  assert.equal(await page.locator('#map .net-fiber-label').innerText(),'Jalur 1');
+  for(const on of [false,true]){
+    await page.locator('#pillLabels').click();
+    assert.equal(await page.locator('#pillLabels').getAttribute('aria-pressed'),String(on));
+    assert(await labels.evaluateAll((els,on)=>els.every(el=>(getComputedStyle(el).display!=='none')===on),on));
+    assert.equal(await page.locator('#map .net-pin:visible').count(),4);
+  }
+  for(const point of sample.points){
+    await page.evaluate(xy=>map.setView(xy,16,{animate:false}),point.xy);
+    await page.locator('#map .odp-marker-node').filter({hasText:point.name}).click({timeout:5000});
+    const actions=page.locator('#map .leaflet-popup .popup-actions');
+    assert.equal(await actions.locator('[data-edit],[data-odp-id]').count(),1);
+    await actions.locator('[data-net-detail]').click({timeout:5000});
+    const detail=await page.locator('#net-body').innerText({timeout:4000});
+    assert(detail.includes(point.name));
+    assert(!await page.locator('#net-save').isVisible());
+    if(point.kind==='odc')assert.match(detail,/1:2 · Sisa 1 port[^]*Jalur 1/);
+    if(point.kind==='odp')assert.match(detail,/1:8 · Sisa 7 port[^]*Jalur 1/);
+    await page.locator('#net-close').click();
+  }
+  await page.evaluate(()=>window.focusNetwork('l'+JSON.parse(document.getElementById('net-data').textContent).fibers[0].id));
+  await page.locator('#map .leaflet-popup [data-net-detail]').click({timeout:5000});
+  assert.match(await page.locator('#net-body').innerText(),/Jalur 1[^]*3 titik/);
+  await page.locator('#net-close').click();
+  console.log('PASS map details, splitter usage, Fiberline and global label switch');
   for (const kind of ['server','pop','closure','odc']){
     const link=page.locator('#'+kind+'-tab .gps-link').first();
     assert.equal(await link.getAttribute('target'),'_blank');
