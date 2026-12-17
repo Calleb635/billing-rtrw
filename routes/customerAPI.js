@@ -326,8 +326,8 @@ router.get('/app/tech-summary', requireTechApiAuth, (req, res) => {
 // ─── 0.3 IN-APP AUTO UPDATE ENDPOINT ──────────────────────────────────────────
 router.get('/app/version', (req, res) => {
   const settings = getSettingsWithCache();
-  const vCode = 16;
-  const vName = "1.2.14";
+  const vCode = 17;
+  const vName = "1.2.15";
   const notes = settings.app_release_notes || "Versi rilis menggunakan tanda tangan tetap. Dari versi debug, pasang aplikasi rilis terpisah lalu login kembali.";
   res.json({
     success: true,
