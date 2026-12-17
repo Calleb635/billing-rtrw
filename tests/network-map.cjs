@@ -14,6 +14,9 @@ module.exports=async function testMap(page,api,visit){
   assert.equal(maps.save(sample,true).skipped,6);
   const box=db.prepare("SELECT * FROM odps WHERE name='ODP Uji'").get();
   const cid=db.prepare("INSERT INTO customers(name,odp_id) VALUES('Pelanggan Peta',?)").run(box.id).lastInsertRowid;
+  db.prepare('UPDATE customers SET lat=?,lng=? WHERE id=?').run('-6.1234567','106.7654321',cid);
+  const noGps=db.prepare("INSERT INTO customers(name) VALUES('Pelanggan Tanpa GPS')").run().lastInsertRowid;
+  const badGps=db.prepare("INSERT INTO customers(name,lat,lng) VALUES('GPS Salah','-91','105')").run().lastInsertRowid;
   assert.equal(odp.getOdpPortUsage(box.id).remaining,7);
   assert.throws(()=>maps.save({...sample,fibers:[...sample.fibers,{...sample.fibers[0],dst:'c'},{...sample.fibers[0],dst:'b'}]},true),/penuh/);
   assert.equal(db.prepare('SELECT count(*) n FROM network_fibers').get().n,1);
@@ -54,6 +57,28 @@ module.exports=async function testMap(page,api,visit){
   }
   assert.deepEqual(await page.locator('.data-tabs-nav [data-kind]').evaluateAll(ns=>ns.map(n=>n.dataset.kind)),['server','pop','closure','odc','odp','customer']);
   assert.match(await page.locator('#customersTableBody').innerText(),/1:8 · Sisa 7 port/);
+  assert.equal(await page.locator('.topbar [onclick*="addOdpModal"]').count(),0);
+  assert.equal(await page.locator('#odp-tab [onclick*="addOdpModal"]').count(),1);
+  for(const id of [noGps,badGps]){
+    const row=page.locator('#customersTableBody tr[data-id="'+id+'"]');
+    assert.match(await row.innerText(),/Belum ada GPS/);
+    assert.equal(await row.locator('.gps-link').count(),0);
+  }
+  const gps=page.locator('#customersTableBody tr[data-id="'+cid+'"] .gps-link');
+  const context=page.context();
+  const pattern='https://www.google.com/maps/search/**';
+  const intercept=route=>route.fulfill({status:200,contentType:'text/html',body:'Map test'}); 
+  await context.route(pattern,intercept);
+  try{
+    const [popup]=await Promise.all([page.waitForEvent('popup'),gps.click()]);
+    const target=new URL(popup.url());
+    assert.equal(target.origin+target.pathname,'https://www.google.com/maps/search/');
+    assert.equal(target.searchParams.get('api'),'1');
+    assert.equal(target.searchParams.get('query'),'-6.1234567,106.7654321');
+    assert.equal(await popup.evaluate(()=>window.opener===null),true);
+    await popup.close();
+    console.log('PASS customer GPS popup with full precision, missing coordinates and ODP controls');
+  }finally{await context.unroute(pattern,intercept);}
   await page.locator('[data-kind="odc"]').click();
   assert.match(await page.locator('#odc-tab').innerText(),/1:2 · Sisa 1 port/);
   await page.locator('[data-add="odc"]').click();
@@ -136,7 +161,7 @@ module.exports=async function testMap(page,api,visit){
   await visit('/admin/olts');
   await checkTheme('.olt-selector-container');
   console.log('PASS inline fiber editor and save, satellite picker, Maps coordinates, light and dark OLT and map');
-  db.prepare('DELETE FROM customers WHERE id=?').run(cid);
+  db.prepare('DELETE FROM customers WHERE id IN (?,?,?)').run(cid,noGps,badGps);
   db.prepare('DELETE FROM odps WHERE id=?').run(box.id);
   db.exec('DELETE FROM network_points');
   console.log('PASS map tabs, splitter availability, capacity rollback, KMZ roundtrip, auth and KML import');

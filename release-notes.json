@@ -1,9 +1,9 @@
 {
-  "version": "B 4.8.1-R45",
+  "version": "B 4.8.1-R46",
   "id": [
-    "Kolom Aksi pada tabel Tagihan kini memakai satu tombol dengan daftar tindakan yang dapat digulir."
+    "Koordinat GPS pelanggan di Peta Jaringan membuka lokasi di Google Maps pada tab baru. Tombol Tambah ODP tetap tersedia di tab ODP."
   ],
   "en": [
-    "Invoices now have a single Actions button with a scrollable list of available actions."
+    "Customer GPS coordinates open Google Maps in a new tab. The duplicate Add ODP button was removed from the top bar."
   ]
 }

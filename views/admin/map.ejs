@@ -557,9 +557,6 @@
       <i class="bi bi-map"></i>
       <span><%= title %></span>
     </div>
-    <div class="tb-right">
-      <button class="btn btn-p btn-sm" onclick="openModal('addOdpModal')"><i class="bi bi-plus-circle"></i> <%= t('admin.map.add_odp', 'Tambah ODP') %></button>
-    </div>
   </div>
 
   <div class="page">
@@ -750,9 +747,13 @@
                     </td>
                     <td>
                       <% if (hasGps) { %>
-                        <span class="site-coords">
+                        <a class="gps-link site-coords" target="_blank" rel="noopener noreferrer"
+                           href="https://www.google.com/maps/search/?api=1&amp;query=<%= encodeURIComponent(c.lat + ',' + c.lng) %>"
+                           title="Buka lokasi pelanggan di Google Maps"
+                           aria-label="Buka lokasi <%= c.name %> di Google Maps (tab baru)">
                           <%= Number(c.lat).toFixed(5) %>, <%= Number(c.lng).toFixed(5) %>
-                        </span>
+                          <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                        </a>
                       <% } else { %>
                         <span style="font-size: 11px; color: #ef4444; font-weight: 700;"><i class="bi bi-exclamation-circle"></i> Belum ada GPS</span>
                       <% } %>

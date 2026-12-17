@@ -679,9 +679,14 @@ router.post('/map/network',requireAdminSession,restrictToAdmin,requireSidebarMen
 });
 
 router.get('/map', requireAdminSession, requireSidebarMenuAccess('map'), (req, res) => {
-  const customers = customerSvc.getAllCustomers();
+  const customers = customerSvc.getAllCustomers().map(customer => {
+    const lat = String(customer.lat ?? '').trim();
+    const lng = String(customer.lng ?? '').trim();
+    const valid = lat && lng && Math.abs(Number(lat)) <= 90 && Math.abs(Number(lng)) <= 180;
+    return { ...customer, lat: valid ? String(Number(lat)) : '', lng: valid ? String(Number(lng)) : '' };
+  });
   const odps = odpSvc.getAllOdps();
-  
+
   req.session.mapToken ||= randomBytes(24).toString('hex');
   const network = networkMap.read(odps,customers);
   res.render('admin/map', {

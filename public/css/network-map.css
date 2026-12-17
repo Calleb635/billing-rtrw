@@ -67,6 +67,8 @@
 .data-tabs-panel .col-splitter {width:202px}
 .data-tabs-panel .col-status {width:106px}
 .data-tabs-panel .col-gps {width:192px}
+.data-tabs-panel .customers-table .col-gps {width:208px}
+.data-tabs-panel .customers-table .gps-link {min-height:32px;text-decoration:underline;text-underline-offset:3px}
 .data-tabs-panel .col-icons {width:140px}
 .data-tabs-panel .data-table :is(th,td) {
   padding:12px 14px;
