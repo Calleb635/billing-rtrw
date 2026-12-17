@@ -33,6 +33,68 @@ class LoginActivity : AppCompatActivity() {
         }
     }
 
+    private val customerMode get() = CustomerApplication.sessionManager.getPortalType() == SessionManager.PORTAL_CUSTOMER
+    private var otpMode: Boolean? = null
+    private var configJob: kotlinx.coroutines.Job? = null
+
+    private fun configureLogin() {
+        configJob?.cancel()
+        val visibility = if (customerMode) View.GONE else View.VISIBLE
+        binding.etPassword.visibility = visibility
+        binding.passwordLabel.visibility = visibility
+        if (!customerMode) {
+            binding.loginLabel.text = "USERNAME"
+            binding.etLoginId.hint = "Username"
+            binding.loginMessage.text = "Masukkan username dan password atau PIN."
+            binding.btnLogin.text = "Masuk"
+            return
+        }
+        binding.etPassword.text.clear()
+        otpMode = null
+        binding.loginLabel.text = "PELANGGAN"
+        binding.loginMessage.text = "Memeriksa pengaturan login…"
+        binding.btnLogin.text = "Coba lagi"
+        configJob = lifecycleScope.launch {
+            try {
+                otpMode = ApiClient.getService().getServerConfig().body()?.data?.loginOtpEnabled
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) { }
+            binding.etLoginId.hint = if (otpMode == true) "Nomor HP terdaftar" else "No. HP / Tag ONU / ID pelanggan"
+            binding.loginMessage.text = when (otpMode) {
+                true -> "Kode OTP akan dikirim ke WhatsApp Anda."
+                false -> "Masukkan nomor HP, tag ONU, atau ID pelanggan."
+                null -> "Periksa koneksi dan versi server billing."
+            }
+            binding.btnLogin.text = when (otpMode) {
+                true -> "Kirim OTP"
+                false -> "Masuk"
+                null -> "Coba lagi"
+            }
+        }
+    }
+
+    private fun askOtp(phone: String, challenge: String) {
+        val code = android.widget.EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            filters = arrayOf(android.text.InputFilter.LengthFilter(6))
+            hint = "6 digit OTP"
+            isSaveEnabled = false
+        }
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Verifikasi WhatsApp")
+            .setMessage("Masukkan kode untuk $phone. Berlaku 5 menit.")
+            .setView(code).setNegativeButton("Batal", null)
+            .setPositiveButton("Verifikasi", null).show()
+        dialog.getButton(-1).setOnClickListener {
+            if (code.text.length != 6) code.error = "Masukkan 6 digit"
+            else {
+                dialog.dismiss()
+                doLogin(phone, "", challenge, code.text.toString())
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityLoginBinding.inflate(layoutInflater)
@@ -43,7 +105,7 @@ class LoginActivity : AppCompatActivity() {
         val prefillId = intent.getStringExtra("PREFILL_ID")
         if (!prefillId.isNullOrBlank()) {
             binding.etLoginId.setText(prefillId)
-            binding.etPassword.requestFocus()
+            if (!customerMode) binding.etPassword.requestFocus()
         }
 
         binding.btnScanQrLogin.setOnClickListener {
@@ -74,7 +136,8 @@ class LoginActivity : AppCompatActivity() {
                 Toast.makeText(this, "Username / No. WA / ID harus diisi", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            if (password.isEmpty()) {
+            if (customerMode && otpMode == null) { configureLogin(); return@setOnClickListener }
+            if (!customerMode && password.isEmpty()) {
                 Toast.makeText(this, "Password / PIN harus diisi", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
@@ -85,23 +148,32 @@ class LoginActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        configureLogin()
         binding.tvServerUrl.text = "Server: " + CustomerApplication.sessionManager.getServerBaseUrl()
     }
 
-    private fun doLogin(loginId: String, pass: String) {
+    private fun doLogin(loginId: String, pass: String, challenge: String = "", otp: String = "") {
         binding.progressBar.visibility = View.VISIBLE
         binding.btnLogin.isEnabled = false
 
         lifecycleScope.launch {
             try {
-                val body = mapOf(
+                val body = if (customerMode) mapOf(
+                    "portal" to "customer", "loginId" to loginId,
+                    "challenge" to challenge, "otp" to otp
+                ) else mapOf(
                     "loginId" to loginId,
                     "password" to pass
                 )
 
                 val res = ApiClient.getService().login(body)
+                val pending = res.body()?.challenge
+                if (!pending.isNullOrBlank()) {
+                    askOtp(loginId, pending)
+                    return@launch
+                }
                 if (res.isSuccessful && res.body()?.success == true) {
-                    val token = res.body()?.token ?: ""
+                    val token = requireNotNull(res.body()?.token?.takeIf { it.isNotBlank() })
                     val role = res.body()?.role ?: SessionManager.PORTAL_CUSTOMER
                     val cust = res.body()?.customer
                     val user = res.body()?.user
@@ -123,7 +195,8 @@ class LoginActivity : AppCompatActivity() {
                     startActivity(intent)
                     finish()
                 } else {
-                    val err = res.body()?.message ?: "Login gagal. Username atau password salah."
+                    val err = res.body()?.message ?: res.errorBody()?.string()?.let { JSONObject(it).optString("message") } ?: "Login gagal."
+                    if (res.code() == 409) configureLogin()
                     Toast.makeText(this@LoginActivity, err, Toast.LENGTH_LONG).show()
                 }
             } catch (e: Exception) {
@@ -169,11 +242,12 @@ class LoginActivity : AppCompatActivity() {
         if (targetUrl.isNotBlank()) {
             val cleanUrl = targetUrl.trimEnd('/')
             CustomerApplication.sessionManager.saveServerBaseUrl(cleanUrl)
+            configureLogin()
             binding.tvServerUrl.text = "Server: $cleanUrl"
 
             if (!customerId.isNullOrBlank()) {
                 binding.etLoginId.setText(customerId)
-                binding.etPassword.requestFocus()
+                if (!customerMode) binding.etPassword.requestFocus()
             }
 
             lifecycleScope.launch(Dispatchers.IO) {

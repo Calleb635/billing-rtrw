@@ -27,7 +27,7 @@
             android:textSize="26sp"
             android:textStyle="bold" />
 
-        <TextView
+        <TextView android:id="@+id/login_message"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
@@ -35,7 +35,7 @@
             android:textColor="@color/text_muted"
             android:textSize="13sp" />
 
-        <TextView
+        <TextView android:id="@+id/login_label"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="28dp"
@@ -57,7 +57,7 @@
             android:textColorHint="@color/text_muted"
             android:textSize="14sp" />
 
-        <TextView
+        <TextView android:id="@+id/password_label"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
@@ -67,7 +67,7 @@
             android:textStyle="bold" />
 
         <EditText
-            android:id="@+id/et_password"
+            android:id="@+id/et_password" android:saveEnabled="false"
             android:layout_width="match_parent"
             android:layout_height="52dp"
             android:layout_marginTop="6dp"

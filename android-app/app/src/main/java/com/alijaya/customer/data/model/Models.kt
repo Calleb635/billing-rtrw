@@ -14,6 +14,7 @@ data class ApiResponse<T>(
     val success: Boolean,
     val message: String?,
     val token: String?,
+    val challenge: String? = null,
     val role: String? = null,
     val data: T?,
     val customer: Customer? = null,
@@ -26,6 +27,7 @@ data class ServerConfig(
     val companyPhone: String,
     val companyEmail: String,
     val companyAddress: String,
+    val loginOtpEnabled: Boolean? = null,
     val operationalHours: String
 )
 
