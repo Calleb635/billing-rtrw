@@ -65,7 +65,9 @@
                   <td class="num">Rp <%= Number(a.billing_fee || 0).toLocaleString('id-ID') %></td>
                   <% if(commissions){ const stat=totals.get(a.id); %>
                   <td><%= stat.customers %></td>
-                  <td><%= a.commission_mode==='fixed'?rupiah(a.commission_rate):(a.commission_rate/100)+'%' %><br><small><%= scopes[a.commission_scope] %></small></td>
+                  <td><%= a.commission_mode==='fixed'?rupiah(a.commission_rate):(a.commission_rate/100)+'%' %><br><small><%= scopes[a.commission_scope] %></small>
+                    <div data-package-rates="<%= a.id %>" style="font-size:12px;line-height:1.7;color:var(--primary)"></div>
+                  </td>
                   <td><a href="/admin/agents?id=<%= a.id %>#riwayat"><%= rupiah(stat.earned) %> · Riwayat</a></td>
                   <% } %>
                   <td>
@@ -103,6 +105,26 @@
       </tbody></table></div>
       <% if(pg>1){ %><a href="<%= link(pg-1) %>">Sebelumnya</a><% } %> <%= pg %> / <%= pages %> <% if(pg<pages){ %><a href="<%= link(pg+1) %>">Berikutnya</a><% } %>
     </details>
+    <script>
+    (()=>{
+      const boxes=new Map([...document.querySelectorAll('[data-package-rates]')].map(el=>[Number(el.dataset.packageRates),el]));
+      function render(rates){
+        for(const box of boxes.values())box.replaceChildren();
+        for(const rate of rates){
+          const row=document.createElement('div');
+          row.textContent=rate.name+' · Rp '+rate.amount.toLocaleString('id-ID')+' · '+rate.customers+' pelanggan';
+          boxes.get(rate.agent_id)?.append(row);
+        }
+      }
+      render(<%- JSON.stringify(commissions.rates).replace(/</g,'\\u003c') %>);
+      window.addEventListener('focus',async()=>{
+        try{
+          const response=await fetch('/admin/agents/package-rates',{cache:'no-store'});
+          if(response.ok&&!response.redirected)render(await response.json());
+        }catch{/* Keep the last loaded rates while offline. */}
+      });
+    })();
+    </script>
     <script>if(location.hash==='#riwayat')document.getElementById('riwayat').open=true;</script>
     <% } %>
     <div class="card" style="margin-top:16px">
@@ -145,7 +167,7 @@
           <div class="fg"><label class="fl">Jenis tagihan<select name="commission_scope" class="fs"><% for(const [key,label] of Object.entries(scopes)){ %><option value="<%= key %>"><%= label %></option><% } %></select></label></div>
           <div class="fg"><label class="fl">Jenis komisi<select name="commission_mode" class="fs"><option value="percent">Persentase (%)</option><option value="fixed">Nominal tetap (Rp)</option></select></label></div>
           <label class="fl">Nilai komisi<input type="number" class="fc" name="commission_rate" min="0" step="0.01" required value="0"></label>
-          <small class="text-muted">Dicatat saat pelanggan terkait melunasi tagihan melalui kanal mana pun. Terpisah dari fee transaksi dan saldo. Isi 0 untuk menonaktifkan.</small>
+          <small class="text-muted">Tarif khusus di Paket Internet diprioritaskan untuk tagihan bulanan. Dicatat saat pelanggan terkait melunasi tagihan melalui kanal mana pun. Terpisah dari fee transaksi dan saldo. Isi 0 untuk menonaktifkan.</small>
         </fieldset>
         <div class="fg"><label class="fl"><%= t('admin.agents.form.initial_balance', 'Saldo Awal (Rp)') %></label><input type="number" name="balance" class="fc" value="0" min="0"></div>
       </div>

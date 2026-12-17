@@ -5,6 +5,7 @@ const router=require('../services/mikrotikService');
 module.exports=async(page,visit)=>{
   const previous=router.getAllActiveSessionsMap;
   router.getAllActiveSessionsMap=async()=>new Map();
+  const pkg=db.prepare("INSERT INTO packages(name,price) VALUES('Up To 50 Mbps',150000)").run().lastInsertRowid;
   try{
     await visit('/admin/agents');
     assert.equal(await page.locator('.sidebar a[href="/admin/agents"]').count(),1);
@@ -21,6 +22,16 @@ module.exports=async(page,visit)=>{
     assert.equal(await page.locator('#editAgentForm [name=commission_rate]').inputValue(),'7.25');
     assert.equal(await page.locator('#ea-password').inputValue(),'');
     const id=db.prepare("SELECT id FROM agents WHERE username='reseller-ui'").pluck().get();
+    await page.route('**/admin/packages/*/commissions',r=>r.continue());
+    await visit('/admin/packages');
+    await page.locator('[data-rates="'+pkg+'"]').click();
+    await page.locator('#rateFind').fill('reseller-ui');
+    await page.locator('[data-agent="'+id+'"]').fill('10000');
+    await page.locator('#rateSubmit').click();
+    await page.getByText('Tersimpan',{exact:true}).waitFor();
+    await visit('/admin/agents');
+    assert.match(await page.locator('[data-package-rates="'+id+'"]').innerText(),/Up To 50 Mbps.*10\.000/);
+    console.log('PASS reseller package editor and synchronized rates in Chrome');
     await page.route('**/admin/agents/options',r=>r.continue());
     await visit('/admin/customers');
     const selector='#add_reseller_id option[value="'+id+'"]';
@@ -31,6 +42,7 @@ module.exports=async(page,visit)=>{
     assert((await page.locator('#e_reseller_id option[value="'+id+'"]').textContent()).includes('Mitra Baru'));
     console.log('PASS unified reseller form, editing and synchronized customer options');
   }finally{
+    db.prepare('DELETE FROM packages WHERE id=?').run(pkg);
     router.getAllActiveSessionsMap=previous;
     db.prepare("DELETE FROM agents WHERE username='reseller-ui'").run();
   }

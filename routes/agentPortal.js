@@ -89,7 +89,7 @@ function tripayMethodCandidatesForAmount(tripayChannels, amount) {
 
 function requireAgentSession(req, res, next) {
   if (req.session && req.session.isAgent && req.session.agentId) return next();
-  return res.redirect('/agent/login');
+  return res.redirect('/reseller/login');
 }
 
 function flashMsg(req) {
@@ -125,15 +125,16 @@ try {
 } catch (e) {}
 
 router.get('/login', (req, res) => {
-  if (req.session && req.session.isAgent) return res.redirect('/agent');
-  res.render('agent/login', { title: 'Login Agent', company: company(), error: null });
+  if(req.baseUrl==='/agent')return res.redirect('/reseller/login');
+  if (req.session && req.session.isAgent) return res.redirect('/reseller');
+  res.render('agent/login', { title: 'Login Reseller', company: company(), error: null });
 });
 
 router.post('/login', loginRateLimiter, express.urlencoded({ extended: true }), async (req, res) => {
   const ip = req.ip || req.connection?.remoteAddress || '127.0.0.1';
   if (securityWatchdog.isIpBlocked(ip)) {
     return res.render('agent/login', { 
-      title: 'Login Agent', 
+      title: 'Login Reseller', 
       company: company(), 
       error: 'Akses login diblokir sementara karena terdeteksi percobaan login berulang kali. Silakan hubungi administrator.' 
     });
@@ -147,7 +148,7 @@ router.post('/login', loginRateLimiter, express.urlencoded({ extended: true }), 
     req.session.isAgent = true;
     req.session.agentId = agent.id;
     req.session.agentName = agent.name;
-    return res.redirect('/agent');
+    return res.redirect('/reseller');
   }
 
   await securityWatchdog.recordAppLoginAttempt({ 
@@ -157,12 +158,12 @@ router.post('/login', loginRateLimiter, express.urlencoded({ extended: true }), 
     success: false, 
     userAgent: req.get('user-agent') 
   });
-  return res.render('agent/login', { title: 'Login Agent', company: company(), error: 'Username atau password salah!' });
+  return res.render('agent/login', { title: 'Login Reseller', company: company(), error: 'Username atau password salah!' });
 });
 
 router.get('/logout', (req, res) => {
   req.session.destroy();
-  res.redirect('/agent/login');
+  res.redirect('/reseller/login');
 });
 
 router.get('/', requireAgentSession, async (req, res, next) => {
@@ -172,7 +173,7 @@ router.get('/', requireAgentSession, async (req, res, next) => {
     const agent = agentSvc.getAgentById(agentId);
     if (!agent) {
       req.session.destroy();
-      return res.redirect('/agent/login');
+      return res.redirect('/reseller/login');
     }
     const q = String(req.query.q || '').trim();
 
@@ -311,13 +312,13 @@ router.post('/topup/create', requireAgentSession, express.urlencoded({ extended:
   const settings = getSettings();
   const agentId = req.session.agentId;
   const agent = agentSvc.getAgentById(agentId);
-  if (!agent) return res.redirect('/agent/login');
+  if (!agent) return res.redirect('/reseller/login');
 
   const amount = parseInt(req.body.amount || '0');
   let method = String(req.body.method || 'QRIS').toUpperCase();
   if (!amount || amount < 10000) {
     req.session._msg = { type: 'error', text: 'Minimal top-up Rp 10.000' };
-    return res.redirect('/agent');
+    return res.redirect('/reseller');
   }
 
   try {
@@ -347,9 +348,9 @@ router.post('/topup/create', requireAgentSession, express.urlencoded({ extended:
 
     const invoiceLike = { id: `AGTOP${reqId}`, amount, item_name: `Top-Up Deposit Agent ${agent.name}`, sku: `AGTOP-${reqId}` };
     const buyer = { name: agent.name, phone: agent.phone || '', email: '' };
-    const returnPath = `/agent?topup_id=${reqId}&info=topup_pending`;
+    const returnPath = `/reseller?topup_id=${reqId}&info=topup_pending`;
 
-    let result = { success: true, link: `${appUrl}/agent?topup_id=${reqId}`, order_id: `AGTOP${reqId}`, reference: `AGTOP${reqId}` };
+    let result = { success: true, link: `${appUrl}/reseller?topup_id=${reqId}`, order_id: `AGTOP${reqId}`, reference: `AGTOP${reqId}` };
     if (gateway === 'midtrans') {
       result = await paymentSvc.createMidtransTransaction(invoiceLike, buyer, method === 'SNAP' ? 'snap' : method, appUrl, { returnPath, orderPrefix: 'AGTOP', itemName: invoiceLike.item_name });
     } else if (gateway === 'xendit') {
@@ -415,10 +416,10 @@ router.post('/topup/create', requireAgentSession, express.urlencoded({ extended:
     db.prepare(`UPDATE agent_topup_requests SET payment_gateway=?, payment_order_id=?, payment_link=?, payment_reference=?, payment_payload=?, updated_at=(NOW_LOCAL()) WHERE id=?`)
       .run(gateway || 'manual', result.order_id || `AGTOP${reqId}`, result.link || '', result.reference || '', JSON.stringify(payloadObj), reqId);
 
-    return res.redirect(`/agent?topup_id=${reqId}`);
+    return res.redirect(`/reseller?topup_id=${reqId}`);
   } catch (e) {
     req.session._msg = { type: 'error', text: 'Gagal: ' + e.message };
-    return res.redirect('/agent');
+    return res.redirect('/reseller');
   }
 });
 
@@ -510,7 +511,7 @@ router.post('/pay-invoice', requireAgentSession, express.urlencoded({ extended: 
   } catch (e) {
     req.session._msg = { type: 'error', text: 'Gagal: ' + e.message };
   }
-  res.redirect('/agent');
+  res.redirect('/reseller');
 });
 
 router.post('/sell-voucher', requireAgentSession, express.urlencoded({ extended: true }), async (req, res) => {
@@ -557,7 +558,7 @@ router.post('/sell-voucher', requireAgentSession, express.urlencoded({ extended:
   } catch (e) {
     req.session._msg = { type: 'error', text: 'Gagal: ' + e.message };
   }
-  res.redirect('/agent');
+  res.redirect('/reseller');
 });
 
 router.post('/pulsa', requireAgentSession, express.urlencoded({ extended: true }), async (req, res) => {
@@ -617,7 +618,7 @@ router.post('/pulsa', requireAgentSession, express.urlencoded({ extended: true }
   } catch (e) {
     req.session._msg = { type: 'error', text: 'Gagal: ' + e.message };
   }
-  res.redirect('/agent');
+  res.redirect('/reseller');
 });
 
 router.post('/api/pulsa/order', requireAgentSession, express.json({ limit: '50kb' }), async (req, res) => {
@@ -698,14 +699,14 @@ router.post('/pulsa/check', requireAgentSession, express.urlencoded({ extended: 
   } catch (e) {
     req.session._msg = { type: 'error', text: 'Gagal cek status: ' + e.message };
   }
-  res.redirect('/agent');
+  res.redirect('/reseller');
 });
 
 router.post('/receipt/clear', requireAgentSession, (req, res) => {
   try {
     delete req.session._agentReceipt;
   } catch {}
-  res.redirect('/agent');
+  res.redirect('/reseller');
 });
 
 router.get('/print/tx/:id', requireAgentSession, (req, res) => {

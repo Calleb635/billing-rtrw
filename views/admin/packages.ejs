@@ -117,6 +117,9 @@
               <td class="text-center"><span class="badge bm"><%= p.customer_count %> <%= t('admin.packages.customers_suffix', 'pelanggan') %></span></td>
               <td><% if(p.is_active){%><span class="badge bs"><%= t('common.active', 'Aktif') %></span><%}else{%><span class="badge bd"><%= t('common.inactive', 'Nonaktif') %></span><%}%></td>
               <td>
+                <% if(editor){ %>
+                  <button class="btn btn-g btn-sm" type="button" data-rates="<%= p.id %>"><i class="bi bi-percent"></i> Komisi Reseller</button>
+                <% } %>
                 <button class="btn btn-g btn-icon btn-sm" data-idx="<%= i %>" onclick="editPkg(+this.dataset.idx)"><i class="bi bi-pencil"></i></button>
                 <form method="POST" action="/admin/packages/<%= p.id %>/delete" style="display:inline" onsubmit="return confirm('<%= t('admin.packages.confirm.delete', 'Hapus paket ini? Pelanggan yang menggunakan paket ini akan kehilangan referensi paket.') %>')">
                   <button class="btn btn-d btn-icon btn-sm"><i class="bi bi-trash"></i></button>
@@ -131,6 +134,7 @@
   </div>
 </div>
 
+<% if(editor){ %><%- include('partials/package-commissions') %><% } %>
 <!-- Modal Tambah -->
 <div class="mo" id="addModal">
   <div class="mb" style="max-width:680px;">
@@ -468,7 +472,7 @@
   </div>
 </div>
 
-<script type="application/json" id="packages-data"><%- JSON.stringify(packages) %></script>
+<script type="application/json" id="packages-data"><%- JSON.stringify(packages).replace(/</g,'\\u003c') %></script>
 <script>
 const packagesData = JSON.parse(document.getElementById('packages-data').textContent);
 function openModal(id){document.getElementById(id).classList.add('show')}

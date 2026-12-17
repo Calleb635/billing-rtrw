@@ -7,8 +7,9 @@ module.exports=()=>{
   db.exec(`
     CREATE TABLE agents(id INTEGER PRIMARY KEY, name TEXT,phone TEXT,is_active INTEGER,username TEXT UNIQUE,password TEXT,balance INTEGER DEFAULT 0);
     INSERT INTO agents VALUES(1,'Other','08000000',1,'other','secret',100),(5,'Mitra','08111111',1,'mitra','secret',500);
-    CREATE TABLE customers(id INTEGER PRIMARY KEY,name TEXT);
-    INSERT INTO customers VALUES(20,'Member A'),(21,'Member B');
+    CREATE TABLE packages(id INTEGER PRIMARY KEY);
+    CREATE TABLE customers(id INTEGER PRIMARY KEY,name TEXT,package_id INTEGER);
+    INSERT INTO customers(id,name) VALUES(20,'Member A'),(21,'Member B');
     CREATE TABLE invoices(id INTEGER PRIMARY KEY,customer_id,amount,status,period_month,period_year,billing_kind,paid_at);
     CREATE TABLE resellers(id INTEGER PRIMARY KEY,name,phone,active,mode,rate,scope);
     INSERT INTO resellers VALUES(1,'Mitra','08111111',1,'fixed',2500,'monthly'),(5,'Other','',1,'percent',1000,'all');
@@ -26,7 +27,7 @@ module.exports=()=>{
   assert.equal(one('SELECT reseller_id FROM customer_resellers WHERE customer_id=20'),5);
   assert.equal(one('SELECT reseller_id FROM customer_resellers WHERE customer_id=21'),6);
   assert.equal(one('SELECT reseller_imported FROM agents WHERE id=6'),1);
-  db.exec("INSERT INTO invoices VALUES(11,20,50000,'paid',2,2026,'monthly',NULL),(12,21,50000,'paid',2,2026,'monthly',NULL)");
+  db.exec("INSERT INTO invoices(id,customer_id,amount,status,period_month,period_year,billing_kind,paid_at) VALUES(11,20,50000,'paid',2,2026,'monthly',NULL),(12,21,50000,'paid',2,2026,'monthly',NULL)");
   assert.equal(one('SELECT sum(commission) FROM reseller_income'),9500);
   assert.deepEqual(db.pragma('foreign_key_check'),[]);
   db.close();

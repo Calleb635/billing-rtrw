@@ -2536,7 +2536,7 @@ app.use('/tech', techPortal);
 
 // Mount agent portal
 const agentPortal = require('./routes/agentPortal');
-app.use('/agent', agentPortal);
+app.use(['/reseller','/agent'], agentPortal);
 
 // Mount collector portal
 const collectorPortal = require('./routes/collectorPortal');

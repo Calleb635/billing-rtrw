@@ -58,6 +58,38 @@ function invoiceNames(invoices) {
   return Object.fromEntries(rows.map(x=>[x.id,x.name]));
 }
 
+function packageRates(){
+  return db.prepare(`SELECT r.agent_id,r.package_id,r.amount,p.name,p.price,
+    (SELECT count(*) FROM customer_resellers x JOIN customers c ON c.id=x.customer_id
+      WHERE x.reseller_id=r.agent_id AND c.package_id=p.id) customers
+    FROM agent_package_commissions r JOIN packages p ON p.id=r.package_id
+    ORDER BY p.name COLLATE NOCASE,p.id`).all();
+}
+function rateEditor(){
+  const agents=db.prepare(`SELECT id,name,username,is_active,commission_mode,commission_rate,commission_scope
+    FROM agents ORDER BY is_active DESC,name COLLATE NOCASE`).all();
+  return {agents,rates:packageRates()};
+}
+
+function saveRates(packageId,changes){
+  const id=positive(packageId);
+  if(!changes || typeof changes!=='object' || Array.isArray(changes))throw Error('Data komisi tidak valid.');
+  db.transaction(()=>{
+    if(!db.prepare('SELECT id FROM packages WHERE id=?').get(id))throw Error('Paket tidak ditemukan.');
+    const get=db.prepare('SELECT id FROM agents WHERE id=?');
+    const put=db.prepare(`INSERT INTO agent_package_commissions(agent_id,package_id,amount) VALUES(?,?,?)
+      ON CONFLICT(agent_id,package_id) DO UPDATE SET amount=excluded.amount`);
+    const clear=db.prepare('DELETE FROM agent_package_commissions WHERE agent_id=? AND package_id=?');
+    for(const [key,amount] of Object.entries(changes)){
+      const agentId=positive(key);
+      if(!get.get(agentId))throw Error('Reseller tidak ditemukan.');
+      if(amount===''){clear.run(agentId,id);continue;}
+      if(typeof amount!=='string'||!/^\d{1,12}$/.test(amount))throw Error('Isi rupiah bulat tanpa pemisah ribuan.');
+      put.run(agentId,id,Number(amount));
+    }
+  }).immediate();
+}
+
 function report(query) {
   const list = db.prepare(`SELECT r.id,
     (SELECT count(*) FROM customer_resellers WHERE reseller_id=r.id) AS customers,
@@ -72,6 +104,6 @@ function report(query) {
   const pages = Math.max(1,Math.ceil(count/50));
   const page = Math.min(query.page ? positive(query.page) : 1,pages);
   const history = db.prepare('SELECT * FROM reseller_income'+where+' ORDER BY id DESC LIMIT 50 OFFSET ?').all(...params,(page-1)*50);
-  return {list,selected,page,pages,history};
+  return {list,selected,page,pages,history,rates:packageRates()};
 }
-module.exports = {setCommission,assign,options,invoiceNames,report};
+module.exports = {saveRates,rateEditor,packageRates,setCommission,assign,options,invoiceNames,report};

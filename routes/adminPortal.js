@@ -2643,11 +2643,28 @@ router.get('/packages', requireAdminSession, requireSidebarMenuAccess('packages'
   const selectedRouterId = req.selectedRouterId || (req.query.router_id ? Number(req.query.router_id) : null);
   const routers = mikrotikService.getAllRouters();
   const packages = customerSvc.getAllPackages(selectedRouterId);
+  if(req.session.isAdmin)req.session.resellerToken ||= crypto.randomBytes(32).toString('hex');
   res.render('admin/packages', {
+    editor:req.session.isAdmin && sidebarMenuSvc.evaluateMenuAccess('agents',req.session).allowed?resellerSvc.rateEditor():null,
+    rateToken:req.session.isAdmin?req.session.resellerToken:'',
     title: 'Paket Internet', company: company(), activePage: 'packages',
     packages, routers, selectedRouterId, msg: flashMsg(req)
   });
 });
+
+router.get('/agents/package-rates',requireAdminSession,restrictToAdmin,requireSidebarMenuAccess('agents'),(req,res)=>{
+  res.set('Cache-Control','no-store').json(resellerSvc.packageRates());
+});
+
+router.post('/packages/:id/commissions',requireAdminSession,restrictToAdmin,requireSidebarMenuAccess('packages'),
+  requireSidebarMenuAccess('agents'),express.json({limit:'256kb'}),verifyResellerEdit,(req,res)=>{
+    try{
+      resellerSvc.saveRates(req.params.id,req.body.changes);
+      res.json({success:true});
+    }catch(error){
+      res.status(400).json({error:error.code?'Gagal menyimpan komisi.':error.message});
+    }
+  });
 
 router.post('/packages', requireAdminSession, express.urlencoded({ extended: true }), (req, res) => {
   try {

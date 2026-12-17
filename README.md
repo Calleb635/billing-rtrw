@@ -198,9 +198,13 @@ Installer menyimpan proses bernama `billing-rtrw`. Periksa dengan `pm2 status` a
 
 ## Komisi reseller
 
+Untuk membuat tarif khusus, buka **Paket Internet → Komisi Reseller** pada baris paket. Masukkan rupiah per reseller, misalnya 10000 untuk A dan 5000 untuk B pada paket Up To 50 Mbps seharga Rp150.000. Simpan lalu lihat **Manajemen User → Reseller**. Tarif berlaku untuk invoice bulanan bernilai positif ketika reseller aktif dan cakupannya bulanan atau semua tagihan. Kosongkan untuk memakai tarif umum, atau isi 0 untuk meniadakan komisi paket. Tagihan sekali bayar mengikuti pengaturan umum.
+
+Paket dicatat saat invoice dibuat. Invoice terbuka dari versi lama memakai paket pelanggan saat migrasi karena sebelumnya ID paket tidak disimpan. Reseller dan tarif mengikuti waktu pelunasan. Perubahan tarif tidak menghitung ulang riwayat yang sudah lunas. URL lama `/agent/login` mengarah ke `/reseller/login` dengan akun yang sama.
+
 1. Masuk sebagai admin ke **Manajemen User → Reseller**. Gunakan akun agen yang sudah ada atau buat akun baru. Pilih jenis tagihan (bulanan, sekali bayar atau semua), lalu isi persentase atau nominal tetap dalam rupiah.
 2. Buka **Pelanggan → Tambah** atau **Edit**. Pilih satu reseller untuk pelanggan tersebut. Pilih **Tanpa reseller** untuk melepaskan hubungan.
-3. Saat pembayaran tercatat lunas, periksa **Manajemen User → Reseller → Riwayat**. Pendapatan dicatat untuk keperluan internal. Komisi pelanggan terpisah dari saldo voucher dan fee transaksi. Login tetap melalui `/agent/login`.
+3. Saat pembayaran tercatat lunas, periksa **Manajemen User → Reseller → Riwayat**. Pendapatan dicatat untuk keperluan internal. Komisi pelanggan terpisah dari saldo voucher dan fee transaksi. Login tetap melalui `/reseller/login`.
 
 Saat upgrade, cadangkan database terlebih dahulu. Daftar reseller lama digabung ke `agents` jika nama, nomor telepon (minimal tujuh angka), dan status cocok secara unik. Entri lain dipindahkan sebagai akun dengan tanda **Atur sandi untuk akses**. Periksa identitas dan tetapkan sandi sebelum dipakai login. Riwayat komisi tetap mengikuti transaksi aslinya.
 
@@ -361,7 +365,7 @@ Port mengikuti **`server_port`** di `settings.json` (default **3001**). Ganti `[
 | Pelanggan | `http://[IP-SERVER]:3001/customer/login` (alias singkat: `/login`) |
 | Admin | `http://[IP-SERVER]:3001/admin/login` |
 | Teknisi | `http://[IP-SERVER]:3001/tech/login` |
-| Reseller | `http://[IP-SERVER]:3001/agent/login` |
+| Reseller | `http://[IP-SERVER]:3001/reseller/login` |
 | Kolektor | `http://[IP-SERVER]:3001/collector/login` |
 | Health check | `http://[IP-SERVER]:3001/health` |
 | **Download APK Android** | `http://[IP-SERVER]:3001/downloads/billing-rtrw.apk` |

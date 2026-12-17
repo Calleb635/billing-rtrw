@@ -3,19 +3,24 @@
 // All payment paths (including bulk updates and webhooks) settle invoices in SQLite.
 // Keep the commission in separate tables so invoice totals and customer output stay unchanged.
 module.exports = function initializeResellers(db) {
-  const earn = `
+  const earn = packageId => `
     INSERT INTO reseller_income
       (invoice_id,reseller_id,reseller_name,customer_name,period_month,period_year,
        billing_kind,net_amount,mode,rate,commission,paid_at)
     SELECT NEW.id,r.id,r.name,c.name,NEW.period_month,NEW.period_year,
-      NEW.billing_kind,NEW.amount,r.commission_mode,r.commission_rate,
-      CASE WHEN r.commission_mode='fixed' THEN r.commission_rate
+      NEW.billing_kind,NEW.amount,
+      CASE WHEN pr.amount IS NOT NULL THEN 'fixed' ELSE r.commission_mode END,
+      coalesce(pr.amount,r.commission_rate),
+      CASE WHEN pr.amount IS NOT NULL THEN pr.amount
+           WHEN r.commission_mode='fixed' THEN r.commission_rate
            ELSE CAST((NEW.amount*r.commission_rate+5000)/10000 AS INTEGER) END,
       coalesce(nullif(NEW.paid_at,''),NOW_LOCAL())
     FROM customer_resellers cr
     JOIN agents r ON r.id=cr.reseller_id
     JOIN customers c ON c.id=cr.customer_id
-    WHERE cr.customer_id=NEW.customer_id AND r.is_active=1 AND r.commission_rate>0
+    LEFT JOIN agent_package_commissions pr ON NEW.billing_kind='monthly'
+      AND pr.agent_id=r.id AND pr.package_id=${packageId}
+    WHERE cr.customer_id=NEW.customer_id AND r.is_active=1 AND coalesce(pr.amount,r.commission_rate)>0
       AND NEW.amount>0 AND (r.commission_scope='all' OR r.commission_scope=NEW.billing_kind);
   `;
   const cancel = `UPDATE reseller_income SET voided_at=NOW_LOCAL()
@@ -93,11 +98,33 @@ module.exports = function initializeResellers(db) {
         DROP TABLE temp.reseller_map;
       `);
     }
+    // R50 invoices lack a package snapshot. Use the current package once for open bills.
+    if(!db.pragma('table_info(invoices)').some(c=>c.name==='commission_package_id')){
+      db.exec(`
+        ALTER TABLE invoices ADD COLUMN commission_package_id INTEGER;
+        UPDATE invoices SET commission_package_id=(SELECT package_id FROM customers WHERE id=invoices.customer_id)
+          WHERE status='unpaid';
+      `);
+    }
     db.exec(`
-    CREATE TRIGGER IF NOT EXISTS reseller_invoice_paid AFTER UPDATE OF status ON invoices
-      WHEN NEW.status='paid' AND OLD.status IS NOT 'paid' BEGIN ${earn} END;
+    CREATE TABLE IF NOT EXISTS agent_package_commissions(
+      agent_id INTEGER NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+      package_id INTEGER NOT NULL REFERENCES packages(id) ON DELETE CASCADE,
+      amount INTEGER NOT NULL CHECK(typeof(amount)='integer' AND amount BETWEEN 0 AND 999999999999),
+      PRIMARY KEY(agent_id,package_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_package_commissions ON agent_package_commissions(package_id);
+    CREATE TRIGGER IF NOT EXISTS reseller_invoice_package AFTER INSERT ON invoices
+    WHEN NEW.commission_package_id IS NULL BEGIN
+      UPDATE invoices SET commission_package_id=(SELECT package_id FROM customers WHERE id=NEW.customer_id)
+        WHERE id=NEW.id;
+    END;
+    DROP TRIGGER IF EXISTS reseller_invoice_paid;
+    DROP TRIGGER IF EXISTS reseller_invoice_insert;
+    CREATE TRIGGER reseller_invoice_paid AFTER UPDATE OF status ON invoices
+      WHEN NEW.status='paid' AND OLD.status IS NOT 'paid' BEGIN ${earn('NEW.commission_package_id')} END;
     CREATE TRIGGER IF NOT EXISTS reseller_invoice_insert AFTER INSERT ON invoices
-      WHEN NEW.status='paid' BEGIN ${earn} END;
+      WHEN NEW.status='paid' BEGIN ${earn('coalesce(NEW.commission_package_id,c.package_id)')} END;
     CREATE TRIGGER IF NOT EXISTS reseller_invoice_unpaid AFTER UPDATE OF status ON invoices
       WHEN OLD.status='paid' AND NEW.status IS NOT 'paid' BEGIN ${cancel} END;
     CREATE TRIGGER IF NOT EXISTS reseller_invoice_deleted AFTER DELETE ON invoices

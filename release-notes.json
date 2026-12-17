@@ -1,9 +1,11 @@
 {
-  "version": "B 4.8.1-R50",
+  "version": "B 4.8.1-R51",
   "id": [
-    "Manajemen Agen dan Reseller disatukan. Pilihan reseller pelanggan, tarif, dan riwayat komisi memakai satu daftar akun. Login tetap di /agent/login."
+    "Atur komisi bulanan per reseller dari Paket Internet. Tarif khusus dan jumlah pelanggan tampil di tabel Reseller.",
+    "Login reseller sekarang di /reseller/login. Tautan lama tetap dapat digunakan."
   ],
   "en": [
-    "Unified reseller accounts for customer assignments and commissions. Existing /agent/login remains available."
+    "Set monthly commissions per reseller and package. Review overrides and customer counts in the reseller list.",
+    "Sign in at /reseller/login. The previous login URL redirects automatically."
   ]
 }

@@ -1,0 +1,89 @@
+<style>
+#rateDialog{margin:auto;width:min(560px,94vw);max-width:94vw;padding:0;color:var(--text);background:var(--bg2);border:1px solid var(--border);border-radius:18px;box-shadow:0 22px 70px #0004}
+#rateDialog::backdrop{background:#050c1a99}
+#rateForm{display:flex;flex-direction:column;max-height:84vh}
+#rateForm header,#rateForm footer{padding:17px 20px}
+#rateForm header strong{font-size:16px}
+#rateForm p,#rateForm small{font-size:12px;line-height:1.6;color:var(--muted);display:block;margin:5px 0}
+#rateTitle{margin-top:8px;color:var(--primary);font-size:14px;font-weight:700;overflow-wrap:anywhere}
+#rateList{overflow:auto;min-height:70px;padding:0 20px;overscroll-behavior:contain}
+#rateList label:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(105px,32%);align-items:center;gap:10px;border-top:1px solid var(--border);padding:10px 0;font-size:13px;overflow-wrap:anywhere}
+#rateList input{min-width:0;text-align:right}
+#rateForm footer{display:flex;align-items:center;gap:9px;justify-content:flex-end;border-top:1px solid var(--border)}
+#rateMessage{font-size:12px;color:var(--danger);margin-right:auto}
+</style>
+<dialog id="rateDialog" aria-labelledby="rateHeading">
+  <form id="rateForm">
+    <header>
+      <strong id="rateHeading">Komisi Reseller</strong>
+      <div id="rateTitle"></div>
+      <p>Nominal rupiah per tagihan bulanan yang lunas. Kosongkan untuk mengikuti tarif umum atau isi 0 untuk meniadakan komisi.</p>
+      <input class="fc" id="rateFind" type="search" placeholder="Cari nama atau username reseller" aria-label="Cari reseller">
+    </header>
+    <div id="rateList">
+      <% for(const a of editor.agents){ %>
+        <label>
+          <span><b><%= a.name %></b> · @<%= a.username %>
+          <small><%= a.is_active?'':'Nonaktif · ' %><%= a.commission_scope==='one_time'?'Khusus sekali bayar · tarif paket tidak berlaku':'Tarif umum '+(a.commission_mode==='fixed'?'Rp '+a.commission_rate.toLocaleString('id-ID'):a.commission_rate/100+'%') %></small></span>
+          <input data-agent="<%= a.id %>" class="fc" type="text" inputmode="numeric" maxlength="12" placeholder="Umum" aria-label="Komisi Rp untuk <%= a.username %>">
+        </label>
+      <% } %>
+      <% if(!editor.agents.length){ %><a href="/admin/agents">Tambah reseller terlebih dahulu</a><% } %>
+      <p id="rateEmpty" hidden>Tidak ada reseller yang cocok.</p>
+    </div>
+    <footer><span role="alert" id="rateMessage"></span>
+      <button class="btn btn-g" type="button" id="rateClose">Tutup</button>
+      <button class="btn btn-p" id="rateSubmit" type="submit" <%= editor.agents.length?'':'disabled' %>>Simpan</button>
+    </footer>
+  </form>
+</dialog>
+<script>
+(()=>{
+  const modal=document.getElementById('rateDialog'), form=document.getElementById('rateForm');
+  const find=document.getElementById('rateFind'),msg=document.getElementById('rateMessage'),save=document.getElementById('rateSubmit');
+  const inputs=[...form.querySelectorAll('[data-agent]')];
+  const rates=<%- JSON.stringify(editor.rates.map(x=>[x.package_id,x.agent_id,x.amount])) %>;
+  const values=new Map(rates.map(([pkg,id,value])=>[pkg+'-'+id,String(value)]));
+  let pkg;
+  function filter(){
+    const q=find.value.trim().toLowerCase();
+    for(const input of inputs)input.parentNode.hidden=!input.parentNode.textContent.toLowerCase().includes(q);
+    document.getElementById('rateEmpty').hidden=!inputs.length||inputs.some(input=>!input.parentNode.hidden);
+  }
+  find.oninput=filter;
+  document.getElementById('rateClose').onclick=()=>modal.close();
+  for(const btn of document.querySelectorAll('[data-rates]'))btn.onclick=()=>{
+    pkg=packagesData.find(p=>String(p.id)===btn.dataset.rates);
+    document.getElementById('rateTitle').textContent=pkg.name+' · Rp '+Number(pkg.price).toLocaleString('id-ID');
+    for(const input of inputs)input.value=values.get(pkg.id+'-'+input.dataset.agent)??'';
+    find.value=msg.textContent='';
+    filter();
+    modal.showModal();
+    document.getElementById('rateList').scrollTop=0;
+  };
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    const changes={};
+    for(const input of inputs){
+      const id=input.dataset.agent,value=input.value.trim();
+      if(value!==''&&!/^\d{1,12}$/.test(value)){
+        find.value='';filter();input.focus();msg.textContent='Gunakan rupiah bulat, misalnya 10000.';return;
+      }
+      if(value!==(values.get(pkg.id+'-'+id)??''))changes[id]=value;
+    }
+    if(!Object.keys(changes).length)return modal.close();
+    save.disabled=true;
+    const packageId=pkg.id;
+    try{
+      const response=await fetch('/admin/packages/'+packageId+'/commissions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:'<%= rateToken %>',changes})});
+      if(!response.headers.get('content-type')?.includes('application/json'))throw Error('Muat ulang halaman dan periksa akses.');
+      const result=await response.json();
+      if(!result.success)throw Error(result.error);
+      for(const [id,value] of Object.entries(changes))values.set(packageId+'-'+id,value);
+      if(pkg.id===packageId){msg.style.color='var(--success)';msg.textContent='Tersimpan';}
+    }catch(err){msg.style.color='var(--danger)';msg.textContent=err.message;}
+    finally{save.disabled=false;}
+  };
+  form.oninput=()=>{msg.textContent='';msg.style.color='';};
+})();
+</script>

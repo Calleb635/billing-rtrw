@@ -487,7 +487,7 @@
           <p class="sub"><%= company %></p>
         </div>
       </div>
-      <a href="/agent/logout" class="btn-logout"><i class="bi bi-box-arrow-right"></i></a>
+      <a href="/reseller/logout" class="btn-logout"><i class="bi bi-box-arrow-right"></i></a>
     </div>
   </div>
 
@@ -504,7 +504,7 @@
           <h6><i class="bi bi-receipt"></i> <%= t('agent.receipt_last', 'Struk Terakhir') %></h6>
           <div class="d-flex gap-2" style="align-items:center">
             <span class="pill"><i class="bi bi-clock"></i> <%= t('agent.new', 'Baru') %></span>
-            <form method="POST" action="/agent/receipt/clear" style="margin:0">
+            <form method="POST" action="/reseller/receipt/clear" style="margin:0">
               <button type="submit" class="btn-mini" style="text-decoration:none;display:inline-flex;align-items:center;gap:8px">
                 <i class="bi bi-x-lg"></i> Keluar
               </button>
@@ -524,7 +524,7 @@
             </table>
             <div class="d-flex gap-2 mt-3" style="flex-wrap:wrap">
               <% if (receipt.tx_id) { %>
-                <a class="btn-mini" href="/agent/print/tx/<%= receipt.tx_id %>" target="_blank" style="text-decoration:none;display:inline-flex;align-items:center;gap:8px">
+                <a class="btn-mini" href="/reseller/print/tx/<%= receipt.tx_id %>" target="_blank" style="text-decoration:none;display:inline-flex;align-items:center;gap:8px">
                   <i class="bi bi-printer"></i> <%= t('agent.print_thermal', 'Print Thermal') %>
                 </a>
               <% } %>
@@ -546,7 +546,7 @@
             </table>
             <div class="d-flex gap-2 mt-3" style="flex-wrap:wrap">
               <% if (receipt.tx_id) { %>
-                <a class="btn-mini" href="/agent/print/tx/<%= receipt.tx_id %>" target="_blank" style="text-decoration:none;display:inline-flex;align-items:center;gap:8px">
+                <a class="btn-mini" href="/reseller/print/tx/<%= receipt.tx_id %>" target="_blank" style="text-decoration:none;display:inline-flex;align-items:center;gap:8px">
                   <i class="bi bi-printer"></i> <%= t('agent.print_thermal', 'Print Thermal') %>
                 </a>
               <% } %>
@@ -615,7 +615,7 @@
         <% } %>
       </div>
       <div class="bd">
-        <form method="POST" action="/agent/topup/create" class="d-grid gap-3">
+        <form method="POST" action="/reseller/topup/create" class="d-grid gap-3">
           <input type="number" name="amount" class="form-control" min="10000" step="1000" placeholder="Nominal top-up (min Rp 10.000)" required>
           
           <% if (paymentChannels && paymentChannels.length > 0) { %>
@@ -693,7 +693,7 @@
               <h6 class="modal-title d-flex align-items-center gap-2" style="font-weight:700;font-size:15px;color:#f8fafc">
                 <i class="bi bi-qr-code-scan text-primary"></i> Pembayaran Deposit Saldo
               </h6>
-              <a href="/agent" class="btn-close btn-close-white" style="font-size:12px"></a>
+              <a href="/reseller" class="btn-close btn-close-white" style="font-size:12px"></a>
             </div>
             <div class="modal-body text-center" style="padding:24px 20px">
               <% if (topupQrImage) { %>
@@ -755,7 +755,7 @@
               </div>
             </div>
             <div class="modal-footer" style="border-top:1px solid rgba(255,255,255,0.08);padding:12px 20px">
-              <a href="/agent" class="btn btn-secondary w-100" style="border-radius:12px;font-size:13px">Tutup</a>
+              <a href="/reseller" class="btn btn-secondary w-100" style="border-radius:12px;font-size:13px">Tutup</a>
             </div>
           </div>
         </div>
@@ -766,13 +766,13 @@
           const topupId = <%= activeTopup.id %>;
           let interval = setInterval(async function() {
             try {
-              const resp = await fetch('/agent/topup/status/' + topupId);
+              const resp = await fetch('/reseller/topup/status/' + topupId);
               const json = await resp.json();
               if (json && json.success && json.status === 'paid') {
                 clearInterval(interval);
                 const credited = Number(json.totalAmount || json.amount || 0);
                 alert('✅ Pembayaran Berhasil Diterima!\nSaldo deposit Anda telah bertambah Rp ' + credited.toLocaleString('id-ID') + (json.uniqueCode > 0 ? ' (Termasuk Kode Unik +Rp ' + json.uniqueCode.toLocaleString('id-ID') + ')' : ''));
-                window.location.href = '/agent';
+                window.location.href = '/reseller';
               }
             } catch (_) {}
           }, 3000);
@@ -786,7 +786,7 @@
         <span class="pill"><i class="bi bi-search"></i> <%= t('agent.search', 'Cari') %></span>
       </div>
       <div class="bd">
-        <form method="GET" action="/agent" class="d-flex gap-2" style="align-items:stretch">
+        <form method="GET" action="/reseller" class="d-flex gap-2" style="align-items:stretch">
           <input type="text" name="q" class="form-control" value="<%= q || '' %>" placeholder="<%= t('agent.search_placeholder', 'No HP / PPPoE / Tag / ID') %>">
           <button class="btn-ghost" type="submit" style="min-width:84px"><i class="bi bi-search"></i></button>
         </form>
@@ -825,7 +825,7 @@
                   <tr><td>Alamat</td><td><%= inv.customer_address ? inv.customer_address : '-' %></td></tr>
                 </table>
 
-                <form method="POST" action="/agent/pay-invoice" class="mt-3">
+                <form method="POST" action="/reseller/pay-invoice" class="mt-3">
                   <input type="hidden" name="invoice_id" value="<%= inv.id %>">
                   <div class="d-grid gap-2">
                     <input type="text" name="note" class="form-control" placeholder="<%= t('agent.note_optional', 'Catatan (opsional)') %>" <%= isPaid ? 'disabled' : '' %>>
@@ -850,7 +850,7 @@
         <% if (!prices || prices.length === 0) { %>
           <div class="text-muted" style="color:var(--muted)!important;font-size:12px"><%= t('reseller.agent.no_voucher_profiles', 'Belum ada profile voucher untuk Reseller ini. Minta admin mengatur harga & profile.') %></div>
         <% } else { %>
-          <form method="POST" action="/agent/sell-voucher" class="d-grid gap-2" id="voucherForm">
+          <form method="POST" action="/reseller/sell-voucher" class="d-grid gap-2" id="voucherForm">
             <input type="hidden" name="price_id" id="priceIdInput" value="">
             <div class="vgrid" id="voucherGrid">
               <% prices.forEach(p => { 
@@ -1167,12 +1167,12 @@
                 <% if (tx.type === 'voucher_sale' || tx.type === 'invoice_payment' || tx.type === 'pulsa') { %>
                   <div class="tx-actions">
                     <% if (tx.type === 'voucher_sale' || tx.type === 'invoice_payment') { %>
-                      <a class="btn-mini" href="/agent/print/tx/<%= tx.id %>" target="_blank" style="text-decoration:none;display:inline-flex;align-items:center;gap:8px">
+                      <a class="btn-mini" href="/reseller/print/tx/<%= tx.id %>" target="_blank" style="text-decoration:none;display:inline-flex;align-items:center;gap:8px">
                         <i class="bi bi-printer"></i> <%= t('agent.print_thermal', 'Print Thermal') %>
                       </a>
                     <% } %>
                     <% if (tx.type === 'pulsa' && String(tx.digi_status || '').toLowerCase() === 'pending') { %>
-                      <form method="POST" action="/agent/pulsa/check" style="margin:0">
+                      <form method="POST" action="/reseller/pulsa/check" style="margin:0">
                         <input type="hidden" name="tx_id" value="<%= tx.id %>">
                         <button type="submit" class="btn-mini" style="display:inline-flex;align-items:center;gap:8px">
                           <i class="bi bi-arrow-repeat"></i> Cek Status
@@ -1661,7 +1661,7 @@
           lastOrderContext.target = target;
 
           try {
-            const res = await fetch('/agent/api/pulsa/order', {
+            const res = await fetch('/reseller/api/pulsa/order', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ sku, target, sell_price: sellPrice, buyer_phone: buyerPhone })
