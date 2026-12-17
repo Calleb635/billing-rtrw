@@ -29,6 +29,7 @@ jobs:
           export ACTIVATE=true
           export BILLING_SIGNING_PASSWORD="$(openssl rand -hex 32)"
           git init --bare "$RUNNER_TEMP/test.git"
+          git -C "$RUNNER_TEMP/test.git" config receive.shallowUpdate true
           git remote set-url origin "$RUNNER_TEMP/test.git"
           git remote set-url --push origin "$RUNNER_TEMP/test.git"
           base=$(git rev-parse HEAD)
