@@ -57,10 +57,17 @@ module.exports=async function testMap(page,api,visit){
     assert(await labels.evaluateAll((els,on)=>els.every(el=>(getComputedStyle(el).display!=='none')===on),on));
     assert.equal(await page.locator('#map .net-pin:visible').count(),4);
   }
+  // Wait for the map's deferred initial fit and Leaflet popup transitions.
+  await page.waitForFunction(()=>performance.now()>1100);
   for(const point of sample.points){
-    await page.evaluate(xy=>map.setView(xy,16,{animate:false}),point.xy);
+    await page.waitForSelector('#map [data-net-detail]',{state:'detached',timeout:3000});
+    await page.evaluate(xy=>{map.stop();map.setView(xy,16,{animate:false});},point.xy);
     await page.locator('#map .odp-marker-node').filter({hasText:point.name}).click({timeout:5000});
-    const actions=page.locator('#map .leaflet-popup .popup-actions');
+    const actions=page.locator('#map .popup-actions');
+    await page.locator('#map [data-net-detail]').waitFor({state:'visible',timeout:3000}).catch(async err=>{
+      console.log(point.name,await page.locator('#map .leaflet-popup-pane').innerText());
+      throw err;
+    });
     assert.equal(await actions.locator('[data-edit],[data-odp-id]').count(),1);
     await actions.locator('[data-net-detail]').click({timeout:5000});
     const detail=await page.locator('#net-body').innerText({timeout:4000});
@@ -70,8 +77,9 @@ module.exports=async function testMap(page,api,visit){
     if(point.kind==='odp')assert.match(detail,/1:8 · Sisa 7 port[^]*Jalur 1/);
     await page.locator('#net-close').click();
   }
+  await page.waitForSelector('#map [data-net-detail]',{state:'detached',timeout:3000});
   await page.evaluate(()=>window.focusNetwork('l'+JSON.parse(document.getElementById('net-data').textContent).fibers[0].id));
-  await page.locator('#map .leaflet-popup [data-net-detail]').click({timeout:5000});
+  await page.locator('#map [data-net-detail]').click({timeout:5000});
   assert.match(await page.locator('#net-body').innerText(),/Jalur 1[^]*3 titik/);
   await page.locator('#net-close').click();
   console.log('PASS map details, splitter usage, Fiberline and global label switch');
