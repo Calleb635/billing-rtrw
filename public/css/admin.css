@@ -751,3 +751,35 @@ html[data-theme="light"] code {
   }
   @media (prefers-reduced-motion:reduce) { .page .sc:hover {transform:none} }
 }
+
+@media screen {
+  .network-admin :is(.msc,.map-toolbar,.data-tabs-panel,.stat-card-v2,.olt-selector-container,.onu-main-card,.system-info-bar){
+    border:1px solid var(--border);border-radius:16px;box-shadow:var(--depth);background-color:var(--bg2);color:var(--text)
+  }
+  .network-admin :is(.msc,.stat-card-v2){background-image:linear-gradient(116deg,var(--pdim),transparent 78%);font-variant-numeric:tabular-nums}
+  .network-admin :is(.table-search-input,.custom-select-v2,.map-search-input){background:var(--bg3);color:var(--text);border-color:var(--border)}
+  .network-admin :is(.onu-table-v2,.data-table){background:var(--bg2);color:var(--text);font-variant-numeric:tabular-nums}
+  .network-admin :is(.onu-table-v2,.data-table) th{background:var(--bg3);color:var(--muted);letter-spacing:.055em;font-size:11px}
+  .network-admin :is(.onu-table-v2,.data-table) tbody tr:hover td{background:var(--pdim)}
+  .network-admin .onu-main-card .card-header{background:linear-gradient(100deg,var(--pdim),transparent);color:var(--text);flex-wrap:wrap;gap:10px}
+  .network-admin :is(.table-responsive,.table-wrap){overflow-x:auto}
+  .network-admin :is(.olt-dashboard,.data-tabs-panel,.onu-main-card,.page){min-width:0}
+  .network-admin .custom-select-v2{min-width:min(230px,100%);max-width:100%}
+  .network-admin .pill-online{background:var(--sdim);color:var(--success)}
+  .network-admin .pill-offline{background:var(--ddim);color:var(--danger)}
+  .network-admin .loading-overlay{background:color-mix(in srgb,var(--bg2) 82%,transparent)}
+  html[data-theme="light"],html.light-theme,body.light-theme {
+    --bg:#f1f5fc;--bg2:#fff;--bg3:#edf3fc;--border:#183c681c;--text:#112644;--muted:#516985;
+    --primary:#1559b2;--aqua:#007970;--pdim:#176ada11;--depth:0 4px 8px #19396304,0 14px 34px #1939630a;
+  }
+  html[data-theme="light"] .mw{background:radial-gradient(ellipse at 95% 0,#ceefef77,transparent 42%),linear-gradient(135deg,#eaf1fc,#f6f8fd) !important}
+  html[data-theme="light"] .mw .page{background:transparent!important;color:var(--text)!important}
+  html[data-theme="light"] .sidebar{background:linear-gradient(165deg,#f8fbff,#fff 37%,#f4f9fd)!important;box-shadow:6px 0 28px #2a456208}
+  html[data-theme="light"] .sidebar .sb-item.active{background:linear-gradient(110deg,#dcecff,#e0f7f3)!important;color:#114b99!important;border-left-color:#028d81}
+  html[data-theme="light"] .mw .topbar{background:#ffffffda!important;border-color:var(--border)!important}
+  html[data-theme="light"] .page :is(.sc,.card,.stat-card-v2,.msc,.onu-main-card,.data-tabs-panel){border-color:var(--border)!important;box-shadow:var(--depth)}
+  html[data-theme="light"] .page :is(.card-hd,.card-header){background-image:linear-gradient(105deg,#eaf3ff,#f8fcff 55%,#f2fbf9)}
+  html[data-theme="light"] .page :is(.dtbl,.data-table,.onu-table-v2) th{background:#edf4fc!important;color:#36577a!important}
+  html[data-theme="light"] .page :is(.dtbl,.data-table,.onu-table-v2) tr:hover td{background-color:#f0f8ff!important}
+  html[data-theme="light"] .page :is(input,select,textarea):focus{border-color:#3780d5!important;box-shadow:0 0 0 3px #1988ff18}
+}

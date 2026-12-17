@@ -5,12 +5,14 @@
 </div>
 <div class="table-wrap">
 <table class="data-table">
-<thead><tr><th>Nama</th><th>Lokasi</th><th>Jalur keluar</th><% if(kind==='odc'){ %><th>Splitter</th><% } %><th>Aksi</th></tr></thead>
+<thead><tr><th>Nama</th><th>Koordinat GPS</th><th>Jalur keluar</th><% if(kind==='odc'){ %><th>Splitter</th><% } %><th>Aksi</th></tr></thead>
 <tbody>
 <% for(const node of rows){ %>
 <tr>
   <td><strong><%= node.name %></strong><div><%= node.note %></div></td>
-  <td><%= node.xy.join(', ') %></td>
+  <td><a class="gps-link" target="_blank" rel="noopener noreferrer" title="Buka di Google Maps"
+    href="https://www.google.com/maps/search/?api=1&amp;query=<%= encodeURIComponent(node.xy.join(',')) %>">
+    <i class="bi bi-geo-alt"></i> <%= node.xy.map(n=>Number(n).toFixed(7)).join(', ') %> <i class="bi bi-box-arrow-up-right"></i></a></td>
   <td><%= network.fibers.filter(l=>l.src===node.key).map(l=>l.name).join(', ')||'—' %></td>
   <% if(kind==='odc'){ %><td><span class="net-ports"><%= portLabel(node.capacity,node.used) %></span></td><% } %>
   <td><div class="net-actions"><button class="btn btn-g btn-sm" data-focus="<%= node.key %>">Lokasi</button>

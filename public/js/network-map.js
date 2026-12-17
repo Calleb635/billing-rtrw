@@ -57,7 +57,7 @@
   function mini(xy){
     if(!hasMap){$('net-preview').textContent='Peta belum termuat. Masukkan koordinat secara manual.';return null;}
     preview=L.map('net-preview').setView(xy||map.getCenter(),xy?17:map.getZoom());
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(preview);
+    addNetworkBaseLayers(preview);
     return preview;
   }
   async function send(data){
@@ -86,11 +86,22 @@
       '<label>Keterangan<textarea class="fc" name="note" maxlength="1000">'+esc(p.note)+'</textarea></label>',
       fd=>send({points:[{key:p.key,kind,name:fd.get('name'),capacity:fd.get('capacity'),xy:[fd.get('xy0'),fd.get('xy1')],note:fd.get('note')}]}));
     if(!mini(p.xy)) return;
-    let pin=p.xy?L.marker(p.xy).addTo(preview):null;
-    preview.on('click',e=>{
-      if(pin)pin.remove();pin=L.marker(e.latlng).addTo(preview);
-      form.elements.xy0.value=e.latlng.lat.toFixed(7);form.elements.xy1.value=e.latlng.lng.toFixed(7);
-    });
+    const pin=L.marker(p.xy||preview.getCenter(),{draggable:true}).addTo(preview);
+    function locate({lat,lng}){
+      const lon=L.latLng(lat,lng).wrap().lng;
+      pin.setLatLng([lat,lon]);
+      form.elements.xy0.value=lat.toFixed(7);
+      form.elements.xy1.value=lon.toFixed(7);
+    }
+    if(!p.xy)locate(pin.getLatLng());
+    preview.on('click',e=>locate(e.latlng));
+    pin.on('dragend',()=>locate(pin.getLatLng()));
+    for(const input of [form.elements.xy0,form.elements.xy1]) input.onchange=()=>{
+      const xy=[form.elements.xy0.valueAsNumber,form.elements.xy1.valueAsNumber];
+      if(Math.abs(xy[0])<=90 && Math.abs(xy[1])<=180) {
+        pin.setLatLng(xy);preview.panTo(xy);
+      }
+    };
   }
   function routeName(l){
     return l.src?esc(lookup.get(l.src)?.name)+' → '+esc(lookup.get(l.dst)?.name):'Jalur bebas';
@@ -99,34 +110,98 @@
     open('Fiberline',fibers.map(l=>'<div class="net-row"><strong>'+esc(l.name)+'</strong> · '+routeName(l)+
       '<div class="net-actions">'+button('Lokasi','focus','l'+l.id)+(token?button('Edit','line',l.id)+button('Hapus','remove','l'+l.id):'')+'</div></div>').join('')||'Belum ada Fiberline.',null);
   }
+  let stopLine=null;
   function editLine(line={}){
+    if(!hasMap)return alert('Peta belum siap. Muat ulang halaman.');
+    if(stopLine)return $('fiber-tools').scrollIntoView({block:'start'});
+    dialog.close();
+    map.closePopup();
+    const panel=$('fiber-tools');
+    const canvas=map.getContainer();
     function select(field,label){
       return '<label>'+label+'<select class="fs" name="'+field+'"><option value="">Jalur bebas</option>'+points.filter(p=>field==='dst'||!['customer','odp'].includes(p.kind)).map(p=>
         '<option value="'+p.key+'" '+(line[field]===p.key?'selected':'')+'>'+names[p.kind]+' · '+esc(p.name)+(field==='src'&&p.capacity?' · Sisa '+Math.max(0,p.capacity-p.used):'')+'</option>').join('')+'</select></label>';
     }
     let bends=line.src?line.path.slice(1,-1):[...(line.path||[])];
-    const src=()=>lookup.get(form.elements.src.value),dst=()=>lookup.get(form.elements.dst.value);
-    const path=()=>[src()?.xy,...bends,dst()?.xy].filter(Boolean);
-    open('Fiberline',nameField(line.name)+select('src','Dari')+select('dst','Ke')+
-      '<p>Pilih kedua ujung. Klik peta untuk menambah belokan. Jalur bebas perlu minimal dua titik dan tidak memakai port.</p><div id="net-preview"></div>'+
-      '<div class="net-actions"><button type="button" class="btn btn-g" id="net-undo">Urungkan titik</button><button type="button" class="btn btn-g" id="net-clear">Bersihkan</button></div>',
-      fd=>send({fibers:[{id:line.id,name:fd.get('name'),src:src()?.key,dst:dst()?.key,path:path()}]}));
-    if(!mini())return;
-    let drawing=L.layerGroup().addTo(preview);
-    function render(fit){
-      drawing.clearLayers();
+    panel.innerHTML='<div class="fiber-fields">'+nameField(line.name)+select('src','Dari')+select('dst','Ke')+'</div>'+
+      '<div class="net-actions"><button type="button" class="btn btn-g btn-sm" id="net-undo">Urungkan titik</button>'+
+      '<button type="button" class="btn btn-g btn-sm" id="net-clear">Bersihkan</button><output id="fiber-length"></output>'+
+      '<button type="button" class="btn btn-g btn-sm" id="fiber-stop">Batal</button><button type="submit" class="btn btn-p btn-sm">Simpan jalur</button></div>'+
+      '<p>Pilih dua marker atau gambar bebas. Klik peta untuk menambah titik, geser bulatan untuk mengoreksi.</p><div role="alert" id="fiber-alert"></div>';
+    panel.hidden=false;
+    $('net-tools').hidden=true;
+    canvas.classList.add('fiber-drawing');
+    const {src,dst}=panel.elements;
+    const path=()=>[lookup.get(src.value)?.xy,...bends,lookup.get(dst.value)?.xy].filter(Boolean);
+    const drawing=L.layerGroup().addTo(map);
+    const error=$('fiber-alert');
+    const undo=[];
+    function remember(){undo.push({src:src.value,dst:dst.value,bends:[...bends]});if(undo.length>60)undo.shift();}
+    function render(fit=false){
+      drawing.clearLayers();error.textContent='';
       const coords=path();
-      for(const p of [src(),dst()].filter(Boolean)) L.marker(p.xy).bindTooltip(esc(p.name)).addTo(drawing);
-      if(coords.length) {
-        const stroke=L.polyline(coords,{color:'#008579',weight:4}).addTo(drawing);
-        if(fit)preview.fitBounds(stroke.getBounds(),{maxZoom:17,padding:[24,24]});
+      const stroke=L.polyline(coords,{color:'#ffc531',weight:5,interactive:false,className:'fiber-draft'}).addTo(drawing);
+      let meters=0;
+      for(let i=1;i<coords.length;i++)meters+=map.distance(coords[i-1],coords[i]);
+      $('fiber-length').textContent=coords.length+' titik · '+(meters>=1000?(meters/1000).toFixed(2)+' km':Math.round(meters)+' m');
+      for(const field of [src,dst]){
+        const point=lookup.get(field.value);
+        if(point)L.circleMarker(point.xy,{radius:20,weight:3,color:'#ffca40',fill:false,interactive:false}).addTo(drawing);
       }
+      bends.forEach((xy,i)=>{
+        const pin=L.marker(xy,{draggable:true,icon:L.divIcon({className:'fiber-handle',iconSize:[15,15]}),zIndexOffset:900}).addTo(drawing);
+        pin.on('dragstart',remember);
+        pin.on('drag',()=>{const v=pin.getLatLng().wrap();bends[i]=[v.lat,v.lng];stroke.setLatLngs(path());});
+        pin.on('dragend',()=>render());
+      });
+      if(fit && coords.length>1)map.fitBounds(stroke.getBounds(),{maxZoom:18,padding:[32,32]});
+      else if(fit && coords.length)map.panTo(coords[0]);
     }
-    form.elements.src.onchange=form.elements.dst.onchange=()=>render(true);
-    preview.on('click',e=>{bends.push([e.latlng.lat,e.latlng.lng]);render(false);});
-    $('net-undo').onclick=()=>{bends.pop();render(false);};
-    $('net-clear').onclick=()=>{bends=[];render(false);};
-    render(true);
+    function place(e){
+      const ll=e.latlng.wrap();remember();bends.push([ll.lat,ll.lng]);render();
+    }
+    function choose(e){
+      const el=e.target.closest('.leaflet-marker-icon');
+      if(!el || el.classList.contains('fiber-handle'))return;
+      e.stopPropagation();
+      const point=points.find(p=>(p.kind==='odp'?odpMap[p.key.slice(1)]?.marker:layers.get(p.key))?.getElement()===el);
+      if(!point){error.textContent='Untuk pelanggan billing, gunakan Gambar Jalur pada marker pelanggan.';return;}
+      if(!src.value && ['customer','odp'].includes(point.kind)){error.textContent='Pilih Server, POP, Closure atau ODC sebagai titik awal.';return;}
+      if(src.value===point.key){error.textContent='Pilih titik akhir yang berbeda.';return;}
+      remember();
+      if(!src.value)src.value=point.key;else dst.value=point.key;
+      render();
+    }
+    function escape(e){if(e.key==='Escape' && !dialog.open)stopLine?.();}
+    stopLine=()=>{
+      map.off('click',place);canvas.removeEventListener('click',choose,true);
+      document.removeEventListener('keydown',escape);
+      canvas.classList.remove('fiber-drawing');
+      drawing.remove();panel.hidden=true;panel.replaceChildren();panel.onsubmit=null;
+      $('net-tools').hidden=false;stopLine=null;
+    };
+    $('fiber-stop').onclick=stopLine;
+    $('net-clear').onclick=()=>{remember();bends=[];src.value=dst.value='';render();};
+    $('net-undo').onclick=()=>{
+      const old=undo.pop();
+      if(old){src.value=old.src;dst.value=old.dst;bends=old.bends;}else bends.pop();
+      render();
+    };
+    src.onchange=dst.onchange=()=>render(true);
+    map.on('click',place);canvas.addEventListener('click',choose,true);
+    document.addEventListener('keydown',escape);
+    panel.onsubmit=async e=>{
+      e.preventDefault();
+      if(Boolean(src.value)!==Boolean(dst.value))return error.textContent='Pilih kedua ujung atau gunakan jalur bebas.';
+      if(path().length<2 || !path().some(x=>map.distance(x,path()[0])>0))return error.textContent='Pilih minimal dua titik berbeda.';
+      const button=panel.querySelector('[type=submit]');
+      if(button.disabled)return;
+      button.disabled=true;
+      try{await send({fibers:[{id:line.id,name:panel.elements.namedItem('name').value,src:src.value,dst:dst.value,path:path()}]});}
+      catch(err){error.textContent=err.message;button.disabled=false;}
+    };
+    panel.scrollIntoView({block:'start'});
+    map.invalidateSize();render(true);
   }
   document.addEventListener('click',async e=>{
     const b=e.target.closest('button'); if(!b)return;

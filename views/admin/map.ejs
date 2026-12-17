@@ -9,23 +9,23 @@
   <script src="<%= leafletBase %>/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <style>
     /* Main Layout & Map */
-    #map { height: calc(100vh - 270px); min-height: 480px; border-radius: 12px; margin-top: 10px; z-index: 1; background: #e2e8f0; border: 1px solid #cbd5e1; box-shadow: 0 4px 16px rgba(0,0,0,0.06); }
+    #map { height: calc(100vh - 270px); min-height: 480px; border-radius: 12px; margin-top: 10px; z-index: 1; background: var(--bg3); border: 1px solid var(--border); box-shadow: 0 4px 16px rgba(0,0,0,0.06); }
     
     /* Stats Cards on Map */
     .map-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 12px; }
-    .msc { padding: 12px 14px; border-radius: 12px; background: white; border: 1px solid #e2e8f0; display: flex; align-items: center; gap: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); }
+    .msc { padding: 12px 14px; border-radius: 12px; background: var(--bg2); border: 1px solid var(--border); display: flex; align-items: center; gap: 12px; box-shadow: 0 2px 4px rgba(0,0,0,0.04); }
     .msc-icon { width: 42px; height: 42px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
     .msc-p { background: #eff6ff; color: #3b82f6; }
     .msc-s { background: #f0fdf4; color: #10b981; }
     .msc-d { background: #fef2f2; color: #ef4444; }
     .msc-w { background: #fff7ed; color: #f59e0b; }
-    .msc-info .val { font-size: 20px; font-weight: 800; line-height: 1.2; color: #0f172a; }
-    .msc-info .lbl { font-size: 11px; color: #64748b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; }
+    .msc-info .val { font-size: 20px; font-weight: 800; line-height: 1.2; color: var(--text); }
+    .msc-info .lbl { font-size: 11px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.3px; }
 
     /* Map Search & Control Toolbar */
     .map-toolbar {
-      background: white;
-      border: 1px solid #cbd5e1;
+      background: var(--bg2);
+      border: 1px solid var(--border);
       border-radius: 14px;
       padding: 10px 14px;
       box-shadow: 0 4px 12px rgba(0,0,0,0.05);
@@ -48,17 +48,17 @@
       padding: 9px 36px 9px 38px;
       border-radius: 10px;
       border: 1.5px solid #cbd5e1;
-      background: #f8fafc;
+      background: var(--bg3);
       font-weight: 600;
       font-size: 13px;
-      color: #0f172a;
+      color: var(--text);
       outline: none;
       transition: all 0.2s ease;
       box-sizing: border-box;
     }
     .map-search-input:focus {
       border-color: #3b82f6;
-      background: #ffffff;
+      background: var(--bg2);
       box-shadow: 0 0 0 3px rgba(59,130,246,0.18);
     }
     .map-search-icon {
@@ -66,7 +66,7 @@
       left: 12px;
       top: 50%;
       transform: translateY(-50%);
-      color: #64748b;
+      color: var(--muted);
       font-size: 15px;
       pointer-events: none;
     }
@@ -77,7 +77,7 @@
       transform: translateY(-50%);
       background: transparent;
       border: none;
-      color: #94a3b8;
+      color: var(--muted);
       font-size: 16px;
       cursor: pointer;
       display: none;
@@ -92,8 +92,8 @@
       top: calc(100% + 6px);
       left: 0;
       right: 0;
-      background: #ffffff;
-      border: 1px solid #cbd5e1;
+      background: var(--bg2);
+      border: 1px solid var(--border);
       border-radius: 12px;
       box-shadow: 0 10px 25px rgba(0,0,0,0.15);
       max-height: 380px;
@@ -104,11 +104,11 @@
     .map-search-dropdown.active { display: block; }
     .ms-header {
       padding: 8px 12px;
-      background: #f8fafc;
-      border-bottom: 1px solid #e2e8f0;
+      background: var(--bg3);
+      border-bottom: 1px solid var(--border);
       font-size: 11px;
       font-weight: 800;
-      color: #64748b;
+      color: var(--muted);
       text-transform: uppercase;
       letter-spacing: 0.5px;
       display: flex;
@@ -116,7 +116,7 @@
     }
     .ms-item {
       padding: 10px 12px;
-      border-bottom: 1px solid #f1f5f9;
+      border-bottom: 1px solid var(--border);
       cursor: pointer;
       display: flex;
       align-items: center;
@@ -144,7 +144,7 @@
     .ms-item-name {
       font-weight: 800;
       font-size: 13px;
-      color: #0f172a;
+      color: var(--text);
       display: flex;
       align-items: center;
       gap: 6px;
@@ -154,11 +154,11 @@
       padding: 0 2px;
       border-radius: 2px;
       font-weight: 900;
-      color: #0f172a;
+      color: var(--text);
     }
     .ms-item-meta {
       font-size: 11.5px;
-      color: #64748b;
+      color: var(--muted);
       font-weight: 600;
       margin-top: 2px;
       white-space: nowrap;
@@ -179,7 +179,7 @@
     .ms-empty {
       padding: 18px 14px;
       text-align: center;
-      color: #64748b;
+      color: var(--muted);
       font-size: 12.5px;
       font-weight: 600;
     }
@@ -194,11 +194,11 @@
     .map-pill-btn {
       padding: 6px 12px;
       border-radius: 8px;
-      border: 1px solid #cbd5e1;
-      background: #f8fafc;
+      border: 1px solid var(--border);
+      background: var(--bg3);
       font-size: 12px;
       font-weight: 700;
-      color: #334155;
+      color: var(--text);
       cursor: pointer;
       display: inline-flex;
       align-items: center;
@@ -206,7 +206,7 @@
       transition: all 0.15s ease;
       user-select: none;
     }
-    .map-pill-btn:hover { background: #f1f5f9; border-color: #94a3b8; }
+    .map-pill-btn:hover { background: var(--bg3); border-color: var(--muted); }
     .map-pill-btn.active {
       background: #2563eb;
       border-color: #2563eb;
@@ -366,25 +366,25 @@
     /* Popups */
     .cust-popup { width: 300px; max-width: 300px; box-sizing: border-box; }
     .cp-head { display: flex; align-items: center; gap: 10px; padding: 6px 0 10px; border-bottom: 1px solid rgba(148, 163, 184, 0.35); }
-    .cp-avatar { width: 38px; height: 38px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 18px; background: linear-gradient(135deg, rgba(59,130,246,0.18), rgba(6,182,212,0.18)); color: #0f172a; border: 1px solid rgba(148, 163, 184, 0.35); }
+    .cp-avatar { width: 38px; height: 38px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 18px; background: linear-gradient(135deg, rgba(59,130,246,0.18), rgba(6,182,212,0.18)); color: var(--text); border: 1px solid rgba(148, 163, 184, 0.35); }
     .cp-title { min-width: 0; flex: 1; }
-    .cp-name { font-weight: 900; font-size: 14px; color: #0f172a; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cp-name { font-weight: 900; font-size: 14px; color: var(--text); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .cp-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-    .cp-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 999px; font-weight: 800; font-size: 11px; line-height: 1; border: 1px solid rgba(148, 163, 184, 0.35); background: rgba(255,255,255,0.9); color: #0f172a; }
+    .cp-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 999px; font-weight: 800; font-size: 11px; line-height: 1; border: 1px solid rgba(148, 163, 184, 0.35); background: var(--bg3); color: var(--text); }
     .cp-chip i { font-size: 12px; opacity: 0.9; }
-    .cp-chip-active { background: rgba(16,185,129,0.12); border-color: rgba(16,185,129,0.25); color: #065f46; }
-    .cp-chip-suspended { background: rgba(239,68,68,0.12); border-color: rgba(239,68,68,0.25); color: #7f1d1d; }
+    .cp-chip-active { background: rgba(16,185,129,0.12); border-color: rgba(16,185,129,0.25); color: var(--success); }
+    .cp-chip-suspended { background: rgba(239,68,68,0.12); border-color: rgba(239,68,68,0.25); color: var(--danger); }
     .cp-meta { display: grid; grid-template-columns: 1fr; gap: 6px; padding-top: 10px; }
-    .cp-meta-item { display: flex; gap: 8px; align-items: flex-start; color: #334155; font-size: 12px; }
-    .cp-meta-item i { margin-top: 2px; color: #64748b; font-size: 13px; }
+    .cp-meta-item { display: flex; gap: 8px; align-items: flex-start; color: var(--text); font-size: 12px; }
+    .cp-meta-item i { margin-top: 2px; color: var(--muted); font-size: 13px; }
     .cp-meta-item span { overflow: hidden; text-overflow: ellipsis; }
     .cp-traffic { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(148, 163, 184, 0.35); }
-    .cp-traffic-head { display: flex; align-items: center; gap: 8px; font-weight: 900; font-size: 12px; color: #0f172a; margin-bottom: 8px; }
+    .cp-traffic-head { display: flex; align-items: center; gap: 8px; font-weight: 900; font-size: 12px; color: var(--text); margin-bottom: 8px; }
     .cp-traffic-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-    .cp-chart { position: relative; border-radius: 12px; padding: 8px; border: 1px solid rgba(148, 163, 184, 0.35); background: linear-gradient(180deg, rgba(248,250,252,0.95), rgba(255,255,255,0.95)); overflow: hidden; box-sizing: border-box; min-width: 0; }
-    .cp-chart-label { display: flex; align-items: center; gap: 6px; font-weight: 900; font-size: 11px; color: #0f172a; margin-bottom: 4px; }
+    .cp-chart { position: relative; border-radius: 12px; padding: 8px; border: 1px solid rgba(148, 163, 184, 0.35); background: var(--bg3); overflow: hidden; box-sizing: border-box; min-width: 0; }
+    .cp-chart-label { display: flex; align-items: center; gap: 6px; font-weight: 900; font-size: 11px; color: var(--text); margin-bottom: 4px; }
     .cp-spark { width: 100%; height: 60px; display: block; }
-    .cp-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 12px; color: #64748b; background: rgba(255,255,255,0.75); backdrop-filter: blur(2px); opacity: 0; pointer-events: none; }
+    .cp-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 12px; color: var(--muted); background: var(--bg3); backdrop-filter: blur(2px); opacity: 0; pointer-events: none; }
     .cp-overlay.on { opacity: 1; }
     .popup-actions { margin-top: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
     .btn-wa { background: #25D366; border: 1px solid #25D366; color: #0b1220 !important; font-weight: 800; }
@@ -401,8 +401,8 @@
 
     /* Tabbed Data Panel (ONU & ODP) */
     .data-tabs-panel {
-      background: white;
-      border: 1px solid #e2e8f0;
+      background: var(--bg2);
+      border: 1px solid var(--border);
       border-radius: 14px;
       box-shadow: 0 2px 8px rgba(0,0,0,0.05);
       margin-top: 16px;
@@ -411,8 +411,8 @@
     }
     .data-tabs-nav {
       display: flex;
-      border-bottom: 1px solid #e2e8f0;
-      background: #f8fafc;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg3);
       padding: 6px 10px 0 10px;
       gap: 6px;
     }
@@ -423,7 +423,7 @@
       border-top-left-radius: 10px;
       border-top-right-radius: 10px;
       background: transparent;
-      color: #64748b;
+      color: var(--muted);
       font-weight: 800;
       font-size: 13px;
       cursor: pointer;
@@ -432,16 +432,16 @@
       gap: 8px;
       transition: all 0.15s ease;
     }
-    .tab-btn:hover { color: #0f172a; background: rgba(255,255,255,0.6); }
+    .tab-btn:hover { color: var(--text); background: var(--bg3); }
     .tab-btn.active {
-      background: white;
+      background: var(--bg2);
       color: #2563eb;
-      border-color: #e2e8f0;
+      border-color: var(--border);
       box-shadow: 0 -2px 6px rgba(0,0,0,0.02);
     }
     .tab-badge {
-      background: #e2e8f0;
-      color: #475569;
+      background: var(--bg3);
+      color: var(--text);
       font-size: 11px;
       padding: 2px 7px;
       border-radius: 999px;
@@ -468,8 +468,8 @@
     .table-search-input {
       padding: 8px 12px;
       border-radius: 8px;
-      border: 1px solid #cbd5e1;
-      background: #f8fafc;
+      border: 1px solid var(--border);
+      background: var(--bg3);
       font-size: 12.5px;
       font-weight: 600;
       outline: none;
@@ -477,13 +477,13 @@
     }
     .table-search-input:focus {
       border-color: #3b82f6;
-      background: white;
+      background: var(--bg2);
       box-shadow: 0 0 0 3px rgba(59,130,246,0.15);
     }
     .table-wrap {
       max-height: 320px;
       overflow-y: auto;
-      border: 1px solid #eef2f7;
+      border: 1px solid var(--border);
       border-radius: 10px;
     }
     .data-table {
@@ -492,7 +492,7 @@
     }
     .data-table th, .data-table td {
       padding: 10px 12px;
-      border-bottom: 1px solid #eef2f7;
+      border-bottom: 1px solid var(--border);
       vertical-align: middle;
       font-size: 12.5px;
     }
@@ -500,15 +500,15 @@
       font-size: 11px;
       text-transform: uppercase;
       letter-spacing: 0.3px;
-      color: #64748b;
+      color: var(--muted);
       font-weight: 800;
       position: sticky;
       top: 0;
-      background: #f8fafc;
+      background: var(--bg3);
       z-index: 2;
     }
     .data-table tr:hover td {
-      background: #f8fafc;
+      background: var(--bg3);
     }
 
     /* Editable Handles Visibility */
@@ -541,13 +541,13 @@
     }
 
     /* Modal Picker Maps */
-    #picker-map, #edit-picker-map { height: 250px; border-radius: 8px; margin-bottom: 15px; border: 1px solid #cbd5e1; z-index: 1; }
-    #cable-drawing-map { height: 450px; border-radius: 8px; border: 1px solid #cbd5e1; z-index: 1; background: #e5e7eb; }
+    #picker-map, #edit-picker-map { height: 250px; border-radius: 8px; margin-bottom: 15px; border: 1px solid var(--border); z-index: 1; }
+    #cable-drawing-map { height: 450px; border-radius: 8px; border: 1px solid var(--border); z-index: 1; background: #e5e7eb; }
     .picker-icon-odp { color: #f59e0b; font-size: 24px; filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3)); display: block; width: 24px; height: 24px; text-align: center; line-height: 24px; }
   </style>
 <link rel="stylesheet" href="/css/network-map.css">
 </head>
-<body>
+<body class="network-admin">
 <%- include('partials/sidebar', { activePage: 'map', company }) %>
 
 <div class="mw">
@@ -616,7 +616,7 @@
         <div id="mapSearchDropdown" class="map-search-dropdown">
           <div class="ms-header">
             <span id="msHeaderCount">Hasil Pencarian</span>
-            <span><kbd style="background:#e2e8f0; padding:1px 4px; border-radius:4px; font-size:10px;">ESC</kbd> tutup</span>
+            <span><kbd style="background:var(--bg3); padding:1px 4px; border-radius:4px; font-size:10px;">ESC</kbd> tutup</span>
           </div>
           <div id="msResultsList"></div>
         </div>
@@ -722,13 +722,13 @@
                     data-hasgps="<%= hasGps ? '1' : '0' %>"
                   >
                     <td>
-                      <div style="font-weight: 800; color: #0f172a;"><%= c.name %></div>
-                      <div style="font-size: 11px; color: #64748b;"><i class="bi bi-telephone"></i> <%= c.phone || '-' %></div>
+                      <div style="font-weight: 800; color: var(--text);"><%= c.name %></div>
+                      <div style="font-size: 11px; color: var(--muted);"><i class="bi bi-telephone"></i> <%= c.phone || '-' %></div>
                     </td>
                     <td>
                       <div style="font-weight: 700; font-family: monospace; font-size: 12px; color: #2563eb;"><%= c.pppoe_username || '-' %></div>
                       <% if (c.genieacs_tag) { %>
-                        <div style="font-size: 11px; color: #64748b;"><i class="bi bi-tag"></i> <%= c.genieacs_tag %></div>
+                        <div style="font-size: 11px; color: var(--muted);"><i class="bi bi-tag"></i> <%= c.genieacs_tag %></div>
                       <% } %>
                     </td>
                     <td>
@@ -747,7 +747,7 @@
                     </td>
                     <td>
                       <% if (hasGps) { %>
-                        <span style="font-size: 11.5px; font-family: monospace; color: #334155; font-weight: 700;">
+                        <span style="font-size: 11.5px; font-family: monospace; color: var(--text); font-weight: 700;">
                           <%= Number(c.lat).toFixed(5) %>, <%= Number(c.lng).toFixed(5) %>
                         </span>
                       <% } else { %>
@@ -768,7 +768,7 @@
                   </tr>
                 <% }) %>
               <% } else { %>
-                <tr><td colspan="6" style="padding: 16px; text-align: center; color: #64748b;">Belum ada data pelanggan.</td></tr>
+                <tr><td colspan="6" style="padding: 16px; text-align: center; color: var(--muted);">Belum ada data pelanggan.</td></tr>
               <% } %>
             </tbody>
           </table>
@@ -796,15 +796,15 @@
                 <% odps.forEach(o => { %>
                   <tr data-name="<%= String(o.name || '').toLowerCase() %>" data-desc="<%= String(o.description || '').toLowerCase() %>">
                     <td>
-                      <div style="font-weight: 800; color: #0f172a;"><i class="bi bi-box-seam-fill text-warning me-1"></i> <%= o.name %></div>
+                      <div style="font-weight: 800; color: var(--text);"><i class="bi bi-box-seam-fill text-warning me-1"></i> <%= o.name %></div>
                     </td>
                     <td><div class="net-ports"><%= portLabel(o.port_capacity,o.used) %></div>
                       <meter value="<%= o.used %>" max="<%= o.port_capacity %>"></meter> <%= o.used %> terpakai</td>
                     <td>
-                      <div style="font-size: 12px; color: #64748b;"><%= o.description || '-' %></div>
+                      <div style="font-size: 12px; color: var(--muted);"><%= o.description || '-' %></div>
                     </td>
                     <td>
-                      <div style="font-size: 11.5px; font-family: monospace; color: #334155; font-weight: 700;">
+                      <div style="font-size: 11.5px; font-family: monospace; color: var(--text); font-weight: 700;">
                         <%= (Number(o.lat) || 0).toFixed(6) %>, <%= (Number(o.lng) || 0).toFixed(6) %>
                       </div>
                     </td>
@@ -818,7 +818,7 @@
                   </tr>
                 <% }) %>
               <% } else { %>
-                <tr><td colspan="5" style="padding: 16px; text-align: center; color: #64748b;">Belum ada data ODP.</td></tr>
+                <tr><td colspan="5" style="padding: 16px; text-align: center; color: var(--muted);">Belum ada data ODP.</td></tr>
               <% } %>
             </tbody>
           </table>
@@ -949,26 +949,16 @@
   let currentFilter = 'all';
 
   // Tile Layers
-  const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    attribution: '© OpenStreetMap'
-  });
-
-  const googleHybrid = L.tileLayer('https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
-    maxZoom: 20,
-    subdomains: ['mt0', 'mt1', 'mt2', 'mt3'],
-    attribution: '© Google Satellite'
-  });
-
-  osm.addTo(map);
-  googleHybrid.addTo(map);
-
-  const baseMaps = {
-    [I18N.layerOsm]: osm,
-    [I18N.layerHybrid]: googleHybrid
-  };
-
-  L.control.layers(baseMaps).addTo(map);
+  function addNetworkBaseLayers(target) {
+    const streets=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+      maxZoom:19,attribution:'© OpenStreetMap'
+    });
+    const satellite=L.tileLayer('https://{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}',{
+      maxZoom:20,subdomains:['mt0','mt1','mt2','mt3'],attribution:'© Google Satellite'
+    }).addTo(target);
+    L.control.layers({[I18N.layerHybrid]:satellite,[I18N.layerOsm]:streets}).addTo(target);
+  }
+  addNetworkBaseLayers(map);
 
   let customers = [];
   let odps = [];
@@ -1009,7 +999,7 @@
       
       marker.bindPopup(`
         <div class="popup-content">
-          <h6 style="font-weight: 800; color: #0f172a; margin-bottom: 6px;"><i class="bi bi-box-seam-fill text-warning me-1"></i> ${escapeHtml(odp.name)}</h6>
+          <h6 style="font-weight: 800; color: var(--text); margin-bottom: 6px;"><i class="bi bi-box-seam-fill text-warning me-1"></i> ${escapeHtml(odp.name)}</h6>
           <div class="net-ports">Splitter 1:${odp.port_capacity} · Sisa ${odp.free} port</div>
           <div><strong>${I18N.popupDescription}:</strong> ${escapeHtml(odp.description || '-')}</div>
           <div><strong>${I18N.popupLocation}:</strong> ${lat.toFixed(6)}, ${lng.toFixed(6)}</div>
@@ -1771,6 +1761,7 @@
 
   // Right Click on Map to Add ODP
   map.on('contextmenu', function(e) {
+    if(map.getContainer().classList.contains('fiber-drawing'))return;
     const lat = e.latlng.lat.toFixed(6);
     const lng = e.latlng.lng.toFixed(6);
     document.getElementById('new_lat').value = lat;
@@ -1780,7 +1771,7 @@
 
   // Fit all initial markers
   setTimeout(() => {
-    fitAllMarkers();
+    if(!map.getContainer().classList.contains('fiber-drawing'))fitAllMarkers();
     map.invalidateSize();
   }, 500);
 

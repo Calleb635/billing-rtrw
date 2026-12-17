@@ -4,7 +4,7 @@
 .net-bar i{color:var(--primary)}
 .data-tabs-panel .data-tabs-nav{overflow-x:auto}
 .data-tabs-nav .tab-btn{flex:none;white-space:nowrap;padding:12px}
-.net-ports{color:#08776d;font-weight:700;font-size:12px;white-space:nowrap}
+.net-ports{color:var(--aqua);font-weight:700;font-size:12px;white-space:nowrap}
 #net-editor{width:min(94vw,620px);max-height:90dvh;margin:auto;background:var(--bg2);color:var(--text);padding:20px;border-radius:18px;border:1px solid var(--border)}
 #net-editor::backdrop{background:#04102299}
 #net-form,#net-body,#net-body label{display:grid;gap:12px;min-width:0}
@@ -18,3 +18,31 @@
 .net-flow{animation:net-flow 1.4s linear infinite}
 @keyframes net-flow{from{stroke-dashoffset:24}to{stroke-dashoffset:0}}
 @media(prefers-reduced-motion:reduce){.net-flow,.flowing-line{animation:none!important}}
+
+.net-bar[hidden],#fiber-tools[hidden]{display:none}
+#fiber-tools{scroll-margin-top:74px;margin:12px 0;padding:14px;border:1px solid var(--primary);background:var(--bg2);box-shadow:var(--depth);border-radius:16px}
+.fiber-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.fiber-fields label{display:grid;gap:5px;min-width:0;font-size:12px;font-weight:650}
+.fiber-fields :is(select,input){min-width:0;width:100%}
+#fiber-tools p{font-size:12px;color:var(--muted);margin-top:9px}
+#fiber-alert{color:var(--danger)}
+#fiber-length{font-variant-numeric:tabular-nums;color:var(--aqua);margin-right:auto;font-weight:700}
+#map.fiber-drawing{cursor:crosshair;outline:2px solid var(--primary)}
+#map.fiber-drawing .leaflet-overlay-pane path{pointer-events:none}
+.fiber-handle{border-radius:50%;border:3px solid #fff;background:#0d6788;box-shadow:0 0 0 2px #0b274b;cursor:grab}
+.fiber-draft{filter:drop-shadow(0 1px 2px #122847)}
+.gps-link{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--primary);text-decoration:none;font-weight:600}
+.gps-link:hover{text-decoration:underline}
+.network-admin .data-tabs-nav .tab-btn.active{color:var(--primary);box-shadow:inset 0 3px var(--aqua)}
+.network-admin .tab-btn.active .tab-badge{background:var(--pdim);color:var(--primary)}
+.network-admin .leaflet-popup-content-wrapper,.network-admin .leaflet-popup-tip,.network-admin .leaflet-control-layers{background:var(--bg2);color:var(--text)}
+.network-admin .leaflet-popup-content-wrapper{border:1px solid var(--border)}
+.network-admin #net-preview{height:clamp(210px,36vh,380px)}
+.network-admin #net-preview .leaflet-control-layers label{display:block}
+@media(max-width:700px){
+  .fiber-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .fiber-fields label:first-child{grid-column:1/-1}
+  #map.fiber-drawing{height:55dvh;min-height:280px}
+  #fiber-tools{padding:10px}
+  .network-admin .table-search-input{min-width:0;max-width:100%}
+}

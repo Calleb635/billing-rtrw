@@ -20,21 +20,51 @@ module.exports=async function testMap(page,api,visit){
   assert.throws(()=>maps.save({points:[{kind:'pop',xy:[99,0],name:'Invalid'}]}),/Koordinat/);
   await page.route('**/js/network-*.js',r=>r.continue());
   await page.route('**/admin/map-assets/leaflet/**',r=>r.continue());
+  const setTheme=async theme=>page.evaluate(theme=>document.documentElement.setAttribute('data-theme',theme),theme);
+  async function checkTheme(selector){
+    const bg=()=>page.locator(selector).first().evaluate(el=>getComputedStyle(el).backgroundColor);
+    await setTheme('dark');
+    const night=await bg();
+    assert.notEqual(night,'rgb(255, 255, 255)');
+    await setTheme('light');
+    assert.notEqual(await bg(),night);
+    await setTheme('dark');
+  }
   await visit('/admin/map');
+  await checkTheme('.data-tabs-panel');
   await page.waitForSelector('#map path.net-flow',{state:'attached'});
   assert.equal(await page.locator('#map path.net-flow').evaluate(el=>getComputedStyle(el).animationName),'net-flow');
   assert.equal(await page.locator('#map .net-pin').count(),4);
   await page.locator('#net-new').click();
-  await page.locator('#net-preview').click({position:{x:50,y:65}});
-  await page.locator('#net-preview').click({position:{x:110,y:120}});
-  await page.waitForSelector('#net-preview path',{state:'attached'});
-  await page.locator('#net-close').click();
+  assert(!await page.locator('#net-editor').isVisible());
+  await page.locator('#map').click({position:{x:135,y:95}});
+  await page.locator('#map').click({position:{x:200,y:145}});
+  await page.waitForSelector('#map path.fiber-draft',{state:'attached'});
+  assert.equal(await page.locator('#map .fiber-handle').count(),2);
+  await page.locator('#net-undo').click();
+  assert.equal(await page.locator('#map .fiber-handle').count(),1);
+  await page.locator('#fiber-stop').click();
+  assert.equal(await page.locator('.fiber-handle').count(),0);
+  for (const kind of ['server','pop','closure','odc']){
+    const link=page.locator('#'+kind+'-tab .gps-link').first();
+    assert.equal(await link.getAttribute('target'),'_blank');
+    const url=new URL(await link.getAttribute('href'));
+    assert.equal(url.hostname,'www.google.com');
+    assert.equal(url.searchParams.get('query'),sample.points.find(p=>p.kind===kind).xy.join(','));
+  }
   assert.deepEqual(await page.locator('.data-tabs-nav [data-kind]').evaluateAll(ns=>ns.map(n=>n.dataset.kind)),['server','pop','closure','odc','odp','customer']);
   assert.match(await page.locator('#customersTableBody').innerText(),/1:8 · Sisa 7 port/);
   await page.locator('[data-kind="odc"]').click();
   assert.match(await page.locator('#odc-tab').innerText(),/1:2 · Sisa 1 port/);
   await page.locator('[data-add="odc"]').click();
   assert.equal(await page.locator('#net-form option').count(),4);
+  assert(await page.locator('#net-preview img.leaflet-tile').first().getAttribute('src').then(src=>src.includes('lyrs=y')));
+  assert.equal(await page.locator('#net-preview .leaflet-control-layers-base input').count(),2);
+  const lat=page.locator('#net-form [name=xy0]');
+  const initial=await lat.inputValue();
+  assert(initial);
+  await page.locator('#net-preview').click({position:{x:95,y:68}});
+  assert.notEqual(await lat.inputValue(),initial);
   await page.locator('#net-close').click();
   const decoded=await page.evaluate(async sample=>{
     const blob=NetworkKMZ.write(sample.points,sample.fibers);
@@ -62,6 +92,18 @@ module.exports=async function testMap(page,api,visit){
   });
   assert.equal(imported.points[0].kind,'pop');
   assert.deepEqual(imported.points[0].xy,[-6,106]);
+  await page.route('**/admin/map/network',r=>r.continue());
+  await page.locator('#net-new').click();
+  await page.locator('#fiber-tools input[name=name]').fill('Peta utama');
+  await page.locator('#fiber-tools [name=src]').selectOption({index:1});
+  await page.locator('#fiber-tools [name=dst]').selectOption({index:2});
+  await Promise.all([page.waitForNavigation(),page.locator('#fiber-tools [type=submit]').click()]);
+  const stored=db.prepare("SELECT * FROM network_fibers WHERE name='Peta utama'").get();
+  assert(stored.src && stored.dst && stored.src!==stored.dst);
+  db.prepare("DELETE FROM network_fibers WHERE name='Peta utama'").run();
+  await visit('/admin/olts');
+  await checkTheme('.olt-selector-container');
+  console.log('PASS inline fiber editor and save, satellite picker, Maps coordinates, light and dark OLT and map');
   db.prepare('DELETE FROM customers WHERE id=?').run(cid);
   db.prepare('DELETE FROM odps WHERE id=?').run(box.id);
   db.exec('DELETE FROM network_points');

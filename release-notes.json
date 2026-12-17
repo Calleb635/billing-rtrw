@@ -1,9 +1,11 @@
 {
-  "version": "B 4.8.1-R41",
+  "version": "B 4.8.1-R42",
   "id": [
-    "Peta Jaringan kini menampilkan Server, POP, Closure, ODC, ODP dan Pelanggan. Tambahkan Fiberline bergerak, cek sisa port splitter, serta impor dan ekspor KMZ."
+    "Gambar dan edit Fiberline langsung di peta utama. Pemilih lokasi memakai citra satelit dengan pilihan OpenStreetMap, koordinat otomatis dan tautan Google Maps.",
+    "Tema peta dan manajemen OLT mengikuti panel admin. Tampilan mode terang diperbarui."
   ],
   "en": [
-    "Network map with six tabs, animated fiber paths, splitter capacity, KMZ import and export."
+    "Draw Fiberlines directly on the main map. Satellite and street layers, automatic coordinates and Google Maps links for network sites.",
+    "Updated light theme and consistent map and OLT styling."
   ]
 }
