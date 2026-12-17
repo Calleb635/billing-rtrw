@@ -2,6 +2,7 @@
 # Disposable GitHub-hosted VMs only. No external VPN traffic.
 set -euo pipefail
 [[ -f /etc/runner-environment || -d /home/runner/work/_temp ]] || exit 1
+trap 'journalctl -u billing-ike -u billing-l2tp --no-pager -n 12' ERR
 bash scripts/install-vpn.sh runner
 python3 -I -c "import runpy; runpy.run_path('scripts/billing-vpn.py')['packages']()"
 ip netns add lab
@@ -11,13 +12,13 @@ for unit in billing-ike billing-l2tp; do
   printf '[Service]\nNetworkNamespacePath=/run/netns/lab\n' >"/run/systemd/system/$unit.service.d/netns.conf"
 done
 systemctl daemon-reload
-ip link add a type veth peer name b
-ip link set a netns lab
-ip link set b netns site
-ip -n lab addr add 192.0.2.1/24 dev a
-ip -n site addr add 192.0.2.2/24 dev b
-ip -n lab link set a up
-ip -n site link set b up
+ip link add name lab0 type veth peer name site0
+ip link set lab0 netns lab
+ip link set site0 netns site
+ip -n lab addr add 192.0.2.1/24 dev lab0
+ip -n site addr add 192.0.2.2/24 dev site0
+ip -n lab link set lab0 up
+ip -n site link set site0 up
 ip -n lab link set lo up
 ip -n site link set lo up
 ip -n lab route add default via 192.0.2.2
