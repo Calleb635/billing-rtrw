@@ -310,14 +310,24 @@ class PaymentActivity : AppCompatActivity() {
 
                         binding.tvInvoiceNo.text = data.optString("invoiceNo", "#INV-$invoiceId")
                         binding.tvPackageName.text = data.optString("packageName", "Paket Internet Home")
-                        binding.tvPeriod.text = "Periode: Bulan " + data.optInt("periodMonth", 8) + "/" + data.optInt("periodYear", 2026)
+                        val month = data.optInt("periodMonth")
+                        val year = data.optInt("periodYear")
+                        binding.tvPeriod.text = when {
+                            data.optString("billingKind") == "one_time" -> "Sekali bayar"
+                            month in 1..12 && year > 0 -> "Periode: $month/$year"
+                            else -> "Periode tidak tersedia"
+                        }
+                        val due = if (data.isNull("dueDateLabel")) "" else data.optString("dueDateLabel").trim()
+                        binding.tvDueDate.visibility = if (due.isEmpty()) View.GONE else View.VISIBLE
+                        binding.tvDueDate.text = "Jatuh Tempo: $due"
 
                         binding.tvBaseAmount.text = fmt.format(baseAmt)
                         binding.tvUniqueCode.text = "+ " + fmt.format(uniqueCode)
                         binding.tvTotalAmount.text = fmt.format(totalAmt)
                         binding.tvQrisNotice.text = "Pastikan nominal transfer PERSIS SAMA hingga digit terakhir (" + fmt.format(totalAmt) + ") agar otomatis terverifikasi LUNAS."
 
-                        val status = data.optString("status", "unpaid")
+                        val status = data.optString("status", "unpaid").lowercase()
+                        if (status == "unpaid") binding.tvTotalAmount.text = fmt.format(totalAmt) + " (Belum Lunas)"
                         if (status == "paid" || status == "lunas") {
                             isPaymentCompleted = true
                             isPollingActive = false
@@ -392,7 +402,7 @@ class PaymentActivity : AppCompatActivity() {
                 isPollingActive = false
                 showPaymentSuccessDialog()
             } else if (showAlert) {
-                Toast.makeText(this@PaymentActivity, "Status: Menunggu Pembayaran. Silakan scan QRIS atau gunakan tombol Simpan QR.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@PaymentActivity, "Status: Belum Lunas. Silakan scan QRIS atau gunakan tombol Simpan QR.", Toast.LENGTH_LONG).show()
             }
         }
     }

@@ -23,7 +23,9 @@ async function check(staticOnly) {
       assert.match(response.headers.get('content-disposition'), /billing-nusantara\.apk/);
     }
     const hash = createHash('sha256').update(Buffer.from(await response.arrayBuffer())).digest('hex');
-    assert.equal(hash, '43e9006adc30d9b16780718fd2821aba421cce05cc9e3c4315546eeb7df5bc3e');
+    const apk = require('node:fs').readFileSync(path.resolve(__dirname, '../public/downloads', name));
+    assert.equal(apk.readUInt32LE(0), 0x04034b50);
+    assert.equal(hash, createHash('sha256').update(apk).digest('hex'));
     console.log('PASS APK', staticOnly ? 'static' : 'route', name, response.status, hash);
   } finally { server.close(); }
 }

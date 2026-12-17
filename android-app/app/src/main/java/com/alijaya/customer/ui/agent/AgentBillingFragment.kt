@@ -168,7 +168,7 @@ class AgentBillingFragment : Fragment() {
             }
 
             val tvBadge = TextView(ctx).apply {
-                text = if (status.equals("paid", true)) "🟢 LUNAS" else "🔴 BELUM BAYAR"
+                text = if (status.equals("paid", true)) "🟢 LUNAS" else "🔴 BELUM LUNAS"
                 setTextColor(ContextCompat.getColor(ctx, if (status.equals("paid", true)) R.color.success else R.color.danger))
                 textSize = 11f
                 typeface = android.graphics.Typeface.DEFAULT_BOLD

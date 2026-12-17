@@ -1,11 +1,9 @@
 {
-  "version": "B 4.8.1-R60",
+  "version": "B 4.8.1-R61",
   "id": [
-    "Gunakan /downloads/billing-nusantara.apk sebagai satu-satunya alamat APK billing.",
-    "Invoice dan portal menampilkan jatuh tempo pelanggan serta status Belum Lunas."
+    "Billing Nusantara 1.2.14 menampilkan jatuh tempo sesuai invoice portal pelanggan dan status Belum Lunas."
   ],
   "en": [
-    "Use /downloads/billing-nusantara.apk for Android downloads.",
-    "Show customer due dates on invoices and in the portal."
+    "Billing Nusantara 1.2.14 shows the same due date and unpaid status as the customer portal."
   ]
 }

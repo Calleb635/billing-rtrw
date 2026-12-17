@@ -96,7 +96,9 @@ data class Invoice(
     val paidAt: String?,
     val paymentGateway: String?,
     val notes: String?,
-    val createdAt: String?
+    val createdAt: String?,
+    val dueDateLabel: String? = null,
+    val billingKind: String? = null
 )
 
 data class PaymentResponse(

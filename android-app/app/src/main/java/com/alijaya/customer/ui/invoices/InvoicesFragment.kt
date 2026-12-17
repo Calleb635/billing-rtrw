@@ -71,7 +71,7 @@ class InvoicesFragment : Fragment() {
                         }
 
                         val tvHeader = TextView(ctx).apply {
-                            text = inv.invoiceNo + "  Periode " + inv.periodMonth + "/" + inv.periodYear
+                            text = if (inv.billingKind == "one_time") inv.invoiceNo + "  Sekali bayar" else inv.invoiceNo + "  Periode " + inv.periodMonth + "/" + inv.periodYear
                             setTextColor(ContextCompat.getColor(ctx, R.color.accent))
                             textSize = 12f
                         }
@@ -87,9 +87,27 @@ class InvoicesFragment : Fragment() {
                         val isPaid = inv.status == "paid" || inv.status == "lunas"
 
                         inner.addView(tvHeader)
+                        inv.dueDateLabel?.takeIf { it.isNotBlank() }?.let { date ->
+                            inner.addView(TextView(ctx).apply {
+                                text = "Jatuh Tempo: $date"
+                                setTextColor(ContextCompat.getColor(ctx, R.color.text_white))
+                                textSize = 14f
+                                setPadding(0, 8, 0, 0)
+                            })
+                        }
                         inner.addView(tvAmt)
 
-                        if (!isPaid) {
+                        if (inv.status.lowercase() in listOf("cancelled", "batal")) {
+                            inner.addView(TextView(ctx).apply {
+                                text = "Dibatalkan"
+                                setTextColor(ContextCompat.getColor(ctx, R.color.text_white))
+                            })
+                        } else if (!isPaid) {
+                            inner.addView(TextView(ctx).apply {
+                                text = "Belum Lunas"
+                                textSize = 13f
+                                setTextColor(ContextCompat.getColor(ctx, R.color.accent))
+                            })
                             val btnPay = Button(ctx).apply {
                                 text = " Bayar Tagihan (QRIS)"
                                 setBackgroundColor(ContextCompat.getColor(ctx, R.color.primary))
