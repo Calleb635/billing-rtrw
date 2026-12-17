@@ -41,5 +41,67 @@ ip netns exec lab ss -ulnp | grep -E ':(500|4500|1701) '
 for port in 500 4500 1701; do ip netns exec lab ss -uln | grep ":$port "; done
 ip netns exec lab iptables -S INPUT | grep '1701.*DROP'
 ip netns exec lab ipsec statusall | grep 'billing:'
+# Second IPsec stack with private /run, secrets and a separate network.
+modprobe ppp_generic
+modprobe ppp_async
+modprobe pppol2tp || true
+ip netns exec site unshare --mount --propagation private bash -eu <<'SITE'
+umask 077
+mount -t tmpfs tmpfs /run
+mkdir /run/xl2tpd
+mount --bind /etc/billing-vpn/ipsec.secrets /etc/ipsec.secrets
+cat >/run/client.conf <<'CONF'
+conn client
+    keyexchange=ikev1
+    type=transport
+    authby=secret
+    forceencaps=yes
+    left=192.0.2.2
+    leftprotoport=17/1701
+    right=192.0.2.1
+    rightprotoport=17/1701
+    auto=add
+CONF
+mount --bind /run/client.conf /etc/ipsec.conf
+/usr/lib/ipsec/starter --daemon charon --nofork >/run/ike-log 2>&1 &
+ike=$!
+trap 'kill "$ike" || true' EXIT
+sleep 2
+timeout 20 ipsec up client
+read -r username server password remote </etc/billing-vpn/chap-secrets
+cat >/run/ppp-options <<PPP
+noauth
+name $username
+password $password
+noipdefault
+nodefaultroute
+noccp
+mtu 1400
+mru 1400
+logfile /run/ppp-log
+PPP
+cat >/run/client-l2tp.conf <<CONF
+[global]
+port = 1701
+[lac test]
+lns = 192.0.2.1
+autodial = yes
+pppoptfile = /run/ppp-options
+CONF
+/usr/sbin/xl2tpd -D -c /run/client-l2tp.conf >/run/l2tp-log 2>&1 &
+lac=$!
+trap 'kill "$lac" "$ike" || true' EXIT
+for count in {1..15}; do
+  if ip -4 address | grep -q '10.99.1.2 peer 10.99.1.1'; then
+    ping -c 2 -W 2 10.99.1.1
+    echo PASS L2TP IPsec PPP
+    exit 0
+  fi
+  sleep 1
+done
+tail -10 /run/l2tp-log
+grep -E 'CHAP|terminated|LCP|[Ff]ail|error' /run/ppp-log || true
+exit 1
+SITE
 vpn '{"kind":"l2tp","action":"configure","enabled":false}'
 echo PASS L2TP services
