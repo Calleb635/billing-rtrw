@@ -14,11 +14,10 @@
   const button=(label,key,value)=>'<button type="button" class="btn btn-g btn-sm" data-'+key+'="'+esc(value)+'">'+label+'</button>';
   const hasMap=typeof window.L!=='undefined' && !!$('map')._leaflet_id;
   if(hasMap) {
-    // Keep browser focus scrolling from moving a marker between press and release.
-    // Keyboard navigation and Leaflet click/drag events stay available.
-    $('map').addEventListener('mousedown',event=>{
-      if(event.button===0 && event.target.closest('.leaflet-marker-icon'))event.preventDefault();
-    },true);
+    // Do not start a map drag when pressing a point or a customer marker.
+    map.getPane('markerPane').addEventListener('mousedown',event=>{
+      if(event.target.closest('.odp-marker-node,.onu-marker-node'))event.stopPropagation();
+    });
     for(const p of points){
       if(p.kind==='odp') continue;
       const icon=L.divIcon({className:'',iconSize:[26,26],iconAnchor:[13,13],

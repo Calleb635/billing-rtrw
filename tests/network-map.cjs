@@ -59,12 +59,23 @@ module.exports=async function testMap(page,api,visit){
   }
   // Wait for the map's deferred initial fit and Leaflet popup transitions.
   await page.waitForFunction(()=>performance.now()>1100);
+  await page.evaluate(()=>{
+    window.seen=[];
+    for(const type of ['mousedown','mouseup','click'])document.addEventListener(type,e=>{
+      const el=[...document.querySelectorAll('.odp-marker-node')].find(x=>x.textContent.includes('Server Uji'));
+      const r=x=>{const b=x.getBoundingClientRect();return [b.x,b.y,b.width,b.height,getComputedStyle(x).transform]};
+      seen.push([type,e.target.className,e.clientX,e.clientY,r(el),r(el.parentElement),r(map.getContainer()),map.getContainer().scrollLeft,map.getContainer().scrollTop,document.activeElement.className]);
+    },true);
+  });
   for(const point of sample.points){
     await page.waitForSelector('#map [data-net-detail]',{state:'detached',timeout:3000});
     await page.evaluate(xy=>{map.stop();map.setView(xy,16,{animate:false});},point.xy);
     await page.locator('#map .odp-marker-node').filter({hasText:point.name}).click({timeout:5000});
     const actions=page.locator('#map .popup-actions');
-    await page.locator('#map [data-net-detail]').waitFor({state:'visible',timeout:3000});
+    await page.locator('#map [data-net-detail]').waitFor({state:'visible',timeout:3000}).catch(async err=>{
+      for(const s of await page.evaluate(()=>seen.slice(-3)))console.log(JSON.stringify(s));
+      throw err;
+    });
     assert.equal(await actions.locator('[data-edit],[data-odp-id]').count(),1);
     await actions.locator('[data-net-detail]').click({timeout:5000});
     const detail=await page.locator('#net-body').innerText({timeout:4000});
