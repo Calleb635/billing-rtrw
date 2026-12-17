@@ -196,6 +196,56 @@ Installer menyimpan proses bernama `billing-rtrw`. Periksa dengan `pm2 status` a
 
 ---
 
+## Instalasi VPN untuk MikroTik beda site
+
+Gunakan panduan ini jika Ubuntu menjalankan billing di belakang MikroTik pusat yang memiliki IP publik. Router di setiap site menghubungi pusat. Untuk MikroTik RouterOS 7, pilih **WireGuard VPN** atau **L2TP / IPsec** di **Admin → Sistem → Pengaturan**, tepat di atas **Mode Multi-Router**.
+
+### 1. Pasang pengelola VPN di Ubuntu
+
+Masuk dengan akun Linux yang menjalankan PM2 billing. Contoh berikut menggunakan direktori instalasi `~/billing-rtrw`. Periksa bahwa `pm2 status` menampilkan proses `billing-rtrw`, lalu jalankan:
+
+```bash
+cd ~/billing-rtrw
+sudo apt-get update
+sudo bash scripts/install-vpn.sh "$(id -un)"
+sudo systemctl is-enabled billing-vpn.service
+```
+
+Hasil `enabled` berarti layanan pemulihan VPN sudah terdaftar untuk boot berikutnya. Aktifkan tunnel melalui panel admin. Jika muncul pesan `billing-vpn.py tidak ditemukan`, perbarui checkout billing yang memuat [installer](scripts/install-vpn.sh) dan [helper](scripts/billing-vpn.py), lalu ulangi dari direktori repo.
+
+### 2. Aktifkan VPN dan atur DST-NAT di MikroTik pusat
+
+Isi **IP publik / domain pusat** dengan alamat yang dapat dijangkau dari site. Gunakan subnet privat /24 yang berbeda dari LAN, pool PPPoE, dan VPN lain. Kolom subnet menerima tiga oktet, misalnya `10.99.0`.
+
+| Pilihan | Contoh subnet | Port yang diteruskan dari WAN pusat ke IP LAN Ubuntu |
+|---|---|---|
+| WireGuard VPN | `10.99.0` | UDP 51820 ke 51820 secara bawaan. Jika port publik berbeda, isi kedua kolom port sesuai pemetaan. |
+| L2TP / IPsec | `10.99.1` | UDP 500 ke 500 dan UDP 4500 ke 4500. Biarkan UDP 1701 terlindung di dalam IPsec. |
+
+1. Pilih protokol dan klik **Aktifkan & Simpan**. Aktivasi pertama L2TP memasang paket IPsec dan PPP dari repositori Ubuntu. Perubahan konfigurasi L2TP dapat menyambungkan ulang site yang sedang aktif.
+2. Isi **IP LAN Ubuntu** (misalnya `172.16.30.30`) dan **Interface WAN** sesuai nama interface masuk di MikroTik pusat. Klik **Buat contoh DST-NAT**, periksa alamat serta port, lalu jalankan hasilnya di terminal **MikroTik pusat**.
+3. Jika firewall memakai aturan drop, izinkan trafik UDP yang diteruskan itu di chain `forward` MikroTik pusat dan ke port VPN pada firewall Ubuntu. Bila port IPsec pusat sudah digunakan layanan lain, gunakan WireGuard untuk billing.
+
+### 3. Hubungkan router site
+
+**WireGuard.** Pada terminal MikroTik site, buat interface sekali lalu ambil public key. Jika `wg-billing` sudah dibuat untuk billing, cukup jalankan baris kedua.
+
+```routeros
+/interface wireguard add name=wg-billing
+:put [/interface wireguard get [find where name="wg-billing"] public-key]
+```
+
+Di panel VPN, isi **Nama site** dan **Public key site**, lalu klik **Simpan site → Script site**. Jalankan skrip tersebut di **MikroTik site** untuk memasang peer dan IP tunnel.
+
+**L2TP / IPsec.** Pada tab L2TP, isi **Nama site**, klik **Simpan site → Script site**, lalu jalankan skrip di **MikroTik site**. Skrip berisi kredensial dan IPsec secret khusus konfigurasi VPN. Simpan secara privat.
+
+### 4. Uji koneksi dan hubungkan ke billing
+
+- Klik **Segarkan** di panel VPN. Dari MikroTik site, ping IP tunnel Ubuntu yang ditampilkan panel. Dengan subnet WireGuard bawaan, contohnya `/ping 10.99.0.1 count=4`. Di Ubuntu, gunakan `sudo wg show wg-billing` untuk melihat waktu handshake terbaru.
+- Pada baris site, pilih **Router / NAS → Daftarkan ke Multi-Router**, isi kredensial dan port API MikroTik, lalu klik **Hubungkan → Tes API**. Izinkan akses API dari IP tunnel billing pada router site.
+- Jika site memakai RADIUS, pilih **Daftarkan NAS RADIUS otomatis**, lalu buka **Script RADIUS** dan terapkan di router site.
+- Untuk memeriksa L2TP, gunakan `sudo systemctl status billing-ike billing-l2tp`. Jika aktivasi ditolak karena ada layanan IPsec atau xl2tpd lain, gunakan WireGuard atau server khusus agar tunnel yang sudah berjalan tetap tersedia.
+
 ## Komisi reseller
 
 Untuk membuat tarif khusus, buka **Paket Internet → Komisi Reseller** pada baris paket. Masukkan rupiah per reseller, misalnya 10000 untuk A dan 5000 untuk B pada paket Up To 50 Mbps seharga Rp150.000. Simpan lalu lihat **Manajemen User → Reseller**. Tarif berlaku untuk invoice bulanan bernilai positif ketika reseller aktif dan cakupannya bulanan atau semua tagihan. Kosongkan untuk memakai tarif umum, atau isi 0 untuk meniadakan komisi paket. Tagihan sekali bayar mengikuti pengaturan umum.
