@@ -40,6 +40,7 @@ assert(!apiPaths.some(path=>/^\/app\/(admin\/(digiflazz|customers\/topup)|custom
 assert(apiPaths.includes('/app/admin/agents/topup'));
 assert(apiPaths.includes('/agent/topup/create'));
 async function test(){
+  await require('./mobile-customer-login.cjs')();
   const server=app.listen(0,'127.0.0.1');
   await once(server,'listening');
   const baseURL='http://127.0.0.1:'+server.address().port;

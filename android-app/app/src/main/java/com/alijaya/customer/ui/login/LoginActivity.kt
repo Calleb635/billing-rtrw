@@ -169,6 +169,7 @@ class LoginActivity : AppCompatActivity() {
                 val res = ApiClient.getService().login(body)
                 val pending = res.body()?.challenge
                 if (!pending.isNullOrBlank()) {
+                    res.body()?.message?.let { Toast.makeText(this@LoginActivity, it, Toast.LENGTH_LONG).show() }
                     askOtp(loginId, pending)
                     return@launch
                 }

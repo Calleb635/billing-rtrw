@@ -326,8 +326,8 @@ router.get('/app/tech-summary', requireTechApiAuth, (req, res) => {
 // ─── 0.3 IN-APP AUTO UPDATE ENDPOINT ──────────────────────────────────────────
 router.get('/app/version', (req, res) => {
   const settings = getSettingsWithCache();
-  const vCode = 13;
-  const vName = "1.2.11";
+  const vCode = 14;
+  const vName = "1.2.12";
   const notes = settings.app_release_notes || "Penyederhanaan menu pelanggan dan admin.";
   res.json({
     success: true,
@@ -3088,6 +3088,7 @@ router.get('/config', (req, res) => {
   res.json({
     success: true,
     data: {
+      loginOtpEnabled: customerOtpEnabled(),
       appName: settings.company_header || 'ISP Billing',
       companyHeader: settings.company_header || 'ALIJAYA NET',
       companyPhone: adminPhone,
@@ -3108,7 +3109,48 @@ router.get('/config', (req, res) => {
 });
 
 // ─── 2. AUTENTIKASI MULTI-ROLE (ADMIN, AGENT, KOLEKTOR, TEKNISI, PELANGGAN) ──
-router.post('/auth/login', (req, res) => {
+function customerOtpEnabled() {
+  return ['true','1','on','yes'].includes(String(getSetting('login_otp_enabled', false)).toLowerCase());
+}
+
+function issueCustomerLogin(customer, res) {
+  const token = generateApiToken({
+    id: customer.id,
+    customerId: customer.id,
+    phone: customer.phone,
+    name: customer.name,
+    username: customer.pppoe_username || customer.id,
+    role: 'customer'
+  });
+  return res.json({
+    success: true,
+    message: 'Login Pelanggan berhasil.',
+    role: 'customer',
+    token,
+    customer: {
+      id: customer.id,
+      name: customer.name,
+      phone: customer.phone,
+      pppoeUsername: customer.pppoe_username || '',
+      address: customer.address || '',
+      status: customer.status || 'active',
+      installDate: customer.install_date || null
+    }
+  });
+}
+
+const mobileLogin = require('../services/mobileCustomerLogin')({
+  enabled: customerOtpEnabled,
+  customers: () => db.prepare('SELECT id, phone, name, genieacs_tag, pppoe_username, address, status, install_date FROM customers').all(),
+  issue: issueCustomerLogin,
+  async send(phone, code) {
+    const { sendWA } = await import('../services/whatsappBot.mjs');
+    return sendWA(phone, 'Kode masuk Billing Nusantara *' + code + '*. Berlaku 5 menit. Jangan bagikan kode ini.');
+  }
+});
+
+router.post('/auth/login', (req, res, next) => {
+  if (req.body?.portal === 'customer') return mobileLogin(req, res).catch(next);
   const { loginId, username, password } = req.body;
   const inputUser = String(loginId || username || '').trim();
   const inputPass = String(password || '').trim();
@@ -3199,66 +3241,7 @@ router.post('/auth/login', (req, res) => {
     }
   } catch (_) {}
 
-  // 6. Check Customer Account
-  const cleanDigits = inputUser.replace(/\D/g, '');
-  const allCustomers = customerSvc.getAllCustomers();
-  const customer = allCustomers.find((c) => {
-    const cleanPhone = String(c.phone || '').replace(/\D/g, '');
-    return (
-      (cleanDigits && cleanPhone && cleanPhone.endsWith(cleanDigits.slice(-8))) ||
-      c.phone === inputUser ||
-      c.genieacs_tag === inputUser ||
-      c.pppoe_username === inputUser ||
-      String(c.id) === inputUser
-    );
-  });
-
-  if (customer) {
-    let passMatched = false;
-    if (customer.pppoe_password && inputPass === String(customer.pppoe_password).trim()) {
-      passMatched = true;
-    }
-    const phoneDigits = String(customer.phone || '').slice(-4);
-    if (phoneDigits && inputPass === phoneDigits) {
-      passMatched = true;
-    }
-    if (!customer.pppoe_password && inputPass === '123456') {
-      passMatched = true;
-    }
-
-    if (!passMatched) {
-      return res.status(401).json({
-        success: false,
-        message: 'Password / PIN yang Anda masukkan salah.'
-      });
-    }
-
-    const token = generateApiToken({
-      id: customer.id,
-      customerId: customer.id,
-      phone: customer.phone,
-      name: customer.name,
-      username: customer.pppoe_username || customer.id,
-      role: 'customer'
-    });
-    return res.json({
-      success: true,
-      message: 'Login Pelanggan berhasil.',
-      role: 'customer',
-      token,
-      customer: {
-        id: customer.id,
-        name: customer.name,
-        phone: customer.phone,
-        pppoeUsername: customer.pppoe_username || '',
-        address: customer.address || '',
-        status: customer.status || 'active',
-        installDate: customer.install_date || null
-      }
-    });
-  }
-
-  // Not matched anywhere
+  // Akun pelanggan hanya melalui alur login pelanggan.
   return res.status(401).json({
     success: false,
     message: 'Username / No. WA atau Password salah. Periksa kembali akun Anda.'
