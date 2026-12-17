@@ -7,6 +7,9 @@ privilege=()
 if [ "$(id -u)" -ne 0 ]; then privilege=(sudo); fi
 "${privilege[@]}" apt-get update
 "${privilege[@]}" apt-get install -y git curl ca-certificates build-essential python3 iproute2
+if [[ "${BILLING_VPN:-1}" == 1 ]]; then
+  "${privilege[@]}" bash scripts/install-vpn.sh "$(id -un)"
+fi
 . scripts/use-node24.sh
 nvm alias default 24
 if [ ! -f .env ]; then cp env-example.txt .env; fi

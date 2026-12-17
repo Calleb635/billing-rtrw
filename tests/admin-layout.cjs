@@ -40,6 +40,7 @@ module.exports = async function checkLayout(context,baseURL) {
       assert.equal(await input.isVisible(),false);
       assert(await input.evaluate(el=>new FormData(el.form).get(el.name)===el.options[1].value));
     }
+    await require('./vpn.cjs')(page,context.request);
     await visit('/admin/sidebar-settings');
     assert.doesNotMatch(await page.content(),/feature_password|donasi|aktivasi|menu_state\[(voice_assistant|digiflazz|whatsapp_live_chat)\]/i);
     const invalid=await context.request.post('/admin/sidebar-settings',{form:{'menu_state[reports]':'hidden'}});

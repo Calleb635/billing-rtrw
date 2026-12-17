@@ -1,0 +1,91 @@
+<style>
+#vpn-panel{margin-top:20px;padding:14px;background:var(--bg3);border:1px solid var(--border);border-radius:14px;min-width:0;font-size:13px}
+#vpn-panel [hidden]{display:none!important}
+#vpn-panel .vpn-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:12px 0}
+#vpn-panel .vpn-tabs button{white-space:normal;padding:11px 4px;justify-content:center}
+#vpn-panel [aria-pressed=true]{background:var(--pdim);color:var(--primary);border-color:var(--primary)}
+#vpn-panel .vpn-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:10px;margin:12px 0}
+#vpn-panel label{display:block;font-size:12px;font-weight:600}
+#vpn-panel .fc{margin-top:5px;min-width:0;width:100%;box-sizing:border-box}
+#vpn-panel .vpn-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0}
+#vpn-panel summary{cursor:pointer;font-weight:600;padding:8px 0}
+#vpn-panel p,#vpn-panel small{display:block;line-height:1.6;color:var(--muted);overflow-wrap:anywhere;margin:6px 0}
+#vpn-panel .vpn-box{padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--bg2);margin-top:10px;overflow-wrap:anywhere}
+#vpn-panel textarea{font:12px/1.6 monospace;resize:vertical}
+#vpn-panel .vpn-state{color:var(--primary);font-size:12px;margin-left:auto}
+#vpn-panel .vpn-on{color:var(--success)}
+#vpn-panel .vpn-error{color:var(--danger)}
+</style>
+<section id="vpn-panel" data-token="<%= vpnToken %>">
+  <div class="vpn-row"><strong><i class="bi bi-shield-lock"></i> VPN Antar-Site</strong><span id="vpn-status" class="vpn-state">Pilih layanan</span></div>
+  <div class="vpn-tabs">
+    <button class="btn btn-g" type="button" data-kind="wg" aria-pressed="false">WireGuard VPN</button>
+    <button class="btn btn-g" type="button" data-kind="l2tp" aria-pressed="false">L2TP / IPsec</button>
+  </div>
+  <p id="vpn-msg" role="status">Pilih VPN untuk mengatur koneksi MikroTik ROS 7. Pengaturan VPN disimpan terpisah.</p>
+  <div id="vpn-work" hidden>
+    <div id="vpn-config" hidden>
+      <div class="vpn-grid">
+        <label>IP publik / domain pusat<input id="vpn-host" class="fc" placeholder="vpn.contoh.id" autocomplete="off"></label>
+        <label>Subnet VPN /24 · tiga oktet<input id="vpn-prefix" class="fc" placeholder="10.99.0"></label>
+        <label data-wg>Port publik UDP<input id="vpn-public" class="fc" inputmode="numeric"></label>
+        <label data-wg>Port Ubuntu UDP<input id="vpn-port" class="fc" inputmode="numeric"></label>
+        <label data-wg>Keepalive site (detik)<input id="vpn-keep" class="fc" inputmode="numeric"></label>
+      </div>
+      <p data-l2>IPsec wajib. UDP 500 dan 4500 harus tersedia. Pemasangan awal memerlukan akses repositori Ubuntu. Perubahan L2TP akan menyambungkan ulang site L2TP.</p>
+      <div class="vpn-row">
+        <button class="btn btn-p" type="button" data-do="configure">Aktifkan & Simpan</button>
+        <button class="btn btn-g" type="button" data-do="stop">Nonaktifkan</button>
+        <button class="btn btn-g" type="button" data-do="status">Segarkan</button>
+      </div>
+      <small id="vpn-stats"></small>
+    </div>
+    <details class="vpn-box" id="vpn-guide">
+      <summary>Panduan DST-NAT MikroTik pusat</summary>
+      <p>Isi IP LAN Ubuntu dan nama antarmuka WAN MikroTik pusat. Periksa aturan yang sudah ada sebelum menyalin. Pastikan firewall forward mengizinkan trafik dstnat ini ke Ubuntu.</p>
+      <div class="vpn-grid">
+        <label>IP LAN Ubuntu<input id="vpn-lan" class="fc" placeholder="172.16.30.30"></label>
+        <label>Interface WAN<input id="vpn-wan" class="fc" placeholder="ether1"></label>
+      </div>
+      <p data-wg>Teruskan port publik UDP ke port WireGuard Ubuntu. Jangan arahkan port API maupun RADIUS ke internet.</p>
+      <p data-l2>Gunakan UDP 500 dan 4500 dengan nomor port yang sama. Jangan teruskan UDP 1701. Bila pusat memakai IPsec sendiri atau beberapa site memakai NAT yang sama, pilih WireGuard.</p>
+      <button type="button" class="btn btn-g btn-sm" data-do="nat">Buat contoh DST-NAT</button>
+    </details>
+    <div id="vpn-sites" hidden>
+      <div class="vpn-box">
+        <strong id="vpn-title">Tambah site</strong>
+        <p data-wg>Di terminal MikroTik site, buat interface satu kali. Tempel hanya public key ke kolom berikut.</p>
+        <textarea readonly data-wg class="fc" rows="3">/interface wireguard add name=wg-billing
+:put [/interface wireguard get [find where name="wg-billing"] public-key]</textarea>
+        <div class="vpn-grid">
+          <label>Nama site<input class="fc" id="vpn-name" maxlength="64"></label>
+          <label data-wg>Public key site<input class="fc" id="vpn-key" autocomplete="off"></label>
+        </div>
+        <button class="btn btn-p btn-sm" type="button" data-do="save">Simpan site</button>
+        <button class="btn btn-g btn-sm" type="button" data-do="clear">Batal</button>
+      </div>
+      <div id="vpn-list"></div>
+      <div class="vpn-box" id="vpn-link" hidden>
+        <strong id="vpn-link-name"></strong>
+        <p>Gunakan akun API khusus untuk billing. Batasi akses API di MikroTik ke IP VPN server. Pendaftaran tidak mengubah router atau NAS yang sudah ada.</p>
+        <label><input type="checkbox" id="vpn-api"> Daftarkan ke Multi-Router</label>
+        <div class="vpn-grid">
+          <label>Username API<input id="vpn-user" class="fc" autocomplete="off"></label>
+          <label>Password API<input id="vpn-pass" type="password" class="fc" autocomplete="new-password"></label>
+          <label>Port API<input id="vpn-api-port" class="fc" value="8728"></label>
+        </div>
+        <label><input id="vpn-radius" type="checkbox"> Daftarkan NAS RADIUS otomatis</label>
+        <p>Setelah NAS dibuat, buka Script untuk konfigurasi PPP RADIUS terpisah. Periksa router default sebelum menambahkan router pertama.</p>
+        <button class="btn btn-p btn-sm" data-do="link" type="button">Hubungkan</button>
+      </div>
+    </div>
+    <div id="vpn-result" class="vpn-box" hidden>
+      <strong id="vpn-output-title"></strong>
+      <p>Periksa sebelum menjalankan. Jalankan sekali di router yang dituju. Jaga kerahasiaan script dan gunakan HTTPS.</p>
+      <textarea class="fc" id="vpn-output" readonly rows="6"></textarea>
+      <button type="button" data-do="copy" class="btn btn-g btn-sm">Salin</button>
+      <button type="button" data-do="hide" class="btn btn-g btn-sm">Tutup</button>
+    </div>
+  </div>
+</section>
+<script src="/js/admin-vpn.js?v=49" defer></script>

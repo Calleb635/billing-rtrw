@@ -4160,7 +4160,18 @@ router.post('/halaman-isolir', ...manageIsolationPage, express.urlencoded({ exte
   res.redirect('/admin/halaman-isolir');
 });
 
+router.post('/settings/vpn', requireAdminSession, restrictToAdmin, requireSidebarMenuAccess('settings'), express.json({limit:'8kb'}), async (req,res)=>{
+  res.set('Cache-Control','no-store');
+  if(!req.session.vpnToken || req.get('X-VPN-Token')!==req.session.vpnToken || !req.is('application/json'))return res.sendStatus(403);
+  try{
+    res.json(await require('../services/vpnService').execute(req.body));
+  }catch(err){
+    res.status(400).json({error:err.code ? 'Operasi VPN gagal. Periksa data router dan NAS.' : err.message});
+  }
+});
+
 router.get('/settings', requireAdminSession, requireSidebarMenuAccess('settings'), (req, res) => {
+  if(req.session.isAdmin)req.session.vpnToken ||= randomBytes(24).toString('hex');
   const settings = getSettings();
   const protocol = req.headers['x-forwarded-proto'] || req.protocol;
   const host = req.get('host');
@@ -4168,6 +4179,7 @@ router.get('/settings', requireAdminSession, requireSidebarMenuAccess('settings'
   const paymentWebhookUrl = `${baseUrl}/customer/payment/callback`;
   res.render('admin/settings', {
     title: 'Pengaturan Sistem', company: company(), activePage: 'settings',
+    vpnToken:req.session.isAdmin?req.session.vpnToken:'',
     settings, msg: flashMsg(req),
     paymentWebhookUrl
   });

@@ -1,11 +1,11 @@
 {
-  "version": "B 4.8.1-R48",
+  "version": "B 4.8.1-R49",
   "id": [
-    "Label titik peta berwarna putih. Nama Fiberline hanya tampil di informasi jalur.",
-    "Menu Aksi bisa digulir di Monitoring ONU, Daftar NAS Router, GenieACS Pro Devices, dan Pelanggan."
+    "Pengaturan VPN WireGuard dan L2TP/IPsec di atas Mode Multi-Router, dilengkapi script ROS 7 dan panduan DST-NAT.",
+    "Untuk upgrade, jalankan sudo bash scripts/install-vpn.sh sekali di folder billing dengan pengguna PM2."
   ],
   "en": [
-    "White map labels for network points. Fiberline names are hidden on the map.",
-    "Scrollable actions for ONU monitoring, NAS routers, GenieACS Pro devices and customers."
+    "WireGuard and L2TP/IPsec site management with RouterOS 7 scripts and NAT guidance.",
+    "On upgrade, run sudo bash scripts/install-vpn.sh once from the billing directory as the PM2 account."
   ]
 }
