@@ -197,16 +197,17 @@ class ServerConfigActivity : AppCompatActivity() {
             CookieManager.getInstance().removeAllCookies(null)
             CookieManager.getInstance().flush()
 
-            session.saveConfig(url, selectedPortal)
+            session.selectPortal(url, selectedPortal)
             Toast.makeText(this, "Pengaturan berhasil disimpan!", Toast.LENGTH_SHORT).show()
 
-            val targetClass = if (!session.isLoggedIn()) {
+            val targetClass = if (selectedPortal == SessionManager.PORTAL_CUSTOMER || !session.isLoggedIn()) {
                 LoginActivity::class.java
             } else {
                 MainActivity::class.java
             }
 
             val intent = Intent(this, targetClass).apply {
+                putExtra(LoginActivity.EXTRA_PORTAL, selectedPortal)
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
             }
             startActivity(intent)
@@ -477,7 +478,7 @@ class ServerConfigActivity : AppCompatActivity() {
 
                 // Simpan konfigurasi
                 val session = CustomerApplication.sessionManager
-                session.saveServerBaseUrl(cleanBase)
+                session.selectPortal(cleanBase, SessionManager.PORTAL_CUSTOMER)
                 if (detectedIsp.isNotBlank()) {
                     session.saveIspName(detectedIsp)
                 }
@@ -487,6 +488,7 @@ class ServerConfigActivity : AppCompatActivity() {
 
                 // Buka LoginActivity
                 val intent = Intent(this@ServerConfigActivity, LoginActivity::class.java).apply {
+                    putExtra(LoginActivity.EXTRA_PORTAL, SessionManager.PORTAL_CUSTOMER)
                     if (!customerId.isNullOrBlank()) {
                         putExtra("PREFILL_ID", customerId)
                     }

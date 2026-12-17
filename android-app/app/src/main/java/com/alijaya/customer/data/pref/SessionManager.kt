@@ -88,6 +88,13 @@ class SessionManager(context: Context) {
         return if (path.startsWith("/")) "$base$path" else "$base/$path"
     }
 
+    fun selectPortal(url: String, portal: String) {
+        if (portal != getPortalType() || sanitizeBaseUrl(url) != getServerBaseUrl() || portal == PORTAL_CUSTOMER) {
+            logout()
+        }
+        saveConfig(url, portal)
+    }
+
     fun saveConfig(inputUrl: String, portalType: String, customPath: String = "") {
         val sanitizedBase = sanitizeBaseUrl(inputUrl)
         prefs.edit()
@@ -123,7 +130,7 @@ class SessionManager(context: Context) {
     }
 
     fun resetToDefault() {
-        saveConfig(DEFAULT_SERVER_URL, PORTAL_CUSTOMER)
+        selectPortal(DEFAULT_SERVER_URL, PORTAL_CUSTOMER)
     }
 
     // Bluetooth Printer Preferences

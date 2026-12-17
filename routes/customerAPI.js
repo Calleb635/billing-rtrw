@@ -326,8 +326,8 @@ router.get('/app/tech-summary', requireTechApiAuth, (req, res) => {
 // ─── 0.3 IN-APP AUTO UPDATE ENDPOINT ──────────────────────────────────────────
 router.get('/app/version', (req, res) => {
   const settings = getSettingsWithCache();
-  const vCode = 14;
-  const vName = "1.2.12";
+  const vCode = 15;
+  const vName = "1.2.13";
   const notes = settings.app_release_notes || "Penyederhanaan menu pelanggan dan admin.";
   res.json({
     success: true,

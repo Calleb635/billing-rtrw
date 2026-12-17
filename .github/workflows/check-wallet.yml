@@ -30,9 +30,12 @@ jobs:
       - name: Build Android
         working-directory: android-app
         run: |
-          bash gradlew --no-daemon :app:assembleDebug
+          bash gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest || {
+            head -c 2500 app/build/test-results/testDebugUnitTest/TEST-*PortalLoginTest.xml
+            exit 1
+          }
       - uses: actions/upload-artifact@v4
         with:
-          name: billing-nusantara-1.2.12-debug
+          name: billing-nusantara-1.2.13-debug
           path: android-app/app/build/outputs/apk/debug/*.apk
           retention-days: 30

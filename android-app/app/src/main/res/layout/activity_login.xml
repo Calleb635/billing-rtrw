@@ -22,7 +22,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="Masuk Aplikasi"
+            android:id="@+id/login_title"
+            android:text="Portal Pelanggan"
             android:textColor="@color/text_white"
             android:textSize="26sp"
             android:textStyle="bold" />
@@ -31,7 +32,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Silakan masukkan Username / ID dan Password akun Anda"
+            android:text="Memeriksa pengaturan login…"
             android:textColor="@color/text_muted"
             android:textSize="13sp" />
 
@@ -39,7 +40,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="28dp"
-            android:text="USERNAME / NO. WA / ID"
+            android:text="NO. WA / ID PELANGGAN"
             android:textColor="@color/accent"
             android:textSize="11sp"
             android:textStyle="bold" />
@@ -50,34 +51,18 @@
             android:layout_height="52dp"
             android:layout_marginTop="6dp"
             android:background="@color/card_dark"
-            android:hint="Username / No. WA / ID Pelanggan"
+            android:hint="No. WA / Tag ONU / ID pelanggan"
             android:inputType="text"
             android:padding="14dp"
             android:textColor="@color/text_white"
             android:textColorHint="@color/text_muted"
             android:textSize="14sp" />
 
-        <TextView android:id="@+id/password_label"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="PASSWORD / PIN"
-            android:textColor="@color/accent"
-            android:textSize="11sp"
-            android:textStyle="bold" />
-
-        <EditText
-            android:id="@+id/et_password" android:saveEnabled="false"
+        <ViewStub
+            android:id="@+id/staff_fields"
             android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:layout_marginTop="6dp"
-            android:background="@color/card_dark"
-            android:hint="Masukkan Password / PIN"
-            android:inputType="textPassword"
-            android:padding="14dp"
-            android:textColor="@color/text_white"
-            android:textColorHint="@color/text_muted"
-            android:textSize="14sp" />
+            android:layout_height="wrap_content"
+            android:layout="@layout/staff_password" />
 
         <Button
             android:id="@+id/btn_login"
@@ -85,7 +70,7 @@
             android:layout_height="52dp"
             android:layout_marginTop="24dp"
             android:backgroundTint="@color/primary"
-            android:text="Masuk ke Sistem"
+            android:text="Masuk"
             android:textColor="@color/text_white"
             android:textSize="15sp"
             android:textStyle="bold" />
