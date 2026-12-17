@@ -31,6 +31,14 @@ app.get('/admin',(req,res,next)=>req.query.layout ? next() : req.session.isAdmin
 app.get('/admin/api/poll',(req,res)=>res.sendStatus(req.session.isAdmin ? 200 : 401));
 app.use('/admin',require('../routes/adminPortal'));
 app.use('/customer',require('../routes/customerPortal'));
+const routePaths = name => require('../routes/'+name).stack.map(layer=>layer.route?.path).filter(Boolean);
+const customerPaths = routePaths('customerPortal');
+assert(!customerPaths.some(path=>/^\/(topup|ppob)(\/|$)/.test(path)));
+assert(customerPaths.includes('/agent-topup/create'));
+const apiPaths = routePaths('customerAPI');
+assert(!apiPaths.some(path=>/^\/app\/(admin\/(digiflazz|customers\/topup)|customer\/(wallet|topup|ppob))(\/|$)/.test(path)));
+assert(apiPaths.includes('/app/admin/agents/topup'));
+assert(apiPaths.includes('/agent/topup/create'));
 async function test(){
   const server=app.listen(0,'127.0.0.1');
   await once(server,'listening');

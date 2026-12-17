@@ -58,6 +58,13 @@ module.exports = async function checkLayout(context,baseURL) {
     await page.emulateMedia({reducedMotion:'no-preference'});
     console.log('PASS sidebar position across Monitoring Sistem, reload and Paket Internet');
     await require('./reseller-layout.cjs')(page,visit);
+    await visit('/admin/whatsapp');
+    assert.equal(await sidebar.locator('a[href="/admin/whatsapp/broadcast"]').count(),0);
+    assert.equal(await page.locator('a.wa-tab[href="/admin/whatsapp/broadcast"]').count(),1);
+    await visit('/admin/whatsapp/broadcast');
+    assert.equal(await sidebar.locator('a.active[href="/admin/whatsapp"]').count(),1);
+    assert.equal(await page.locator('#broadcastForm').count(),1);
+    console.log('PASS customer wallet removed, reseller topup and WhatsApp broadcast tab retained');
     await visit('/admin?layout=1');
     await require('./onu-identity.cjs')(page, context.request, visit);
     await require('./network-map.cjs')(page,context.request,visit);

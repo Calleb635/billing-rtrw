@@ -3127,7 +3127,7 @@ router.post('/payment/callback', express.json({
                 `💰 *Nominal:* Rp ${Number(topupReq.amount).toLocaleString('id-ID')}\n` +
                 `💳 *Total Saldo:* Rp ${Number(currentBalance).toLocaleString('id-ID')}\n` +
                 `🏷️ *Via:* ${gateway}\n\n` +
-                `Saldo sudah bisa digunakan untuk membeli pulsa/token di portal pelanggan.`;
+                `Fitur dompet pelanggan sudah ditutup. Hubungi admin untuk penyelesaian saldo lama.`;
               await sendWA(customer.phone, waMsg);
             }
           } catch(waErr) { logger.error('[Topup Webhook] WA error: ' + waErr.message); }

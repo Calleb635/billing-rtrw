@@ -1404,7 +1404,7 @@ app.post('/api/webhook/v1/payment-notif', multer().any(), async (req, res) => {
                       `💳 *Total Saldo Sekarang:* Rp ${updatedBalance.toLocaleString('id-ID')}\n` +
                       `🏷️ *Metode:* QRIS Dinamis Otomatis\n` +
                       `🆔 *ID Transaksi:* TOPUP-${topupId}\n\n` +
-                      `Saldo dapat langsung digunakan untuk pembelian pulsa, paket data, voucher, atau pembayaran tagihan di portal/aplikasi. Terima kasih!`;
+                      `Fitur dompet pelanggan sudah ditutup. Hubungi admin untuk penyelesaian saldo lama.`;
                     await sendWA(customer.phone, waMsg);
                   }
                 }

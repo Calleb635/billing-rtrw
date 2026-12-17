@@ -1,7 +1,6 @@
-name: Verifikasi portal dan aplikasi Android
+name: Build APK uji Android
 on:
-  push:
-    branches: [cleanup/customer-wallet-r54]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -18,7 +17,6 @@ jobs:
       - name: Build Android
         working-directory: android-app
         run: |
-          if test -f alijaya-release.jks; then echo "Release signing available"; fi
           bash gradlew --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:

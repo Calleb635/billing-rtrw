@@ -31,9 +31,13 @@ module.exports=async(page,visit)=>{
     await page.getByText('Tersimpan',{exact:true}).waitFor();
     await visit('/admin/agents');
     assert.match(await page.locator('[data-package-rates="'+id+'"]').innerText(),/Up To 50 Mbps.*10\.000/);
+    assert.equal(await page.locator('#topupForm').count(),1);
+    assert.equal(await page.locator('button[onclick^="openTopup("]').count()>0,true);
     console.log('PASS reseller package editor and synchronized rates in Chrome');
     await page.route('**/admin/agents/options',r=>r.continue());
     await visit('/admin/customers');
+    assert.equal(await page.locator('#topupBalanceModal, [onclick*="openTopup"], #v_balance').count(),0);
+    assert.equal((await page.request.post('/admin/customers/1/topup',{form:{amount:'1000'},maxRedirects:0})).status(),404);
     const selector='#add_reseller_id option[value="'+id+'"]';
     assert((await page.locator(selector).textContent()).includes("Mitra O'Neil"));
     db.prepare("UPDATE agents SET name='Mitra Baru' WHERE id=?").run(id);
