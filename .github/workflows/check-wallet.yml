@@ -3,6 +3,8 @@ on:
   workflow_dispatch:
   push:
     paths: ['android-app/**']
+  pull_request:
+    paths: ['android-app/**', '.github/workflows/check-wallet.yml']
 permissions:
   contents: read
 jobs:
