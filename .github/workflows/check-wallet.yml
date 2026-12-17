@@ -6,14 +6,14 @@ on:
   pull_request:
     paths: ['android-app/**', '.github/workflows/check-wallet.yml']
 permissions:
-  contents: write
+  contents: read
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          persist-credentials: true
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -42,15 +42,3 @@ jobs:
           name: billing-nusantara-1.2.14-debug
           path: android-app/app/build/outputs/apk/debug/*.apk
           retention-days: 30
-
-      - name: Simpan APK uji
-        if: github.ref == 'refs/heads/fix/android-invoice-r61'
-        run: |
-          cp android-app/app/build/outputs/apk/debug/app-debug.apk public/downloads/billing-nusantara.apk
-          tools_dir="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
-          "$tools_dir/apksigner" verify public/downloads/billing-nusantara.apk
-          "$tools_dir/aapt" dump badging public/downloads/billing-nusantara.apk | grep "^package: " | grep "versionCode='16'" | grep "versionName='1.2.14-debug'"
-          sha256sum public/downloads/billing-nusantara.apk
-          git add -f public/downloads/billing-nusantara.apk
-          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Billing Nusantara 1.2.14"
-          git push origin HEAD:refs/heads/fix/android-invoice-r61
