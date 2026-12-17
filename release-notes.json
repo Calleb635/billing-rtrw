@@ -1,11 +1,9 @@
 {
-  "version": "B 4.8.1-R49.1",
+  "version": "B 4.8.1-R50",
   "id": [
-    "Installer VPN dapat memakai salinan billing-vpn.py dari commit Git lokal jika file hilang dari folder scripts.",
-    "Untuk upgrade, jalankan sudo bash scripts/install-vpn.sh sekali di folder billing dengan pengguna PM2."
+    "Manajemen Agen dan Reseller disatukan. Pilihan reseller pelanggan, tarif, dan riwayat komisi memakai satu daftar akun. Login tetap di /agent/login."
   ],
   "en": [
-    "The VPN installer can use billing-vpn.py from the local Git commit when missing from the working tree.",
-    "On upgrade, run sudo bash scripts/install-vpn.sh once from the billing directory as the PM2 account."
+    "Unified reseller accounts for customer assignments and commissions. Existing /agent/login remains available."
   ]
 }

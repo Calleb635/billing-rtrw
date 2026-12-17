@@ -2,7 +2,7 @@
 <html lang="<%= lang || 'id' %>">
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title><%= t('admin.agents.title', 'Agent') %> | <%= company %></title>
+  <title><%= t('reseller.admin.agents.title', 'Reseller') %> | <%= company %></title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <link rel="stylesheet" href="/css/admin.css">
 </head>
@@ -14,24 +14,27 @@
     <div class="tb-title">
       <button class="hb-menu" onclick="toggleSidebar()"><i class="bi bi-list"></i></button>
       <i class="bi bi-person-badge"></i>
-      <span><%= t('admin.agents.manage_title', 'Manajemen Agent') %></span>
+      <span><%= t('reseller.admin.agents.manage_title', 'Manajemen Reseller') %></span>
     </div>
     <div class="tb-right">
       <span class="adm-badge"><i class="bi bi-person-fill"></i> <%= (typeof session !== 'undefined' && session.isCashier) ? t('admin.role.cashier', 'Kasir') : t('admin.role.admin', 'Admin') %></span>
       <% if (typeof session !== 'undefined' && session.isAdmin) { %>
-        <button class="btn btn-p btn-sm" onclick="openModal('addAgentModal')"><i class="bi bi-plus-lg"></i> <%= t('admin.agents.add', 'Tambah Agent') %></button>
+        <button class="btn btn-p btn-sm" onclick="openModal('addAgentModal')"><i class="bi bi-plus-lg"></i> <%= t('reseller.admin.agents.add', 'Tambah Reseller') %></button>
       <% } %>
     </div>
   </div>
 
   <div class="page">
+    <% const rupiah=n=>'Rp '+Number(n||0).toLocaleString('id-ID');
+       const totals=new Map((commissions?.list||[]).map(row=>[row.id,row]));
+       const scopes={monthly:'Bulanan',one_time:'Sekali bayar',all:'Semua tagihan'}; %>
     <% if (msg) { %>
       <div class="alert alert-<%= msg.type==='error'?'d':'s' %>"><%= msg.text %></div>
     <% } %>
 
     <div class="card">
       <div class="card-hd">
-        <h6><i class="bi bi-list-ul"></i> <%= t('admin.agents.list', 'Daftar Agent') %></h6>
+        <h6><i class="bi bi-list-ul"></i> <%= t('reseller.admin.agents.list', 'Daftar Reseller') %></h6>
       </div>
       <div class="tbl-wrap">
         <table class="dtbl">
@@ -43,33 +46,40 @@
               <th>Router</th>
               <th class="num"><%= t('admin.agents.table.balance', 'Saldo') %></th>
               <th class="num"><%= t('admin.agents.table.billing_fee', 'Fee Tagihan') %></th>
+              <% if(commissions){ %><th>Pelanggan</th><th>Komisi pelanggan</th><th>Pendapatan</th><% } %>
               <th><%= t('admin.agents.table.status', 'Status') %></th>
               <th><%= t('admin.agents.table.actions', 'Aksi') %></th>
             </tr>
           </thead>
           <tbody>
             <% if (!agents || agents.length === 0) { %>
-              <tr><td colspan="8" class="text-center text-muted" style="padding:20px"><%= t('admin.agents.empty', 'Belum ada agent.') %></td></tr>
+              <tr><td colspan="<%= commissions?11:8 %>" class="text-center text-muted" style="padding:20px"><%= t('reseller.admin.agents.empty', 'Belum ada Reseller.') %></td></tr>
             <% } else { %>
               <% agents.forEach(a => { %>
                 <tr>
                   <td class="fw6"><%= a.name %></td>
-                  <td><code><%= a.username %></code></td>
+                  <td><code><%= a.username %></code><% if(a.reseller_imported){ %><br><small>Atur sandi untuk akses</small><% } %></td>
                   <td><%= a.phone || '-' %></td>
                   <td><span class="badge" style="background:var(--card-border,#334155);color:var(--text,#e2e8f0)"><i class="bi bi-hdd-network"></i> <%= a.router_name || '(Semua/Default)' %></span></td>
                   <td class="num fw6">Rp <%= Number(a.balance || 0).toLocaleString('id-ID') %></td>
                   <td class="num">Rp <%= Number(a.billing_fee || 0).toLocaleString('id-ID') %></td>
+                  <% if(commissions){ const stat=totals.get(a.id); %>
+                  <td><%= stat.customers %></td>
+                  <td><%= a.commission_mode==='fixed'?rupiah(a.commission_rate):(a.commission_rate/100)+'%' %><br><small><%= scopes[a.commission_scope] %></small></td>
+                  <td><a href="/admin/agents?id=<%= a.id %>#riwayat"><%= rupiah(stat.earned) %> · Riwayat</a></td>
+                  <% } %>
                   <td>
                     <span class="badge <%= a.is_active ? 'bs' : 'bd' %>"><%= a.is_active ? t('common.active', 'Aktif') : t('common.inactive', 'Nonaktif') %></span>
                   </td>
                   <td>
                     <div class="d-flex gap-2" style="flex-wrap:wrap">
-                      <button class="btn btn-p btn-sm" onclick='openTopup(<%- JSON.stringify(a) %>)' title="Topup Saldo"><i class="bi bi-cash-stack"></i></button>
+                      <button class="btn btn-p btn-sm" onclick='openTopup(<%= JSON.stringify(a) %>)' title="Topup Saldo"><i class="bi bi-cash-stack"></i></button>
                       <% if (typeof session !== 'undefined' && session.isAdmin) { %>
-                        <button class="btn btn-sm" style="background:#0284c7;color:#fff;border-color:#0284c7" onclick='openPriceModal(<%- JSON.stringify(a) %>)' title="Atur Harga Jual & Potong Saldo"><i class="bi bi-tags-fill"></i> Atur Harga</button>
-                        <button class="btn btn-g btn-sm" onclick='editAgent(<%- JSON.stringify(a) %>)' title="Edit Agen"><i class="bi bi-pencil"></i></button>
+                        <button class="btn btn-sm" style="background:#0284c7;color:#fff;border-color:#0284c7" onclick='openPriceModal(<%= JSON.stringify(a) %>)' title="Atur Harga Jual & Potong Saldo"><i class="bi bi-tags-fill"></i> Atur Harga</button>
+                        <button class="btn btn-g btn-sm" onclick='editAgent(<%= JSON.stringify(a) %>)' title="Edit Reseller"><i class="bi bi-pencil"></i></button>
                         <form action="/admin/agents/<%= a.id %>/delete" method="POST" onsubmit="return confirm(I18N.confirmDeleteAgent)" style="display:inline">
-                          <button type="submit" class="btn btn-d btn-sm" title="Hapus Agen"><i class="bi bi-trash"></i></button>
+                          <input type="hidden" name="token" value="<%= token %>">
+                          <button type="submit" class="btn btn-d btn-sm" title="Hapus Reseller"><i class="bi bi-trash"></i></button>
                         </form>
                       <% } %>
                     </div>
@@ -82,15 +92,28 @@
       </div>
     </div>
 
+    <% if(commissions){const {selected,history,page:pg,pages}=commissions;
+       const link=n=>'/admin/agents?page='+n+(selected?'&id='+selected:'')+'#riwayat'; %>
+    <details id="riwayat" class="card" style="margin-top:16px;padding:16px" <%= selected||pg>1?'open':'' %>>
+      <summary style="cursor:pointer;font-weight:700">Riwayat komisi · <%= selected?agents.find(a=>a.id===selected)?.name:'Semua reseller' %> · <%= rupiah(selected?totals.get(selected)?.earned:commissions.list.reduce((sum,a)=>sum+a.earned,0)) %></summary>
+      <% if(selected){ %><a href="/admin/agents#riwayat">Semua reseller</a><% } %>
+      <div class="tbl-wrap"><table class="dtbl"><thead><tr><th>Lunas</th><th>Reseller</th><th>Pelanggan</th><th>Tagihan</th><th>Komisi</th><th>Status</th></tr></thead><tbody>
+        <% for(const x of history){ %><tr><td><%= x.paid_at %></td><td><%= x.reseller_name %></td><td><%= x.customer_name %></td><td>#<%= x.invoice_id %> · <%= rupiah(x.net_amount) %></td><td><%= rupiah(x.commission) %></td><td><%= x.voided_at?'Dibatalkan':'Tercatat' %></td></tr><% } %>
+        <% if(!history.length){ %><tr><td colspan="6">Belum ada komisi.</td></tr><% } %>
+      </tbody></table></div>
+      <% if(pg>1){ %><a href="<%= link(pg-1) %>">Sebelumnya</a><% } %> <%= pg %> / <%= pages %> <% if(pg<pages){ %><a href="<%= link(pg+1) %>">Berikutnya</a><% } %>
+    </details>
+    <script>if(location.hash==='#riwayat')document.getElementById('riwayat').open=true;</script>
+    <% } %>
     <div class="card" style="margin-top:16px">
       <div class="card-hd">
         <h6><i class="bi bi-journal-text"></i> <%= t('admin.agents.reports.title', 'Laporan') %></h6>
       </div>
       <div class="card-bd">
         <% if (typeof session !== 'undefined' && session.isAdmin) { %>
-          <a href="/admin/agents/reports" class="btn btn-g"><i class="bi bi-arrow-right"></i> <%= t('admin.agents.reports.open', 'Buka Laporan Agent') %></a>
+          <a href="/admin/agents/reports" class="btn btn-g"><i class="bi bi-arrow-right"></i> <%= t('reseller.admin.agents.reports.open', 'Buka Laporan Reseller') %></a>
         <% } else { %>
-          <div class="text-muted" style="color:var(--muted)!important;font-size:12px">Laporan Agent hanya bisa dibuka oleh Admin.</div>
+          <div class="text-muted" style="color:var(--muted)!important;font-size:12px">Laporan Reseller hanya bisa dibuka oleh Admin.</div>
         <% } %>
       </div>
     </div>
@@ -100,7 +123,7 @@
 <div class="mo" id="addAgentModal">
   <div class="mb">
     <form action="/admin/agents" method="POST">
-      <div class="mh"><span class="mt"><%= t('admin.agents.modal.add_title', 'Tambah Agent Baru') %></span><button type="button" class="mc" onclick="closeModal('addAgentModal')">&times;</button></div>
+      <div class="mh"><span class="mt"><%= t('reseller.admin.agents.modal.add_title', 'Tambah Reseller Baru') %></span><button type="button" class="mc" onclick="closeModal('addAgentModal')">&times;</button></div>
       <div class="mbody">
         <div class="fg"><label class="fl"><%= t('admin.agents.form.name', 'Nama') %></label><input type="text" name="name" class="fc" required></div>
         <div class="fg"><label class="fl"><%= t('admin.agents.form.username', 'Username') %></label><input type="text" name="username" class="fc" required></div>
@@ -116,6 +139,14 @@
           </select>
         </div>
         <div class="fg"><label class="fl"><%= t('admin.agents.form.billing_fee', 'Fee Tagihan (Rp)') %></label><input type="number" name="billing_fee" class="fc" value="0" min="0"></div>
+        <input type="hidden" name="token" value="<%= token %>">
+        <fieldset style="border:1px solid var(--border);border-radius:12px;padding:12px;margin:12px 0;min-width:0">
+          <legend class="fl">Komisi pelanggan</legend>
+          <div class="fg"><label class="fl">Jenis tagihan<select name="commission_scope" class="fs"><% for(const [key,label] of Object.entries(scopes)){ %><option value="<%= key %>"><%= label %></option><% } %></select></label></div>
+          <div class="fg"><label class="fl">Jenis komisi<select name="commission_mode" class="fs"><option value="percent">Persentase (%)</option><option value="fixed">Nominal tetap (Rp)</option></select></label></div>
+          <label class="fl">Nilai komisi<input type="number" class="fc" name="commission_rate" min="0" step="0.01" required value="0"></label>
+          <small class="text-muted">Dicatat saat pelanggan terkait melunasi tagihan melalui kanal mana pun. Terpisah dari fee transaksi dan saldo. Isi 0 untuk menonaktifkan.</small>
+        </fieldset>
         <div class="fg"><label class="fl"><%= t('admin.agents.form.initial_balance', 'Saldo Awal (Rp)') %></label><input type="number" name="balance" class="fc" value="0" min="0"></div>
       </div>
       <div class="mf">
@@ -129,11 +160,11 @@
 <div class="mo" id="editAgentModal">
   <div class="mb">
     <form id="editAgentForm" method="POST">
-      <div class="mh"><span class="mt"><%= t('admin.agents.modal.edit_title', 'Edit Agent') %></span><button type="button" class="mc" onclick="closeModal('editAgentModal')">&times;</button></div>
+      <div class="mh"><span class="mt"><%= t('reseller.admin.agents.modal.edit_title', 'Edit Reseller') %></span><button type="button" class="mc" onclick="closeModal('editAgentModal')">&times;</button></div>
       <div class="mbody">
         <div class="fg"><label class="fl"><%= t('admin.agents.form.name', 'Nama') %></label><input type="text" name="name" id="ea-name" class="fc" required></div>
         <div class="fg"><label class="fl"><%= t('admin.agents.form.username', 'Username') %></label><input type="text" name="username" id="ea-username" class="fc" required></div>
-        <div class="fg"><label class="fl"><%= t('admin.agents.form.password', 'Password') %></label><input type="text" name="password" id="ea-password" class="fc" required></div>
+        <div class="fg"><label class="fl"><%= t('admin.agents.form.password', 'Password') %></label><input type="password" name="password" id="ea-password" autocomplete="new-password" class="fc" placeholder="Kosongkan jika tidak diubah"></div>
         <div class="fg"><label class="fl"><%= t('admin.agents.form.phone', 'No. HP') %></label><input type="text" name="phone" id="ea-phone" class="fc"></div>
         <div class="fg">
           <label class="fl">Router Wilayah / Area</label>
@@ -145,6 +176,14 @@
           </select>
         </div>
         <div class="fg"><label class="fl"><%= t('admin.agents.form.billing_fee', 'Fee Tagihan (Rp)') %></label><input type="number" name="billing_fee" id="ea-fee" class="fc" min="0"></div>
+        <input type="hidden" name="token" value="<%= token %>">
+        <fieldset style="border:1px solid var(--border);border-radius:12px;padding:12px;margin:12px 0;min-width:0">
+          <legend class="fl">Komisi pelanggan</legend>
+          <div class="fg"><label class="fl">Jenis tagihan<select name="commission_scope" class="fs"><% for(const [key,label] of Object.entries(scopes)){ %><option value="<%= key %>"><%= label %></option><% } %></select></label></div>
+          <div class="fg"><label class="fl">Jenis komisi<select name="commission_mode" class="fs"><option value="percent">Persentase (%)</option><option value="fixed">Nominal tetap (Rp)</option></select></label></div>
+          <label class="fl">Nilai komisi<input type="number" class="fc" name="commission_rate" min="0" step="0.01" required value="0"></label>
+          <small class="text-muted">Dicatat saat pelanggan terkait melunasi tagihan melalui kanal mana pun. Terpisah dari fee transaksi dan saldo. Isi 0 untuk menonaktifkan.</small>
+        </fieldset>
         <div class="fg">
           <label class="fl"><%= t('admin.agents.form.status', 'Status') %></label>
           <select name="is_active" id="ea-active" class="fs">
@@ -164,9 +203,9 @@
 <div class="mo" id="topupModal">
   <div class="mb">
     <form id="topupForm" method="POST">
-      <div class="mh"><span class="mt"><%= t('admin.agents.topup.title', 'Topup Saldo Agent') %></span><button type="button" class="mc" onclick="closeModal('topupModal')">&times;</button></div>
+      <div class="mh"><span class="mt"><%= t('reseller.admin.agents.topup.title', 'Topup Saldo Reseller') %></span><button type="button" class="mc" onclick="closeModal('topupModal')">&times;</button></div>
       <div class="mbody">
-        <div class="fg"><label class="fl"><%= t('admin.agents.topup.agent', 'Agent') %></label><input type="text" id="tu-agent" class="fc" readonly></div>
+        <div class="fg"><label class="fl"><%= t('reseller.admin.agents.topup.agent', 'Reseller') %></label><input type="text" id="tu-agent" class="fc" readonly></div>
         <div class="fg"><label class="fl"><%= t('admin.agents.topup.amount', 'Nominal (Rp)') %></label><input type="number" name="amount" class="fc" min="1" required></div>
         <div class="fg"><label class="fl"><%= t('admin.agents.topup.note', 'Catatan') %></label><input type="text" name="note" class="fc" placeholder="<%= t('admin.agents.topup.note_placeholder', 'Contoh: topup awal shift') %>"></div>
       </div>
@@ -178,17 +217,17 @@
   </div>
 </div>
 
-<!-- Modal Atur Harga Jual & Potong Saldo Agen -->
+<!-- Modal Atur Harga Jual & Potong Saldo Reseller -->
 <div class="mo" id="agentPriceModal">
   <div class="mb" style="max-width:920px;width:95%">
     <div class="mh">
       <div>
         <span class="mt" style="display:flex;align-items:center;gap:8px">
           <i class="bi bi-tags-fill" style="color:#0284c7;font-size:18px"></i>
-          <span>Atur Harga Jual & Potong Saldo Agent</span>
+          <span>Atur Harga Jual & Potong Saldo Reseller</span>
         </span>
         <div id="ap-agent-info" style="font-size:12px;color:var(--muted);margin-top:4px">
-          Memuat data agent...
+          Memuat data reseller...
         </div>
       </div>
       <button type="button" class="mc" onclick="closeModal('agentPriceModal')">&times;</button>
@@ -197,11 +236,11 @@
       <!-- Panduan Skema Margin & Saldo -->
       <div class="alert" style="background:rgba(2,132,199,0.1);border:1px solid rgba(56,189,248,0.25);color:var(--text,#e2e8f0);margin-bottom:14px;padding:10px 14px;border-radius:8px">
         <div style="font-weight:600;font-size:12px;margin-bottom:3px;color:#38bdf8">
-          <i class="bi bi-info-circle-fill"></i> Panduan Alur Saldo & Keuntungan Agen:
+          <i class="bi bi-info-circle-fill"></i> Panduan Alur Saldo & Keuntungan Reseller:
         </div>
         <div style="font-size:12px;line-height:1.5;color:var(--text,#e2e8f0)">
-          • <strong>Voucher Hotspot:</strong> Saat agen menjual voucher, <strong>Saldo Agen</strong> otomatis terpotong sebesar <strong>Potong Saldo (Harga Beli)</strong>. Pelanggan membayar sebesar <strong>Harga Jual</strong>. Selisihnya adalah <strong>Keuntungan Agen</strong>.<br>
-          • <strong>Tagihan Bulanan (PPPoE):</strong> Saldo agen terpotong <em>(Total Tagihan - Fee Tagihan)</em>. Agen otomatis mendapatkan keuntungan sebesar <strong>Fee Tagihan</strong>.
+          • <strong>Voucher Hotspot:</strong> Saat reseller menjual voucher, <strong>Saldo Reseller</strong> otomatis terpotong sebesar <strong>Potong Saldo (Harga Beli)</strong>. Pelanggan membayar sebesar <strong>Harga Jual</strong>. Selisihnya adalah <strong>Keuntungan Reseller</strong>.<br>
+          • <strong>Tagihan Bulanan (PPPoE):</strong> Saldo reseller terpotong <em>(Total Tagihan - Fee Tagihan)</em>. Reseller otomatis mendapatkan keuntungan sebesar <strong>Fee Tagihan</strong>.
         </div>
       </div>
 
@@ -213,7 +252,7 @@
               <i class="bi bi-receipt-cutoff" style="color:#38bdf8"></i> Komisi / Fee Pembayaran Tagihan Internet (PPPoE)
             </div>
             <div style="font-size:11px;color:var(--muted);margin-top:2px">
-              Nominal komisi agen per invoice tagihan yang dilunasi lewat web/aplikasi agen.
+              Nominal komisi reseller per invoice tagihan yang dilunasi lewat web/aplikasi reseller.
             </div>
           </div>
           <div style="display:flex;align-items:center;gap:8px">
@@ -251,8 +290,8 @@
               <th style="min-width:130px">Paket Hotspot</th>
               <th style="min-width:90px">Harga Master</th>
               <th style="min-width:140px">Harga Jual (Rp)<br><span style="font-weight:400;text-transform:none;font-size:10px;color:var(--muted)">(Dibayar Pelanggan)</span></th>
-              <th style="min-width:140px">Potong Saldo (Rp)<br><span style="font-weight:400;text-transform:none;font-size:10px;color:var(--muted)">(Modal / Beli Agen)</span></th>
-              <th class="num" style="min-width:110px">Profit Agen</th>
+              <th style="min-width:140px">Potong Saldo (Rp)<br><span style="font-weight:400;text-transform:none;font-size:10px;color:var(--muted)">(Modal / Beli Reseller)</span></th>
+              <th class="num" style="min-width:110px">Profit Reseller</th>
               <th class="text-center" style="width:70px">Status</th>
               <th class="text-center" style="width:70px">Aksi</th>
             </tr>
@@ -265,7 +304,7 @@
 
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:11px;color:var(--muted);flex-wrap:wrap;gap:6px">
         <div>
-          <span class="badge" style="background:rgba(56,189,248,0.15);color:#38bdf8;padding:2px 6px">Custom</span> = Khusus agen ini.
+          <span class="badge" style="background:rgba(56,189,248,0.15);color:#38bdf8;padding:2px 6px">Custom</span> = Khusus reseller ini.
           <span class="badge" style="background:rgba(148,163,184,0.15);color:var(--muted);padding:2px 6px;margin-left:4px">Master</span> = Otomatis mengikuti paket master.
         </div>
         <div id="ap-status-msg" style="font-weight:600"></div>
@@ -282,7 +321,7 @@
 
 <script>
 const I18N = {
-  confirmDeleteAgent: "<%= t('admin.agents.confirm_delete', 'Hapus agent ini?') %>"
+  confirmDeleteAgent: "<%= t('reseller.admin.agents.confirm_delete', 'Hapus Reseller ini?') %>"
 };
 
 function openModal(id) { document.getElementById(id).classList.add('show'); }
@@ -292,7 +331,11 @@ function editAgent(a) {
   document.getElementById('editAgentForm').action = '/admin/agents/' + a.id + '/update';
   document.getElementById('ea-name').value = a.name || '';
   document.getElementById('ea-username').value = a.username || '';
-  document.getElementById('ea-password').value = a.password || '';
+  document.getElementById('ea-password').value = '';
+  const fields=document.getElementById('editAgentForm').elements;
+  fields.commission_mode.value=a.commission_mode;
+  fields.commission_scope.value=a.commission_scope;
+  fields.commission_rate.value=a.commission_rate/(a.commission_mode==='percent'?100:1);
   document.getElementById('ea-phone').value = a.phone || '';
   document.getElementById('ea-router-id').value = a.router_id || '';
   document.getElementById('ea-fee').value = Number(a.billing_fee || 0);
@@ -323,7 +366,7 @@ function escapeHtml(str) {
 function openPriceModal(agent) {
   currentAgent = agent;
   const infoEl = document.getElementById('ap-agent-info');
-  infoEl.innerHTML = `Agent: <strong>${escapeHtml(agent.name)}</strong> (@${escapeHtml(agent.username)}) | Saldo: <strong>Rp ${Number(agent.balance || 0).toLocaleString('id-ID')}</strong> | Router: <strong>${escapeHtml(agent.router_name || 'Semua/Default')}</strong>`;
+  infoEl.innerHTML = `Reseller: <strong>${escapeHtml(agent.name)}</strong> (@${escapeHtml(agent.username)}) | Saldo: <strong>Rp ${Number(agent.balance || 0).toLocaleString('id-ID')}</strong> | Router: <strong>${escapeHtml(agent.router_name || 'Semua/Default')}</strong>`;
   document.getElementById('ap-billing-fee').value = Number(agent.billing_fee || 0);
   document.getElementById('ap-status-msg').innerText = '';
   document.getElementById('ap-table-body').innerHTML = `<tr><td colspan="7" class="text-center text-muted" style="padding:24px"><i class="bi bi-arrow-repeat spin"></i> Memuat daftar harga...</td></tr>`;
@@ -554,7 +597,7 @@ function saveAllAgentPrices() {
 
 function resetToMasterPrices() {
   if (!currentAgent) return;
-  if (!confirm(`Kembalikan semua harga voucher hotspot untuk agent "${currentAgent.name}" ke harga master default?`)) {
+  if (!confirm(`Kembalikan semua harga voucher hotspot untuk reseller "${currentAgent.name}" ke harga master default?`)) {
     return;
   }
 

@@ -1,0 +1,34 @@
+const assert=require('node:assert/strict');
+const Database=require('better-sqlite3');
+const upgrade=require('../config/resellerSchema');
+module.exports=()=>{
+  const db=new Database(':memory:');
+  db.function('NOW_LOCAL',()=> '2026-12-18');
+  db.exec(`
+    CREATE TABLE agents(id INTEGER PRIMARY KEY, name TEXT,phone TEXT,is_active INTEGER,username TEXT UNIQUE,password TEXT,balance INTEGER DEFAULT 0);
+    INSERT INTO agents VALUES(1,'Other','08000000',1,'other','secret',100),(5,'Mitra','08111111',1,'mitra','secret',500);
+    CREATE TABLE customers(id INTEGER PRIMARY KEY,name TEXT);
+    INSERT INTO customers VALUES(20,'Member A'),(21,'Member B');
+    CREATE TABLE invoices(id INTEGER PRIMARY KEY,customer_id,amount,status,period_month,period_year,billing_kind,paid_at);
+    CREATE TABLE resellers(id INTEGER PRIMARY KEY,name,phone,active,mode,rate,scope);
+    INSERT INTO resellers VALUES(1,'Mitra','08111111',1,'fixed',2500,'monthly'),(5,'Other','',1,'percent',1000,'all');
+    CREATE TABLE customer_resellers(customer_id INTEGER PRIMARY KEY,reseller_id INTEGER REFERENCES resellers(id));
+    INSERT INTO customer_resellers VALUES(20,1),(21,5);
+    CREATE TABLE reseller_income(id INTEGER PRIMARY KEY,invoice_id,reseller_id INTEGER REFERENCES resellers(id),reseller_name,customer_name,period_month,period_year,billing_kind,net_amount,mode,rate,commission,paid_at,voided_at);
+    INSERT INTO reseller_income VALUES(9,10,1,'Mitra','Member A',1,2026,'monthly',50000,'fixed',2000,2000,'2026-01-01',NULL);
+  `);
+  upgrade(db);upgrade(db);
+  const one=sql=>db.prepare(sql).pluck().get();
+  assert.equal(one("SELECT count(*) FROM sqlite_master WHERE name='resellers'"),0);
+  assert.equal(one('SELECT count(*) FROM agents'),3);
+  assert.equal(one('SELECT balance FROM agents WHERE id=5'),500);
+  assert.equal(one('SELECT reseller_id FROM reseller_income WHERE id=9'),5);
+  assert.equal(one('SELECT reseller_id FROM customer_resellers WHERE customer_id=20'),5);
+  assert.equal(one('SELECT reseller_id FROM customer_resellers WHERE customer_id=21'),6);
+  assert.equal(one('SELECT reseller_imported FROM agents WHERE id=6'),1);
+  db.exec("INSERT INTO invoices VALUES(11,20,50000,'paid',2,2026,'monthly',NULL),(12,21,50000,'paid',2,2026,'monthly',NULL)");
+  assert.equal(one('SELECT sum(commission) FROM reseller_income'),9500);
+  assert.deepEqual(db.pragma('foreign_key_check'),[]);
+  db.close();
+  console.log('PASS legacy reseller migration preserves ownership, wallet, history and new commissions');
+};

@@ -198,9 +198,11 @@ Installer menyimpan proses bernama `billing-rtrw`. Periksa dengan `pm2 status` a
 
 ## Komisi reseller
 
-1. Masuk sebagai admin ke **Manajemen User → Reseller**. Tambahkan nama, pilih jenis tagihan (bulanan, sekali bayar atau semua), lalu isi persentase atau nominal tetap dalam rupiah.
+1. Masuk sebagai admin ke **Manajemen User → Reseller**. Gunakan akun agen yang sudah ada atau buat akun baru. Pilih jenis tagihan (bulanan, sekali bayar atau semua), lalu isi persentase atau nominal tetap dalam rupiah.
 2. Buka **Pelanggan → Tambah** atau **Edit**. Pilih satu reseller untuk pelanggan tersebut. Pilih **Tanpa reseller** untuk melepaskan hubungan.
-3. Saat pembayaran tercatat lunas, periksa **Manajemen User → Reseller → Riwayat**. Pendapatan dicatat untuk keperluan internal. Tidak ada transfer dana otomatis atau akun login reseller.
+3. Saat pembayaran tercatat lunas, periksa **Manajemen User → Reseller → Riwayat**. Pendapatan dicatat untuk keperluan internal. Komisi pelanggan terpisah dari saldo voucher dan fee transaksi. Login tetap melalui `/agent/login`.
+
+Saat upgrade, cadangkan database terlebih dahulu. Daftar reseller lama digabung ke `agents` jika nama, nomor telepon (minimal tujuh angka), dan status cocok secara unik. Entri lain dipindahkan sebagai akun dengan tanda **Atur sandi untuk akses**. Periksa identitas dan tetapkan sandi sebelum dipakai login. Riwayat komisi tetap mengikuti transaksi aslinya.
 
 Contoh: pelanggan A dari reseller Z membayar Rp90.000 setelah diskon Rp10.000. Jika komisinya 10%, Z mendapat catatan pendapatan Rp9.000. Invoice pelanggan tetap Rp90.000 dan tidak mencantumkan komisi.
 
@@ -359,7 +361,7 @@ Port mengikuti **`server_port`** di `settings.json` (default **3001**). Ganti `[
 | Pelanggan | `http://[IP-SERVER]:3001/customer/login` (alias singkat: `/login`) |
 | Admin | `http://[IP-SERVER]:3001/admin/login` |
 | Teknisi | `http://[IP-SERVER]:3001/tech/login` |
-| Agen | `http://[IP-SERVER]:3001/agent/login` |
+| Reseller | `http://[IP-SERVER]:3001/agent/login` |
 | Kolektor | `http://[IP-SERVER]:3001/collector/login` |
 | Health check | `http://[IP-SERVER]:3001/health` |
 | **Download APK Android** | `http://[IP-SERVER]:3001/downloads/billing-rtrw.apk` |

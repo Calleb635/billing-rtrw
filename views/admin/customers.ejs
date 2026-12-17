@@ -523,10 +523,10 @@
             <select name="reseller_id" id="add_reseller_id" class="fs">
               <option value="">Tanpa reseller</option>
               <% resellers.forEach(r => { if (!r.active) return; %>
-                <option value="<%= r.id %>" <%= !r.active ? 'data-inactive="1" hidden' : '' %>><%= r.name %><%= r.active ? '' : ' (nonaktif)' %></option>
+                <option value="<%= r.id %>" <%= !r.active ? 'data-inactive="1" hidden' : '' %>><%= r.name %> · @<%= r.username %><%= r.active ? '' : ' (nonaktif)' %></option>
               <% }) %>
             </select>
-            <small class="text-muted"><a href="/admin/resellers" target="_blank" rel="noopener">Kelola reseller</a></small>
+            <small class="text-muted"><a href="/admin/agents" target="_blank" rel="noopener">Kelola reseller</a></small>
           </div>
           <% } %>
           <div class="form-row">
@@ -828,10 +828,10 @@
             <select name="reseller_id" id="e_reseller_id" class="fs">
               <option value="">Tanpa reseller</option>
               <% resellers.forEach(r => {  %>
-                <option value="<%= r.id %>" <%= !r.active ? 'data-inactive="1" hidden' : '' %>><%= r.name %><%= r.active ? '' : ' (nonaktif)' %></option>
+                <option value="<%= r.id %>" <%= !r.active ? 'data-inactive="1" hidden' : '' %>><%= r.name %> · @<%= r.username %><%= r.active ? '' : ' (nonaktif)' %></option>
               <% }) %>
             </select>
-            <small class="text-muted"><a href="/admin/resellers" target="_blank" rel="noopener">Kelola reseller</a></small>
+            <small class="text-muted"><a href="/admin/agents" target="_blank" rel="noopener">Kelola reseller</a></small>
           </div>
           <% } %>
           <div class="form-row">
@@ -2092,5 +2092,35 @@ document.getElementById('bulkCustDeleteBtn')?.addEventListener('click', function
 
 setTimeout(()=>document.querySelectorAll('.alert').forEach(a=>a.style.display='none'),4000);
 </script>
+<% if(session.isAdmin){ %>
+<script>
+  // Refresh when the administrator returns from managing resellers in another tab.
+  let refreshResellers;
+  window.addEventListener('focus',async()=>{
+    refreshResellers?.abort();
+    refreshResellers=new AbortController();
+    try{
+      const res=await fetch('/admin/agents/options',{signal:refreshResellers.signal,cache:'no-store'});
+      if(!res.ok || res.redirected)return;
+      const rows=await res.json();
+      for(const id of ['add_reseller_id','e_reseller_id']){
+        const input=document.getElementById(id);
+        if(!input)continue;
+        const selected=input.value;
+        const options=[new Option('Tanpa reseller','')];
+        for(const r of rows){
+          if(!r.active && id==='add_reseller_id')continue;
+          const op=new Option(r.name+' · @'+r.username+(r.active?'':' (nonaktif)'),r.id);
+          if(!r.active){op.dataset.inactive='1';op.hidden=String(r.id)!==selected;}
+          options.push(op);
+        }
+        if(selected && !options.some(o=>o.value===selected))continue;
+        input.replaceChildren(...options);
+        input.value=selected;
+      }
+    }catch{/* Keep the current selection on connection failure. */}
+  });
+</script>
+<% } %>
 </body>
 </html>

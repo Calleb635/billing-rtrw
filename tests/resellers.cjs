@@ -15,6 +15,7 @@ const routerOS = require('../services/mikrotikService');
 routerOS.getAllActiveSessionsMap = async () => new Map();
 
 async function test() {
+  require('./reseller-migration.cjs')();
   const session = {isAdmin:true};
   const app = express();
   app.use(express.urlencoded({extended:true}));
@@ -43,11 +44,15 @@ async function test() {
     assert.equal(session._msg?.type,ok?'success':'error',session._msg?.text);
   };
   db.exec("INSERT INTO routers(id,name,host,user,password) VALUES(1,'Uji','127.0.0.1','fixture','fixture'); INSERT INTO packages(id,name,price) VALUES(1,'Internet',100000)");
-  assert.match(await get('resellers'),/Tambah reseller/);
-  const z={name:'Z-Mitra',rate:'12.50',mode:'percent',scope:'monthly',active:'1',token:session.resellerToken};
-  await post('resellers',{...z,rate:'101'},false);
-  await post('resellers',z);
-  await post('resellers',{...z,name:'Y-Mitra',rate:15000,mode:'fixed',scope:'all'});
+  const agentsPage=await get('agents');
+  assert.match(agentsPage,/Tambah Reseller/);
+  assert.equal((agentsPage.match(/href="\/admin\/resellers"/g)||[]).length,0);
+  assert.equal((await fetch(url+'/admin/resellers',{redirect:'manual'})).headers.get('location'),'/admin/agents');
+  assert.equal((await fetch(url+'/admin/agents',{method:'POST',body:new URLSearchParams({name:'x'})})).status,403);
+  const z={name:'Z-Mitra',username:'mitra-z',password:'secret-unique-test',commission_rate:'12.50',commission_mode:'percent',commission_scope:'monthly',is_active:'1',token:session.resellerToken};
+  await post('agents',{...z,commission_rate:'101'},false);
+  await post('agents',z);
+  await post('agents',{...z,username:'mitra-y',name:'Y-Mitra',commission_rate:15000,commission_mode:'fixed',commission_scope:'all'});
   const customer={name:'Pelanggan A',package_id:1,reseller_id:1,router_id:1,connection_type:'pppoe',pppoe_username:'fixture-a',pppoe_password:'test',is_radius:'1'};
   await post('customers',{...customer,reseller_id:999},false);
   assert.equal(scalar('SELECT COUNT(*) FROM customers'),0);
@@ -79,8 +84,11 @@ async function test() {
   assert.equal(scalar('SELECT count(*) FROM reseller_income'),1);
   assert.equal(scalar('SELECT amount FROM invoices WHERE id=1'),90000);
   await print();
-  assert.match(await get('resellers?id=1'),/11\.250/);
-  await post('resellers',{...z,id:1,rate:20});
+  assert.match(await get('agents?id=1'),/11\.250/);
+  assert.doesNotMatch(await get('agents'),/secret-unique-test/);
+  await post('agents/1/update',{...z,password:'',commission_rate:20});
+  assert.equal(scalar("SELECT password FROM agents WHERE id=1"),z.password);
+  await post('agents/1/delete',{token:session.resellerToken},false);
   await post('customers/1/update',{...customer,reseller_id:2});
   assert.equal(earned(),11250);
   assert.equal(scalar('SELECT reseller_id FROM customer_resellers'),2);
@@ -98,7 +106,7 @@ async function test() {
   assert.equal(earned(),15000);
   db.exec("INSERT INTO invoices(customer_id,period_month,period_year,amount) VALUES(1,2,2027,100000),(1,3,2027,100000); UPDATE invoices SET status='paid' WHERE status='unpaid'");
   assert.equal(earned(),55000);
-  await post('resellers',{...z,id:1,active:0});
+  await post('agents/1/update',{...z,is_active:0});
   db.exec("INSERT INTO invoices(customer_id,period_month,period_year,amount,status) VALUES(1,4,2027,100000,'paid')");
   assert.equal(earned(),55000);
   await post('customers/1/update',{...customer,reseller_id:''});

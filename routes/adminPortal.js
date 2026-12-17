@@ -975,26 +975,8 @@ router.post('/cashiers/:id/delete', requireAdminSession, restrictToAdmin, (req, 
   res.redirect('/admin/cashiers');
 });
 
-const manageResellers = [requireAdminSession, restrictToAdmin, requireSidebarMenuAccess('resellers')];
-router.get('/resellers', ...manageResellers, (req,res) => {
-  req.session.resellerToken ||= crypto.randomBytes(32).toString('hex');
-  let report;
-  try { report = resellerSvc.report(req.query); }
-  catch (e) { return res.status(400).send('Tidak dapat membuka riwayat. Periksa filter reseller.'); }
-  res.render('admin/resellers',{...report,title:'Reseller',company:company(),activePage:'resellers',
-    token:req.session.resellerToken,msg:flashMsg(req)});
-});
-router.post('/resellers', ...manageResellers, express.urlencoded({extended:false}), (req,res) => {
-  if (!req.session.resellerToken || req.body.token !== req.session.resellerToken)
-    return res.status(403).send('Muat ulang halaman Reseller.');
-  try {
-    resellerSvc.save(req.body);
-    req.session._msg={type:'success',text:'Reseller disimpan. Tarif berlaku untuk pembayaran berikutnya.'};
-  } catch (e) {
-    req.session._msg={type:'error',text:e.message};
-  }
-  res.redirect('/admin/resellers');
-});
+// Old bookmarks lead to the single account list.
+router.get('/resellers', requireAdminSession, restrictToAdmin, (req,res)=>res.redirect('/admin/agents'));
 
 // --- COLLECTOR MANAGEMENT ---
 router.get('/collectors', requireAdminSession, requireSidebarMenuAccess('collectors'), restrictToAdmin, (req, res) => {
@@ -1451,11 +1433,26 @@ router.get('/cashiers/reports', requireAdminSession, requireSidebarMenuAccess('c
 });
 
 // --- AGENT MANAGEMENT ---
+router.get('/agents/options', requireAdminSession, restrictToAdmin, requireSidebarMenuAccess('customers'), (req,res)=>{
+  res.set('Cache-Control','no-store').json(resellerSvc.options([]));
+});
+
 router.get('/agents', requireAdminSession, requireSidebarMenuAccess('agents'), (req, res) => {
-  const agents = agentSvc.getAllAgents();
+  const admin=!!req.session.isAdmin;
+  let commissions=null;
+  if(admin){
+    req.session.resellerToken ||= crypto.randomBytes(32).toString('hex');
+    try { commissions=resellerSvc.report(req.query); }
+    catch { return res.status(400).send('Filter komisi tidak valid.'); }
+  }
+  const agents=agentSvc.getAllAgents().map(({password,...a})=>{
+    if(!admin) return {id:a.id,name:a.name,username:a.username,phone:a.phone,balance:a.balance,billing_fee:a.billing_fee,is_active:a.is_active,router_name:a.router_name};
+    return a;
+  });
   const routers = mikrotikService.getAllRouters();
   res.render('admin/agents', {
-    title: 'Manajemen Agent',
+    commissions, token:admin?req.session.resellerToken:'',
+    title: 'Manajemen Reseller',
     company: company(),
     activePage: 'agents',
     agents,
@@ -1464,30 +1461,42 @@ router.get('/agents', requireAdminSession, requireSidebarMenuAccess('agents'), (
   });
 });
 
-router.post('/agents', requireAdminSession, restrictToAdmin, express.urlencoded({ extended: true }), (req, res) => {
+function verifyResellerEdit(req,res,next){
+  if(!req.session.resellerToken||req.body?.token!==req.session.resellerToken)return res.status(403).send('Muat ulang halaman Reseller.');
+  next();
+}
+router.post('/agents', requireAdminSession, restrictToAdmin, express.urlencoded({ extended: true }), verifyResellerEdit, (req, res) => {
   try {
-    agentSvc.createAgent(req.body);
-    req.session._msg = { type: 'success', text: 'Agent berhasil ditambahkan.' };
+    db.transaction(()=>{
+      if(!req.body.username?.trim()||!req.body.password||!req.body.name?.trim())throw Error('Lengkapi nama, username, dan sandi.');
+      const id=agentSvc.createAgent(req.body).lastInsertRowid;
+      resellerSvc.setCommission(id,req.body);
+    }).immediate();
+    req.session._msg = { type: 'success', text: 'Reseller berhasil ditambahkan.' };
   } catch (e) {
     req.session._msg = { type: 'error', text: 'Gagal: ' + e.message };
   }
   res.redirect('/admin/agents');
 });
 
-router.post('/agents/:id/update', requireAdminSession, restrictToAdmin, express.urlencoded({ extended: true }), (req, res) => {
+router.post('/agents/:id/update', requireAdminSession, restrictToAdmin, express.urlencoded({ extended: true }), verifyResellerEdit, (req, res) => {
   try {
-    agentSvc.updateAgent(req.params.id, req.body);
-    req.session._msg = { type: 'success', text: 'Data agent diperbarui.' };
+    db.transaction(()=>{
+      agentSvc.updateAgent(req.params.id, req.body);
+      resellerSvc.setCommission(req.params.id,req.body);
+      if(req.body.password)db.prepare('UPDATE agents SET reseller_imported=0 WHERE id=?').run(req.params.id);
+    }).immediate();
+    req.session._msg = { type: 'success', text: 'Data reseller diperbarui.' };
   } catch (e) {
     req.session._msg = { type: 'error', text: 'Gagal: ' + e.message };
   }
   res.redirect('/admin/agents');
 });
 
-router.post('/agents/:id/delete', requireAdminSession, restrictToAdmin, (req, res) => {
+router.post('/agents/:id/delete', requireAdminSession, restrictToAdmin, verifyResellerEdit, (req, res) => {
   try {
     agentSvc.deleteAgent(req.params.id);
-    req.session._msg = { type: 'success', text: 'Agent berhasil dihapus.' };
+    req.session._msg = { type: 'success', text: 'Reseller berhasil dihapus.' };
   } catch (e) {
     req.session._msg = { type: 'error', text: 'Gagal: ' + e.message };
   }
@@ -1512,7 +1521,7 @@ router.get('/agents/reports', requireAdminSession, requireSidebarMenuAccess('age
   const agentId = req.query.agentId ? Number(req.query.agentId) : null;
   const txs = agentSvc.listAgentTransactions({ agentId, limit: 500 });
   res.render('admin/agent_reports', {
-    title: 'Laporan Agent',
+    title: 'Laporan Reseller',
     company: company(),
     activePage: 'agents_reports',
     agents,

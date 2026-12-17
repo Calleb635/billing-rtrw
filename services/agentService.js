@@ -175,7 +175,7 @@ function listDigiflazzBrands(category = '') {
 
 function authenticate(username, password) {
   return db
-    .prepare('SELECT * FROM agents WHERE username = ? AND password = ? AND is_active = 1')
+    .prepare('SELECT * FROM agents WHERE username = ? AND password = ? AND is_active = 1 AND reseller_imported=0')
     .get(username, password);
 }
 
@@ -209,7 +209,7 @@ function getAgentByPhone(phone) {
   if (!input) return null;
   const agents = getAllAgents();
   for (const a of (agents || [])) {
-    if (!a || !a.is_active) continue;
+    if (!a || !a.is_active || a.reseller_imported) continue;
     const ap = normalizePhoneDigits(a.phone);
     if (!ap) continue;
     if (ap === input) return a;
@@ -247,7 +247,7 @@ function updateAgent(id, data) {
 
   const next = {
     username: String(data.username ?? existing.username).trim(),
-    password: String(data.password ?? existing.password),
+    password: String(data.password || existing.password),
     name: String(data.name ?? existing.name).trim(),
     phone: String(data.phone ?? existing.phone).trim(),
     billing_fee: Math.max(0, Number(data.billing_fee ?? existing.billing_fee) || 0),
@@ -263,6 +263,8 @@ function updateAgent(id, data) {
 }
 
 function deleteAgent(id) {
+  if (db.prepare('SELECT 1 FROM customer_resellers WHERE reseller_id=? UNION ALL SELECT 1 FROM reseller_income WHERE reseller_id=? LIMIT 1').get(id,id))
+    throw new Error('Reseller masih terhubung ke pelanggan atau riwayat komisi. Nonaktifkan akun untuk mempertahankan data.');
   return db.prepare('DELETE FROM agents WHERE id = ?').run(id);
 }
 
