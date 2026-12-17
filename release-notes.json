@@ -1,11 +1,11 @@
 {
-  "version": "B 4.8.1-R51",
+  "version": "B 4.8.1-R52",
   "id": [
-    "Atur komisi bulanan per reseller dari Paket Internet. Tarif khusus dan jumlah pelanggan tampil di tabel Reseller.",
-    "Login reseller sekarang di /reseller/login. Tautan lama tetap dapat digunakan."
+    "Klik Billing, Keuangan, Manajemen User atau Sistem untuk membuka dan menutup submenu dengan animasi halus.",
+    "Grup halaman aktif otomatis terbuka di desktop dan ponsel."
   ],
   "en": [
-    "Set monthly commissions per reseller and package. Review overrides and customer counts in the reseller list.",
-    "Sign in at /reseller/login. The previous login URL redirects automatically."
+    "Expand or collapse Billing, Finance, User Management and System with a smooth slide.",
+    "The current section opens automatically on desktop and mobile."
   ]
 }

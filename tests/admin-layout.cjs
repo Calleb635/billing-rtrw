@@ -18,6 +18,25 @@ module.exports = async function checkLayout(context,baseURL) {
     assert(await page.locator('.network-overview h1').isVisible());
     assert.equal(await page.locator('.sidebar a[href="/admin/whatsapp"]').count(),1);
     assert.equal(await page.locator('a:is([href="/admin/digiflazz"],[href="/admin/voice-assistant"],[href="/admin/whatsapp/live-chat"])').count(),0);
+    const toggles = page.locator('#sidebar .sb-toggle');
+    assert.equal(await toggles.count(),4);
+    for (const key of ['billing','finance','user_management','system']) {
+      const btn = page.locator('[aria-controls="sb-'+key+'"]');
+      const panel = page.locator('#sb-'+key);
+      assert.equal(await panel.evaluate(p=>p.inert && !p.offsetHeight),true,key);
+      await btn.click();
+      await page.waitForFunction(id=>{
+        const p=document.getElementById(id);
+        return !p.inert && p.offsetHeight>0 && p.offsetHeight===p.firstElementChild.scrollHeight;
+      },'sb-'+key);
+      assert.equal(await btn.getAttribute('aria-expanded'),'true');
+      await btn.press('Enter');
+      await page.waitForFunction(id=>{
+        const p=document.getElementById(id);
+        return p.inert && !p.offsetHeight;
+      },'sb-'+key);
+    }
+    console.log('PASS four collapsible sidebar sections and keyboard navigation');
     await require('./reseller-layout.cjs')(page,visit);
     await visit('/admin?layout=1');
     await require('./onu-identity.cjs')(page, context.request, visit);
@@ -27,6 +46,15 @@ module.exports = async function checkLayout(context,baseURL) {
     await visit('/admin?layout=1');
     assert(await page.locator('.network-overview').evaluate(el=>el.getBoundingClientRect().right<=innerWidth));
     await visit('/admin/settings');
+    await page.locator('#bottomNav button').click();
+    assert.equal(await page.locator('#sb-system .sb-item.active').count(),1);
+    assert.equal(await page.locator('#sb-system').evaluate(el=>el.inert),false);
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await page.locator('[aria-controls="sb-billing"]').click();
+    assert(await page.locator('#sb-billing').evaluate(el=>el.offsetHeight>0 && getComputedStyle(el).transitionDuration==='0s'));
+    await page.locator('.sb-close').click();
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    console.log('PASS mobile sidebar, active section and reduced motion');
     assert(await page.locator('h6').filter({hasText:'Pengaturan Mesin AI'}).isVisible());
     assert.equal(await page.locator('[name^="digiflazz_"]').count(),0);
     assert(await page.locator('[name="qris_static_enabled"]').isVisible());

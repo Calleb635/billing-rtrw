@@ -87,7 +87,18 @@ document.addEventListener('DOMContentLoaded', () => {
   </div>
   <nav class="sb-nav">
     <% (sidebarSections || []).forEach((section) => { %>
-      <div class="sb-section"><%= section.labelKey ? t(section.labelKey, section.labelDefault) : section.labelDefault %></div>
+      <% const foldable = ['billing','finance','user_management','system'].includes(section.key);
+         const label = section.labelKey ? t(section.labelKey, section.labelDefault) : section.labelDefault;
+         if (foldable) {
+           const expanded = section.items.some(item => (item.activePages || []).includes(activePage)); %>
+        <button type="button" class="sb-section sb-toggle" aria-expanded="<%= expanded %>" aria-controls="sb-<%= section.key %>">
+          <%= label %>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg>
+        </button>
+        <div class="sb-panel" id="sb-<%= section.key %>" <%= expanded ? '' : 'inert' %>><div>
+      <% } else { %>
+        <div class="sb-section"><%= label %></div>
+      <% } %>
       <% section.items.forEach((item) => { %>
         <a
           href="<%= item.hrefResolved %>"
@@ -105,6 +116,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <% } %>
         </a>
       <% }) %>
+      <% if (foldable) { %></div></div><% } %>
     <% }) %>
 
     <div class="sb-section">KONTROL</div>
@@ -154,6 +166,21 @@ document.addEventListener('DOMContentLoaded', () => {
 </div>
 
 <script>
+  document.querySelectorAll('#sidebar .sb-toggle').forEach(button => {
+    const panel = document.getElementById(button.getAttribute('aria-controls'));
+    button.addEventListener('click', () => {
+      const opening = button.getAttribute('aria-expanded') !== 'true';
+      button.setAttribute('aria-expanded', String(opening));
+      panel.toggleAttribute('inert', !opening);
+      if (opening) {
+        const sidebar = button.closest('.sidebar');
+        const room = sidebar.getBoundingClientRect().bottom - button.getBoundingClientRect().bottom;
+        const extra = Math.min(panel.firstElementChild.scrollHeight + 12, sidebar.clientHeight - button.offsetHeight) - room;
+        if (extra > 0) sidebar.scrollBy({top: extra, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
+      }
+    });
+  });
+
   function toggleSidebar() {
     const sb = document.getElementById('sidebar');
     const ov = document.getElementById('sidebarOverlay');

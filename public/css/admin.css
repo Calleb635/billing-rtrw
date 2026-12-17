@@ -783,3 +783,22 @@ html[data-theme="light"] code {
   html[data-theme="light"] .page :is(.dtbl,.data-table,.onu-table-v2) tr:hover td{background-color:#f0f8ff!important}
   html[data-theme="light"] .page :is(input,select,textarea):focus{border-color:#3780d5!important;box-shadow:0 0 0 3px #1988ff18}
 }
+
+/* Fold in the sidebar's own scroll area, without nested scrollbars. */
+.sidebar .sb-toggle {
+  display:flex; align-items:center; justify-content:space-between;
+  width:calc(100% - 16px); margin:5px 8px 0; padding:0 12px; min-height:40px;
+  font-family:inherit; font-size:11px; text-align:left; cursor:pointer;
+  color:var(--text); background:transparent; border:0; border-radius:10px;
+  transition:background-color .18s,color .18s;
+}
+.sidebar .sb-toggle:is(:hover,[aria-expanded="true"]) {background:var(--pdim);color:var(--primary)}
+.sidebar .sb-toggle:focus-visible {outline:2px solid var(--primary);outline-offset:1px}
+.sb-toggle svg {transition:transform .26s ease}
+.sb-toggle[aria-expanded="true"] svg {transform:rotate(90deg)}
+.sb-panel {display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .3s cubic-bezier(.22,.75,.28,1),opacity .22s ease}
+.sb-panel > div {min-height:0;overflow:hidden}
+.sb-toggle[aria-expanded="true"] + .sb-panel {grid-template-rows:1fr;opacity:1}
+@media (prefers-reduced-motion:reduce) {
+  .sidebar .sb-toggle,.sb-toggle svg,.sb-panel {transition:none}
+}
