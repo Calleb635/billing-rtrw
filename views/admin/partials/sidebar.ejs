@@ -166,20 +166,39 @@ document.addEventListener('DOMContentLoaded', () => {
 </div>
 
 <script>
-  document.querySelectorAll('#sidebar .sb-toggle').forEach(button => {
-    const panel = document.getElementById(button.getAttribute('aria-controls'));
-    button.addEventListener('click', () => {
-      const opening = button.getAttribute('aria-expanded') !== 'true';
-      button.setAttribute('aria-expanded', String(opening));
-      panel.toggleAttribute('inert', !opening);
-      if (opening) {
-        const sidebar = button.closest('.sidebar');
-        const room = sidebar.getBoundingClientRect().bottom - button.getBoundingClientRect().bottom;
-        const extra = Math.min(panel.firstElementChild.scrollHeight + 12, sidebar.clientHeight - button.offsetHeight) - room;
-        if (extra > 0) sidebar.scrollBy({top: extra, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
+  (() => {
+    const sidebar = document.getElementById('sidebar');
+    const buttons = Array.from(sidebar.querySelectorAll('.sb-toggle'));
+    const key = 'admin.sidebar.position.v1';
+    let saved;
+    try { saved = JSON.parse(sessionStorage.getItem(key)); } catch {}
+
+    // Restore all open groups before measuring scroll height, without sliding on page load.
+    sidebar.classList.add('sb-restoring');
+    for (const button of buttons) {
+      const panel = document.getElementById(button.getAttribute('aria-controls'));
+      function expand(open) {
+        button.setAttribute('aria-expanded', String(open));
+        panel.toggleAttribute('inert', !open);
       }
-    });
-  });
+      if (Array.isArray(saved?.open) && saved.open.includes(panel.id)) expand(true);
+      button.addEventListener('click', () => expand(button.getAttribute('aria-expanded') !== 'true'));
+    }
+    if (Number.isFinite(saved?.top)) sidebar.scrollTop = saved.top;
+    // Flush the restored layout before re-enabling user-triggered transitions.
+    void sidebar.offsetHeight;
+    sidebar.classList.remove('sb-restoring');
+
+    function remember() {
+      const open = buttons.filter(b => b.getAttribute('aria-expanded') === 'true')
+        .map(b => b.getAttribute('aria-controls'));
+      try { sessionStorage.setItem(key, JSON.stringify({ top: sidebar.scrollTop, open })); } catch {}
+    }
+    sidebar.addEventListener('click', event => {
+      if (event.target.closest('a[href]')) remember();
+    }, true);
+    window.addEventListener('pagehide', remember);
+  })();
 
   function toggleSidebar() {
     const sb = document.getElementById('sidebar');

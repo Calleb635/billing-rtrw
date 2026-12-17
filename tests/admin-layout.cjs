@@ -37,6 +37,26 @@ module.exports = async function checkLayout(context,baseURL) {
       },'sb-'+key);
     }
     console.log('PASS four collapsible sidebar sections and keyboard navigation');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const sidebar = page.locator('#sidebar');
+    const position = () => sidebar.evaluate(el=>el.scrollTop);
+    async function followMenu(path) {
+      const link = sidebar.locator('a[href="'+path+'"]');
+      await link.evaluate(el=>el.scrollIntoView({block:'center'}));
+      const before = await position();
+      assert(before>0, path);
+      await Promise.all([page.waitForURL(baseURL+path),link.click()]);
+      assert.equal(await position(),before,path);
+      assert.equal(await sidebar.locator('.sb-toggle[aria-expanded="true"]').count(),2);
+    }
+    for (const id of ['billing','system']) await sidebar.locator('[aria-controls="sb-'+id+'"]').click();
+    await followMenu('/admin/monitoring');
+    const last = await position();
+    await page.reload();
+    assert.equal(await position(),last);
+    await followMenu('/admin/packages');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    console.log('PASS sidebar position across Monitoring Sistem, reload and Paket Internet');
     await require('./reseller-layout.cjs')(page,visit);
     await visit('/admin?layout=1');
     await require('./onu-identity.cjs')(page, context.request, visit);
@@ -50,9 +70,18 @@ module.exports = async function checkLayout(context,baseURL) {
     assert.equal(await page.locator('#sb-system .sb-item.active').count(),1);
     assert.equal(await page.locator('#sb-system').evaluate(el=>el.inert),false);
     await page.emulateMedia({reducedMotion:'reduce'});
-    await page.locator('[aria-controls="sb-billing"]').click();
+    const billing = page.locator('[aria-controls="sb-billing"]');
+    if (await billing.getAttribute('aria-expanded')==='true') await billing.click();
+    await billing.click();
     assert(await page.locator('#sb-billing').evaluate(el=>el.offsetHeight>0 && getComputedStyle(el).transitionDuration==='0s'));
-    await page.locator('.sb-close').click();
+    const mobileLink = sidebar.locator('a[href="/admin/monitoring"]');
+    await mobileLink.evaluate(el=>el.scrollIntoView({block:'center'}));
+    const mobileTop = await position();
+    assert(mobileTop>0);
+    await Promise.all([page.waitForURL(baseURL+'/admin/monitoring'),mobileLink.click()]);
+    await page.locator('#bottomNav button').click();
+    assert.equal(await position(),mobileTop);
+    await visit('/admin/settings');
     await page.emulateMedia({reducedMotion:'no-preference'});
     console.log('PASS mobile sidebar, active section and reduced motion');
     assert(await page.locator('h6').filter({hasText:'Pengaturan Mesin AI'}).isVisible());

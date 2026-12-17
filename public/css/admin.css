@@ -802,3 +802,6 @@ html[data-theme="light"] code {
 @media (prefers-reduced-motion:reduce) {
   .sidebar .sb-toggle,.sb-toggle svg,.sb-panel {transition:none}
 }
+
+.sidebar.sb-restoring :is(.sb-panel,.sb-toggle,.sb-toggle svg) {transition:none}
+.sidebar .sb-nav {overflow-anchor:none}

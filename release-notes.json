@@ -1,11 +1,9 @@
 {
-  "version": "B 4.8.1-R52",
+  "version": "B 4.8.1-R53",
   "id": [
-    "Klik Billing, Keuangan, Manajemen User atau Sistem untuk membuka dan menutup submenu dengan animasi halus.",
-    "Grup halaman aktif otomatis terbuka di desktop dan ponsel."
+    "Posisi gulir sidebar dan grup menu yang terbuka tetap tersimpan saat berpindah halaman atau memuat ulang di tab yang sama."
   ],
   "en": [
-    "Expand or collapse Billing, Finance, User Management and System with a smooth slide.",
-    "The current section opens automatically on desktop and mobile."
+    "Preserve sidebar scroll position and expanded menu groups across navigation and reloads in the same tab."
   ]
 }
