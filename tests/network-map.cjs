@@ -66,6 +66,38 @@ module.exports=async function testMap(page,api,visit){
   await page.locator('#net-preview').click({position:{x:95,y:68}});
   assert.notEqual(await lat.inputValue(),initial);
   await page.locator('#net-close').click();
+  const viewport=page.viewportSize();
+  for(const width of [1440,390]){
+    await page.setViewportSize({width,height:850});
+    const issues=await page.evaluate(()=>{
+      const errors=[];
+      for(const tab of document.querySelectorAll('.data-tabs-nav [data-kind]')){
+        tab.click();
+        const table=document.querySelector('.tab-content.active .data-table');
+        const headers=table.tHead.rows[0].cells;
+        const cells=table.tBodies[0].rows[0].cells;
+        if(headers.length!==cells.length)throw Error('Kolom '+tab.dataset.kind);
+        const name=cells[0].firstElementChild;
+        const saved=name.innerHTML;
+        name.textContent='JaringanPelanggan'.repeat(7);
+        if(table.parentElement.getBoundingClientRect().right>innerWidth+1)errors.push(tab.dataset.kind+' wrapper');
+        for(const [i,cell] of Array.from(cells).entries()){
+          const h=headers[i],head=getComputedStyle(h),body=getComputedStyle(cell);
+          if(head.textAlign!==body.textAlign || head.paddingLeft!==body.paddingLeft ||
+            Math.abs(h.getBoundingClientRect().x-cell.getBoundingClientRect().x)>1 ||
+            h.scrollWidth>h.clientWidth+1 || cell.scrollWidth>cell.clientWidth+1)
+            errors.push([tab.dataset.kind,h.textContent,cell.scrollWidth,cell.clientWidth,head.textAlign,body.textAlign]);
+        }
+        const buttons=[...cells[cells.length-1].querySelectorAll('.btn')];
+        if(new Set(buttons.map(b=>b.offsetTop)).size>1)errors.push(tab.dataset.kind+' actions');
+        name.innerHTML=saved;
+      }
+      return errors;
+    });
+    assert.deepEqual(issues,[],JSON.stringify(issues));
+  }
+  await page.setViewportSize(viewport);
+  console.log('PASS six map tables: headers, long names, inline actions, 390 and 1440 px');
   const decoded=await page.evaluate(async sample=>{
     const blob=NetworkKMZ.write(sample.points,sample.fibers);
     return NetworkKMZ.read(new File([blob],'test.kmz'));

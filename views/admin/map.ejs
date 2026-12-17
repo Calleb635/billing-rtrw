@@ -694,15 +694,18 @@
         </div>
 
         <div class="table-wrap">
-          <table class="data-table">
+          <table class="data-table customers-table">
+            <colgroup>
+              <col><col><col class="col-status"><col class="col-splitter"><col class="col-gps"><col class="col-icons">
+            </colgroup>
             <thead>
               <tr>
-                <th>Pelanggan</th>
-                <th>PPPoE / Tag ONU</th>
-                <th>Status</th>
-                <th>Paket & ODP</th>
-                <th>Koordinat GPS</th>
-                <th style="text-align: right; width: 140px;">Aksi</th>
+                <th scope="col">Pelanggan</th>
+                <th scope="col">PPPoE / Tag ONU</th>
+                <th scope="col">Status</th>
+                <th scope="col">Paket & ODP</th>
+                <th scope="col">Koordinat GPS</th>
+                <th scope="col">Aksi</th>
               </tr>
             </thead>
             <tbody id="customersTableBody">
@@ -726,7 +729,7 @@
                       <div style="font-size: 11px; color: var(--muted);"><i class="bi bi-telephone"></i> <%= c.phone || '-' %></div>
                     </td>
                     <td>
-                      <div style="font-weight: 700; font-family: monospace; font-size: 12px; color: #2563eb;"><%= c.pppoe_username || '-' %></div>
+                      <div style="font-weight: 700; font-family: monospace; font-size: 12px; color: var(--primary);"><%= c.pppoe_username || '-' %></div>
                       <% if (c.genieacs_tag) { %>
                         <div style="font-size: 11px; color: var(--muted);"><i class="bi bi-tag"></i> <%= c.genieacs_tag %></div>
                       <% } %>
@@ -740,22 +743,22 @@
                     </td>
                     <td>
                       <div style="font-weight: 700; font-size: 12px;"><%= c.package_name || '-' %></div>
-                      <div style="font-size: 11px; color: #d97706; font-weight: 700;">
+                      <div style="font-size: 12px; color: var(--muted); font-weight: 700;">
                         <i class="bi bi-box-seam"></i> <%= c.odp_name || 'Tanpa ODP' %>
                         <% const box=boxes.get(c.odp_id); if(box){ %><div class="net-ports"><%= portLabel(box.port_capacity,box.used) %></div><% } %>
                       </div>
                     </td>
                     <td>
                       <% if (hasGps) { %>
-                        <span style="font-size: 11.5px; font-family: monospace; color: var(--text); font-weight: 700;">
+                        <span class="site-coords">
                           <%= Number(c.lat).toFixed(5) %>, <%= Number(c.lng).toFixed(5) %>
                         </span>
                       <% } else { %>
                         <span style="font-size: 11px; color: #ef4444; font-weight: 700;"><i class="bi bi-exclamation-circle"></i> Belum ada GPS</span>
                       <% } %>
                     </td>
-                    <td style="text-align: right;">
-                      <div style="display: flex; gap: 4px; justify-content: flex-end;">
+                    <td>
+                      <div class="net-actions">
                         <% if (hasGps) { %>
                           <button type="button" class="btn btn-sm btn-p" onclick="focusCustomer(<%= c.id %>)" title="Fokuskan ke Peta"><i class="bi bi-geo-alt-fill"></i></button>
                         <% } %>
@@ -782,13 +785,16 @@
           <button type="button" class="btn btn-p btn-sm" onclick="openModal('addOdpModal')"><i class="bi bi-plus-circle"></i> Tambah ODP</button>
         </div>
         <div class="table-wrap">
-          <table class="data-table">
+          <table class="data-table boxes-table">
+            <colgroup>
+              <col><col class="col-splitter"><col><col class="col-gps"><col class="col-icons">
+            </colgroup>
             <thead>
               <tr>
-                <th>Nama ODP</th><th>Splitter & kapasitas</th>
-                <th>Deskripsi</th>
-                <th>Koordinat</th>
-                <th style="width: 120px; text-align: right;">Aksi</th>
+                <th scope="col">Nama ODP</th><th scope="col">Splitter & kapasitas</th>
+                <th scope="col">Deskripsi</th>
+                <th scope="col">Koordinat GPS</th>
+                <th scope="col">Aksi</th>
               </tr>
             </thead>
             <tbody id="odpsTbody">
@@ -799,17 +805,15 @@
                       <div style="font-weight: 800; color: var(--text);"><i class="bi bi-box-seam-fill text-warning me-1"></i> <%= o.name %></div>
                     </td>
                     <td><div class="net-ports"><%= portLabel(o.port_capacity,o.used) %></div>
-                      <meter value="<%= o.used %>" max="<%= o.port_capacity %>"></meter> <%= o.used %> terpakai</td>
+                      <div class="port-usage"><meter value="<%= o.used %>" max="<%= o.port_capacity %>"></meter> <%= o.used %> terpakai</div></td>
                     <td>
                       <div style="font-size: 12px; color: var(--muted);"><%= o.description || '-' %></div>
                     </td>
                     <td>
-                      <div style="font-size: 11.5px; font-family: monospace; color: var(--text); font-weight: 700;">
-                        <%= (Number(o.lat) || 0).toFixed(6) %>, <%= (Number(o.lng) || 0).toFixed(6) %>
-                      </div>
+                      <span class="site-coords"><%= o.lat && o.lng ? Number(o.lat).toFixed(6)+', '+Number(o.lng).toFixed(6) : 'Belum ada GPS' %></span>
                     </td>
                     <td>
-                      <div style="display: flex; gap: 4px; justify-content: flex-end;">
+                      <div class="net-actions">
                         <button type="button" class="btn btn-sm btn-p" data-odp-id="<%= Number(o.id) %>" onclick="editOdpFromBtn(this)" title="<%= t('common.edit', 'Edit') %>"><i class="bi bi-pencil"></i></button>
                         <button type="button" class="btn btn-sm btn-d" data-odp-id="<%= Number(o.id) %>" onclick="deleteOdpFromBtn(this)" title="Hapus"><i class="bi bi-trash"></i></button>
                         <button type="button" class="btn btn-sm btn-g" data-odp-id="<%= Number(o.id) %>" onclick="focusOdpFromBtn(this)" title="Fokus Peta"><i class="bi bi-geo-alt"></i></button>

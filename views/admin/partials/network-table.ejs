@@ -4,16 +4,25 @@
   <% if(mapToken && kind!=='customer'){ %><button class="btn btn-p btn-sm" data-add="<%= kind %>">+ Tambah <%= label %></button><% } %>
 </div>
 <div class="table-wrap">
-<table class="data-table">
-<thead><tr><th>Nama</th><th>Koordinat GPS</th><th>Jalur keluar</th><% if(kind==='odc'){ %><th>Splitter</th><% } %><th>Aksi</th></tr></thead>
+<table class="data-table sites-table <%= kind==='odc'?'sites-splitter':'' %>">
+<colgroup>
+  <col><col class="col-site-gps"><col>
+  <% if(kind==='odc'){ %><col class="col-splitter"><% } %>
+  <col class="col-site-actions">
+</colgroup>
+<thead><tr><th scope="col">Nama</th><th scope="col">Koordinat GPS</th><th scope="col">Jalur keluar</th><% if(kind==='odc'){ %><th scope="col">Splitter</th><% } %><th scope="col">Aksi</th></tr></thead>
 <tbody>
 <% for(const node of rows){ %>
 <tr>
-  <td><strong><%= node.name %></strong><div><%= node.note %></div></td>
+  <td><strong><%= node.name %></strong><% if(node.note){ %><div class="site-note"><%= node.note %></div><% } %></td>
   <td><a class="gps-link" target="_blank" rel="noopener noreferrer" title="Buka di Google Maps"
     href="https://www.google.com/maps/search/?api=1&amp;query=<%= encodeURIComponent(node.xy.join(',')) %>">
     <i class="bi bi-geo-alt"></i> <%= node.xy.map(n=>Number(n).toFixed(7)).join(', ') %> <i class="bi bi-box-arrow-up-right"></i></a></td>
-  <td><%= network.fibers.filter(l=>l.src===node.key).map(l=>l.name).join(', ')||'—' %></td>
+  <td>
+    <% const outgoing=network.fibers.filter(l=>l.src===node.key); %>
+    <% if(!outgoing.length){ %>—<% } %>
+    <% for(const line of outgoing){ %><div class="site-route"><%= line.name %></div><% } %>
+  </td>
   <% if(kind==='odc'){ %><td><span class="net-ports"><%= portLabel(node.capacity,node.used) %></span></td><% } %>
   <td><div class="net-actions"><button class="btn btn-g btn-sm" data-focus="<%= node.key %>">Lokasi</button>
   <% if(mapToken){ %>
@@ -21,5 +30,5 @@
     <button class="btn btn-d btn-sm" data-remove="<%= node.key %>">Hapus</button>
   <% } %></div></td>
 </tr>
-<% } if(!rows.length){ %><tr><td colspan="5">Belum ada <%= label %> di peta.</td></tr><% } %>
+<% } if(!rows.length){ %><tr><td colspan="<%= kind==='odc'?5:4 %>">Belum ada <%= label %> di peta.</td></tr><% } %>
 </tbody></table></div>

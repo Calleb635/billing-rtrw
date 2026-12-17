@@ -1,11 +1,9 @@
 {
-  "version": "B 4.8.1-R42",
+  "version": "B 4.8.1-R43",
   "id": [
-    "Gambar dan edit Fiberline langsung di peta utama. Pemilih lokasi memakai citra satelit dengan pilihan OpenStreetMap, koordinat otomatis dan tautan Google Maps.",
-    "Tema peta dan manajemen OLT mengikuti panel admin. Tampilan mode terang diperbarui."
+    "Judul dan isi kolom di enam tabel Peta Jaringan kini sejajar. Nama panjang turun baris, koordinat tetap utuh dan tombol aksi tetap satu baris."
   ],
   "en": [
-    "Draw Fiberlines directly on the main map. Satellite and street layers, automatic coordinates and Google Maps links for network sites.",
-    "Updated light theme and consistent map and OLT styling."
+    "Aligned headers and values across all six network tables. Long names wrap while coordinates and action buttons stay on one line."
   ]
 }

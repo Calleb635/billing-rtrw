@@ -46,3 +46,69 @@
   #fiber-tools{padding:10px}
   .network-admin .table-search-input{min-width:0;max-width:100%}
 }
+
+/* Keep headings, values and controls aligned across the map tabs. */
+.network-admin .data-tabs-panel .table-wrap {
+  overflow:auto;
+  max-width:100%;
+  scrollbar-width:thin;
+}
+.data-tabs-panel .data-table {
+  table-layout:fixed;
+  border-spacing:0;
+  width:100%;
+  min-width:800px;
+}
+.data-tabs-panel .sites-splitter {min-width:984px}
+.data-tabs-panel .boxes-table {min-width:872px}
+.data-tabs-panel .customers-table {min-width:960px}
+.data-tabs-panel .col-site-gps {width:254px}
+.data-tabs-panel .col-site-actions {width:208px}
+.data-tabs-panel .col-splitter {width:202px}
+.data-tabs-panel .col-status {width:106px}
+.data-tabs-panel .col-gps {width:192px}
+.data-tabs-panel .col-icons {width:140px}
+.data-tabs-panel .data-table :is(th,td) {
+  padding:12px 14px;
+  text-align:left;
+  vertical-align:middle;
+  line-height:1.5;
+}
+.data-tabs-panel .data-table th {white-space:nowrap}
+.data-tabs-panel .data-table td {
+  white-space:normal;
+  overflow-wrap:anywhere;
+  word-break:normal;
+}
+.data-tabs-panel .data-table :is(th,td):last-child,
+.data-tabs-panel .customers-table :is(th,td):nth-child(3) {text-align:center}
+.data-tabs-panel .data-table td[colspan] {padding:24px 12px;color:var(--muted)}
+.data-tabs-panel .net-actions {flex-wrap:nowrap;justify-content:center;gap:6px}
+.data-tabs-panel .net-actions .btn {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  flex:none;
+  min-height:32px;
+  padding:5px 9px;
+  font-size:12px;
+  white-space:nowrap;
+}
+.data-tabs-panel :is(.boxes-table,.customers-table) .net-actions .btn {width:32px;padding:0}
+.data-tabs-panel .net-ports {white-space:normal;overflow-wrap:normal}
+.data-tabs-panel .site-note,.data-tabs-panel .port-usage {margin-top:4px;font-size:12px;color:var(--muted)}
+.data-tabs-panel .port-usage {display:flex;align-items:center;gap:8px}
+.data-tabs-panel .port-usage meter {width:72px}
+.data-tabs-panel .site-route + .site-route {margin-top:4px}
+.data-tabs-panel :is(.gps-link,.site-coords) {
+  font:600 12px/1.5 ui-monospace,Consolas,monospace;
+  white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+}
+.data-tabs-panel .gps-link {gap:5px}
+@media (max-width:700px) {
+  .data-tabs-panel .tab-content {padding:10px}
+  .data-tabs-panel .panel-filter-bar {min-width:0;gap:8px}
+  .data-tabs-panel .panel-filter-bar>div {min-width:0;max-width:100%}
+  .data-tabs-panel .data-table :is(th,td) {padding:10px}
+}
