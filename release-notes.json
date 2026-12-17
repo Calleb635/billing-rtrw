@@ -1,9 +1,9 @@
 {
-  "version": "B 4.8.1-R56",
+  "version": "B 4.8.1-R57",
   "id": [
-    "Billing Nusantara 1.2.12 mengikuti pengaturan Login OTP Pelanggan dan memakai logo MasNetwork transparan."
+    "Billing Nusantara 1.2.13 menampilkan formulir pelanggan sesuai pengaturan OTP setelah memilih peran."
   ],
   "en": [
-    "Billing Nusantara 1.2.12 follows the customer OTP setting and uses the transparent MasNetwork logo."
+    "Billing Nusantara 1.2.13 opens the customer form with the configured OTP mode."
   ]
 }
