@@ -33,9 +33,6 @@ module.exports=async function testMap(page,api,visit){
     assert.notEqual(await bg(),night);
     await setTheme('dark');
   }
-  const errors=[];
-  const recordError=err=>errors.push(err.stack);
-  page.on('pageerror',recordError);
   await visit('/admin/map');
   await checkTheme('.data-tabs-panel');
   await page.waitForSelector('#map path.net-flow',{state:'attached'});
@@ -62,22 +59,12 @@ module.exports=async function testMap(page,api,visit){
   }
   // Wait for the map's deferred initial fit and Leaflet popup transitions.
   await page.waitForFunction(()=>performance.now()>1100);
-  await page.evaluate(()=>{
-    window.eventsSeen=[];
-    for(const type of ['mousedown','mouseup','click'])document.addEventListener(type,e=>eventsSeen.push([type,e.target.className]),true);
-    map.on('popupopen popupclose click',e=>eventsSeen.push(e.type));
-    networkLayers[0].on('click',()=>eventsSeen.push('marker click'));
-  });
   for(const point of sample.points){
     await page.waitForSelector('#map [data-net-detail]',{state:'detached',timeout:3000});
     await page.evaluate(xy=>{map.stop();map.setView(xy,16,{animate:false});},point.xy);
     await page.locator('#map .odp-marker-node').filter({hasText:point.name}).click({timeout:5000});
     const actions=page.locator('#map .popup-actions');
-    await page.locator('#map [data-net-detail]').waitFor({state:'visible',timeout:3000}).catch(async err=>{
-      console.log(point.name,JSON.stringify(await page.evaluate(()=>[eventsSeen,networkLayers[0].getPopup()?.getContent(),map.getCenter(),map.getZoom()])));
-      console.log(errors.join('\n').slice(-1400));
-      throw err;
-    });
+    await page.locator('#map [data-net-detail]').waitFor({state:'visible',timeout:3000});
     assert.equal(await actions.locator('[data-edit],[data-odp-id]').count(),1);
     await actions.locator('[data-net-detail]').click({timeout:5000});
     const detail=await page.locator('#net-body').innerText({timeout:4000});
@@ -92,7 +79,6 @@ module.exports=async function testMap(page,api,visit){
   await page.locator('#map [data-net-detail]').click({timeout:5000});
   assert.match(await page.locator('#net-body').innerText(),/Jalur 1[^]*3 titik/);
   await page.locator('#net-close').click();
-  page.off('pageerror',recordError);
   console.log('PASS map details, splitter usage, Fiberline and global label switch');
   for (const kind of ['server','pop','closure','odc']){
     const link=page.locator('#'+kind+'-tab .gps-link').first();
