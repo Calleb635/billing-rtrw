@@ -19,7 +19,16 @@ module.exports=async function testMap(page,api,visit){
   assert.equal(db.prepare('SELECT count(*) n FROM network_fibers').get().n,1);
   assert.throws(()=>maps.save({points:[{kind:'pop',xy:[99,0],name:'Invalid'}]}),/Koordinat/);
   await page.route('**/js/network-*.js',r=>r.continue());
+  await page.route('**/admin/map-assets/leaflet/**',r=>r.continue());
   await visit('/admin/map');
+  await page.waitForSelector('#map path.net-flow',{state:'attached'});
+  assert.equal(await page.locator('#map path.net-flow').evaluate(el=>getComputedStyle(el).animationName),'net-flow');
+  assert.equal(await page.locator('#map .net-pin').count(),4);
+  await page.locator('#net-new').click();
+  await page.locator('#net-preview').click({position:{x:50,y:65}});
+  await page.locator('#net-preview').click({position:{x:110,y:120}});
+  await page.waitForSelector('#net-preview path',{state:'attached'});
+  await page.locator('#net-close').click();
   assert.deepEqual(await page.locator('.data-tabs-nav [data-kind]').evaluateAll(ns=>ns.map(n=>n.dataset.kind)),['server','pop','closure','odc','odp','customer']);
   assert.match(await page.locator('#customersTableBody').innerText(),/1:8 · Sisa 7 port/);
   await page.locator('[data-kind="odc"]').click();
@@ -39,6 +48,14 @@ module.exports=async function testMap(page,api,visit){
   assert.equal((await (await post({...decoded,action:'import'})).json()).skipped,6);
   const added=await post({points:[{kind:'server',name:'Server Baru',xy:[1,2]}]});
   assert.equal((await added.json()).saved,1);
+  const CFB=require('xlsx').CFB;
+  const archive=CFB.utils.cfb_new();
+  CFB.utils.cfb_add(archive,'doc.kml',Buffer.from('<kml><Placemark><name>ODC X</name><Point><coordinates>110,-7</coordinates></Point></Placemark></kml>'));
+  const compressed=CFB.write(archive,{type:'buffer',fileType:'zip',compression:true});
+  await page.locator('#net-import').click();
+  await page.locator('#net-form [name=file]').setInputFiles({name:'existing.kmz',mimeType:'application/vnd.google-earth.kmz',buffer:compressed});
+  await page.locator('#net-summary').filter({hasText:'ODC 1'}).waitFor();
+  await page.locator('#net-close').click();
   const imported=await page.evaluate(async()=>{
     const xml='<kml><Folder><name>POP</name><Placemark><name>Lokasi</name><Point><coordinates>106,-6,0</coordinates></Point></Placemark></Folder></kml>';
     return NetworkKMZ.read(new File([xml],'test.kml'));

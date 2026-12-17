@@ -30,6 +30,18 @@
     }
     window.networkLayers=[...layers.values()];
   }
+  const searchable=[
+    ...points.filter(p=>p.kind!=='odp').map(p=>({...p,category:names[p.kind],description:p.note})),
+    ...fibers.map(l=>({name:l.name,key:'l'+l.id,category:'Fiberline'}))
+  ];
+  window.searchNetwork=q=>searchable.filter(o=>[o.name,o.description,o.category].join(' ').toLowerCase().includes(q)).map(data=>({data,type:'network'}));
+  window.focusNetwork=key=>{
+    const layer=layers.get(key);
+    if(!layer)return;
+    dialog.close();$('map').scrollIntoView({block:'center'});
+    if(layer.getBounds)map.fitBounds(layer.getBounds(),{maxZoom:18});else map.setView(layer.getLatLng(),18);
+    layer.openPopup();
+  };
   const active=sessionStorage.getItem('network-tab');
   if(active && names[active]) document.querySelector('.data-tabs-nav [data-kind="'+active+'"]')?.click();
 
@@ -119,12 +131,7 @@
   document.addEventListener('click',async e=>{
     const b=e.target.closest('button'); if(!b)return;
     const {add,edit,line,remove,focus}=b.dataset;
-    if(focus){
-      const layer=layers.get(focus); if(!layer)return;
-      dialog.close();$('map').scrollIntoView({block:'center'});
-      if(layer.getBounds)map.fitBounds(layer.getBounds(),{maxZoom:18});else map.setView(layer.getLatLng(),18);
-      layer.openPopup();
-    }
+    if(focus)window.focusNetwork(focus);
     if(!token)return;
     if(add)editPoint(add);
     if(edit)editPoint(lookup.get(edit).kind,lookup.get(edit));

@@ -5,9 +5,8 @@
   <title><%= title %> | <%= company %></title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <link rel="stylesheet" href="/css/admin.css">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/Leaflet.Editable/1.2.0/Leaflet.Editable.js"></script>
+  <link rel="stylesheet" href="<%= leafletBase %>/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+  <script src="<%= leafletBase %>/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <style>
     /* Main Layout & Map */
     #map { height: calc(100vh - 270px); min-height: 480px; border-radius: 12px; margin-top: 10px; z-index: 1; background: #e2e8f0; border: 1px solid #cbd5e1; box-shadow: 0 4px 16px rgba(0,0,0,0.06); }
@@ -942,9 +941,7 @@
   };
 
   // Initialize Map
-  const map = L.map('map', {
-    editable: true
-  }).setView([officeCoords.lat, officeCoords.lng], 13);
+  const map = L.map('map').setView([officeCoords.lat, officeCoords.lng], 13);
 
   let currentEditingPolyline = null;
   let currentEditingCustomer = null;
@@ -1193,7 +1190,8 @@
 
     currentSearchResults = [
       ...matchedCustomers.map(c => ({ type: 'customer', data: c })),
-      ...matchedOdps.map(o => ({ type: 'odp', data: o }))
+      ...matchedOdps.map(o => ({ type: 'odp', data: o })),
+      ...(window.searchNetwork?.(q)||[])
     ];
 
     selectedSearchIndex = -1;
@@ -1245,11 +1243,11 @@
               <div class="ms-item-info">
                 <div class="ms-item-name">
                   <span>${highlightMatch(o.name, query)}</span>
-                  <span style="font-size: 10px; color: #b45309; font-weight: 700;">(ODP Box)</span>
+                  <span style="font-size: 10px; color: #b45309; font-weight: 700;">(${item.type==='network'?escapeHtml(o.category):'ODP Box'})</span>
                 </div>
-                <div class="ms-item-meta">${highlightMatch(o.description || 'Titik Distribusi ODP', query)}</div>
+                <div class="ms-item-meta">${highlightMatch(o.description || o.category || 'Titik Distribusi ODP', query)}</div>
               </div>
-              <span class="ms-item-badge ms-badge-odp">ODP</span>
+              <span class="ms-item-badge ms-badge-odp">${escapeHtml(o.category||'ODP')}</span>
             </div>
           `;
         }
@@ -1273,6 +1271,8 @@
 
     if (item.type === 'customer') {
       focusCustomer(item.data.id);
+    } else if(item.type==='network') {
+      window.focusNetwork(item.data.key);
     } else {
       focusOdp(item.data.id);
     }

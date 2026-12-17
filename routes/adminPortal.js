@@ -654,6 +654,15 @@ router.post('/olts/:id/delete', requireAdminSession, restrictToAdmin, (req, res)
 });
 
 // ─── ODP & MAP MANAGEMENT ───────────────────────────────────────────────────
+// Keep existing installations usable until the updated dependencies are installed.
+let leafletBase='https://unpkg.com/leaflet@1.9.4/dist';
+try {
+  const assets=path.dirname(require.resolve('leaflet'));
+  router.use('/map-assets/leaflet', express.static(assets,{index:false}));
+  leafletBase='/admin/map-assets/leaflet';
+} catch (error) {
+  if (error.code!=='MODULE_NOT_FOUND') throw error;
+}
 const networkMap = require('../services/networkMap');
 const mapUpload = multer({storage:multer.memoryStorage(),limits:{fieldSize:10*1024*1024,fields:1,files:0}});
 router.post('/map/network',requireAdminSession,restrictToAdmin,requireSidebarMenuAccess('map'), (req,res)=>{
@@ -676,7 +685,7 @@ router.get('/map', requireAdminSession, requireSidebarMenuAccess('map'), (req, r
   req.session.mapToken ||= randomBytes(24).toString('hex');
   const network = networkMap.read(odps,customers);
   res.render('admin/map', {
-    network, mapToken:req.session.isAdmin ? req.session.mapToken : '',
+    network, leafletBase, mapToken:req.session.isAdmin ? req.session.mapToken : '',
     title: 'Peta Jaringan', 
     company: company(), 
     activePage: 'map', 
