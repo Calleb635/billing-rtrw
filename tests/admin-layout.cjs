@@ -19,6 +19,7 @@ module.exports = async function checkLayout(context,baseURL) {
     assert.equal(await page.locator('.sidebar a[href="/admin/whatsapp"]').count(),1);
     assert.equal(await page.locator('a:is([href="/admin/digiflazz"],[href="/admin/voice-assistant"],[href="/admin/whatsapp/live-chat"])').count(),0);
     await require('./reseller-layout.cjs')(page,visit);
+    await visit('/admin?layout=1');
     await require('./onu-identity.cjs')(page, context.request, visit);
     await require('./network-map.cjs')(page,context.request,visit);
     await require('./invoice-actions.cjs')(page,visit);
