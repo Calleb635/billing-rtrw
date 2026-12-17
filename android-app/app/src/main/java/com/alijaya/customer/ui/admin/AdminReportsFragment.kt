@@ -392,7 +392,7 @@ class AdminReportsFragment : Fragment() {
         }
 
         val tvUnpaidTitle = TextView(ctx).apply {
-            text = "⏳ Belum Bayar"
+            text = "⏳ Belum Lunas"
             setTextColor(colorYellow)
             textSize = 12f
             setTypeface(null, Typeface.BOLD)
