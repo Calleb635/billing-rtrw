@@ -16,12 +16,23 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Periksa menu dan gulir daftar admin
+        working-directory: android-app/app/src/main
+        run: |
+          set -eu
+          if git grep -inE 'AdminAgentsFragment|AdminVoiceAssistant|voice-assistant|ic_voice_ai|RECORD_AUDIO|btn_menu_agent|fab_voice_ai|Mitra (Agen )?&amp; Topup' -- .; then exit 1; fi
+          for screen in billing customers paid_history; do
+            path="res/layout/fragment_admin_${screen}.xml"
+            grep -q '<ScrollView' "$path"
+            grep -q 'id/btn_reload' "$path"
+            if grep -q 'SwipeRefreshLayout' "$path"; then exit 1; fi
+          done
       - name: Build Android
         working-directory: android-app
         run: |
           bash gradlew --no-daemon :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: billing-rtrw-1.2.9-debug
+          name: billing-rtrw-1.2.10-debug
           path: android-app/app/build/outputs/apk/debug/*.apk
           retention-days: 30

@@ -672,25 +672,12 @@
                     android:id="@+id/btn_menu_tech"
                     android:layout_width="0dp"
                     android:layout_height="50dp"
-                    android:layout_marginEnd="4dp"
                     android:layout_weight="1"
                     android:backgroundTint="#7C3AED"
                     app:cornerRadius="12dp"
                     android:text="🛠️ Daftar Teknisi"
                     android:textColor="#FFFFFF"
                     android:textSize="12sp"
-                    android:textStyle="bold" />
-                <Button
-                    android:id="@+id/btn_menu_agent"
-                    android:layout_width="0dp"
-                    android:layout_height="50dp"
-                    android:layout_marginStart="4dp"
-                    android:layout_weight="1"
-                    android:backgroundTint="#9333EA"
-                    app:cornerRadius="12dp"
-                    android:text="🏪 Mitra Agen &amp; Topup"
-                    android:textColor="#FFFFFF"
-                    android:textSize="11.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
 

@@ -67,13 +67,11 @@ class AdminCustomersFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        binding.swipeRefresh.setOnRefreshListener {
+        binding.btnReload.setOnClickListener {
             loadCustomers(binding.etSearch.text.toString().trim())
         }
 
-        binding.btnSearch.setOnClickListener {
-            loadCustomers(binding.etSearch.text.toString().trim())
-        }
+        binding.btnSearch.setOnClickListener { binding.btnReload.performClick() }
 
         binding.btnAddCustomer.setOnClickListener {
             showAddCustomerDialog()
@@ -141,7 +139,6 @@ class AdminCustomersFragment : Fragment() {
     }
 
     private fun loadCustomers(search: String = "") {
-        binding.swipeRefresh.isRefreshing = true
         binding.pbLoading.visibility = View.VISIBLE
         binding.tvEmpty.visibility = View.GONE
 
@@ -157,7 +154,6 @@ class AdminCustomersFragment : Fragment() {
                 } catch (_: Exception) { null }
             }
 
-            binding.swipeRefresh.isRefreshing = false
             binding.pbLoading.visibility = View.GONE
 
             if (responseStr != null) {

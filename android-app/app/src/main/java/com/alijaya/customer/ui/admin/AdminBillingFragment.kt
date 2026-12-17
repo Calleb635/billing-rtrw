@@ -64,7 +64,7 @@ class AdminBillingFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        binding.swipeRefresh.setOnRefreshListener {
+        binding.btnReload.setOnClickListener {
             if (activeFilter == "history") {
                 loadPaidInvoices(binding.etSearch.text.toString().trim())
             } else {
@@ -72,13 +72,7 @@ class AdminBillingFragment : Fragment() {
             }
         }
 
-        binding.btnSearch.setOnClickListener {
-            if (activeFilter == "history") {
-                loadPaidInvoices(binding.etSearch.text.toString().trim())
-            } else {
-                loadCustomers(binding.etSearch.text.toString().trim())
-            }
-        }
+        binding.btnSearch.setOnClickListener { binding.btnReload.performClick() }
 
         updatePrinterBadge()
         setupFilterChips()
@@ -134,7 +128,6 @@ class AdminBillingFragment : Fragment() {
     }
 
     private fun loadCustomers(search: String = "") {
-        binding.swipeRefresh.isRefreshing = true
         binding.pbLoading.visibility = View.VISIBLE
         binding.tvEmpty.visibility = View.GONE
 
@@ -150,7 +143,6 @@ class AdminBillingFragment : Fragment() {
                 } catch (_: Exception) { null }
             }
 
-            binding.swipeRefresh.isRefreshing = false
             binding.pbLoading.visibility = View.GONE
 
             if (responseStr != null) {
@@ -171,7 +163,6 @@ class AdminBillingFragment : Fragment() {
     }
 
     private fun loadPaidInvoices(search: String = "") {
-        binding.swipeRefresh.isRefreshing = true
         binding.pbLoading.visibility = View.VISIBLE
         binding.tvEmpty.visibility = View.GONE
 
@@ -187,7 +178,6 @@ class AdminBillingFragment : Fragment() {
                 } catch (_: Exception) { null }
             }
 
-            binding.swipeRefresh.isRefreshing = false
             binding.pbLoading.visibility = View.GONE
 
             if (responseStr != null) {

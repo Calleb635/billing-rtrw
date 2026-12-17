@@ -81,7 +81,6 @@ class AdminHomeFragment : Fragment() {
 
         // Kategori 4: Tim & Mitra
         binding.btnMenuTech.setOnClickListener { openFragment(AdminTechniciansFragment()) }
-        binding.btnMenuAgent.setOnClickListener { openFragment(AdminAgentsFragment()) }
         binding.btnMenuCashier.setOnClickListener { openFragment(AdminCashiersFragment()) }
         binding.btnMenuCollector.setOnClickListener { openFragment(AdminCollectorsFragment()) }
         binding.btnMenuInventory.setOnClickListener { openFragment(AdminInventoryFragment()) }

@@ -50,7 +50,6 @@ class AdminAllMenusFragment : Fragment() {
 
         // Tim & Mitra
         MenuItem("🛠️ Daftar Teknisi", "TIM & MITRA", "#7C3AED") { AdminTechniciansFragment() },
-        MenuItem("🏪 Mitra Agen & Topup", "TIM & MITRA", "#9333EA") { AdminAgentsFragment() },
         MenuItem("💰 Daftar Kasir", "TIM & MITRA", "#6366F1") { AdminCashiersFragment() },
         MenuItem("📍 Absensi Kasir", "TIM & MITRA", "#0EA5E9") { CashierAttendanceFragment() },
         MenuItem("🛵 Kolektor Lapangan", "TIM & MITRA", "#6D28D9") { AdminCollectorsFragment() },
@@ -59,7 +58,6 @@ class AdminAllMenusFragment : Fragment() {
         // Server
         MenuItem("🖥️ Server Health", "SERVER & SISTEM", "#334155") { AdminMonitoringFragment() },
         MenuItem("⚡ Auto-Payment Gateway", "SERVER & SISTEM", "#F59E0B") { AdminWebhookGatewayFragment() },
-        MenuItem("🎙️ Voice AI & Soundbox", "SERVER & SISTEM", "#8B5CF6") { AdminVoiceAssistantFragment() },
         MenuItem("💬 WhatsApp Bot", "SERVER & SISTEM", "#15803D") { AdminWhatsAppFragment() },
         MenuItem("⚙️ Pengaturan ISP", "SERVER & SISTEM", "#475569") { AdminSettingsFragment() },
         MenuItem("💾 Backup DB", "SERVER & SISTEM", "#2563EB") { AdminBackupFragment() },

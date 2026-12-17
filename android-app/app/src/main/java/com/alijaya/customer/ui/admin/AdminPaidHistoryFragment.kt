@@ -55,13 +55,11 @@ class AdminPaidHistoryFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        binding.swipeRefresh.setOnRefreshListener {
+        binding.btnReload.setOnClickListener {
             loadPaidHistory(binding.etSearch.text.toString().trim())
         }
 
-        binding.btnSearch.setOnClickListener {
-            loadPaidHistory(binding.etSearch.text.toString().trim())
-        }
+        binding.btnSearch.setOnClickListener { binding.btnReload.performClick() }
 
         updatePrinterStatus()
         loadPaidHistory()
@@ -80,7 +78,6 @@ class AdminPaidHistoryFragment : Fragment() {
     }
 
     private fun loadPaidHistory(search: String = "") {
-        binding.swipeRefresh.isRefreshing = true
         binding.pbLoading.visibility = View.VISIBLE
         binding.tvEmpty.visibility = View.GONE
 
@@ -96,7 +93,6 @@ class AdminPaidHistoryFragment : Fragment() {
                 } catch (_: Exception) { null }
             }
 
-            binding.swipeRefresh.isRefreshing = false
             binding.pbLoading.visibility = View.GONE
 
             if (responseStr != null) {

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.swiperefreshlayout.widget.SwipeRefreshLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/swipe_refresh"
+
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg_dark">
@@ -108,6 +108,14 @@
                     android:layout_height="34dp"
                     android:text="Cari"
                     android:textSize="11sp" />
+                <ImageButton
+                    android:id="@+id/btn_reload"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="Muat ulang daftar"
+                    android:src="@drawable/ic_reload_list"
+                    app:tint="@color/text_white" />
             </LinearLayout>
         </androidx.cardview.widget.CardView>
 
@@ -207,4 +215,4 @@
         </ScrollView>
 
     </LinearLayout>
-</androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+</FrameLayout>
