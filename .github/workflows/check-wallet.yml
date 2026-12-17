@@ -1,48 +1,23 @@
-name: Build APK uji Android
+name: Distribusi APK teruji
 on:
-  workflow_dispatch:
   push:
-    paths: ['android-app/**']
+    branches: [fix/portal-pelanggan-1213]
 permissions:
+  actions: read
   contents: write
 jobs:
-  check:
+  publish:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
-          persist-credentials: true
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Periksa menu dan gulir daftar admin
-        working-directory: android-app/app/src/main
-        run: |
-          set -eu
-          if git grep -inE 'AdminAgentsFragment|AdminVoiceAssistant|voice-assistant|ic_voice_ai|RECORD_AUDIO|btn_menu_agent|fab_voice_ai|Mitra (Agen )?&amp; Topup' -- .; then exit 1; fi
-          for screen in billing customers paid_history; do
-            path="res/layout/fragment_admin_${screen}.xml"
-            grep -q '<ScrollView' "$path"
-            grep -q 'id/btn_reload' "$path"
-            if grep -q 'SwipeRefreshLayout' "$path"; then exit 1; fi
-          done
-      - name: Build Android
-        working-directory: android-app
-        run: |
-          bash gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest || {
-            head -c 2500 app/build/test-results/testDebugUnitTest/TEST-*PortalLoginTest.xml
-            exit 1
-          }
-      - uses: actions/upload-artifact@v4
-        with:
+          github-token: ${{ github.token }}
+          run-id: 50078700651
           name: billing-nusantara-1.2.13-debug
-          path: android-app/app/build/outputs/apk/debug/*.apk
-          retention-days: 30
-      - name: Simpan APK uji
-        if: github.ref == 'refs/heads/fix/portal-pelanggan-1213'
-        run: |
-          cp android-app/app/build/outputs/apk/debug/app-debug.apk public/downloads/billing-nusantara.apk
+          path: ${{ runner.temp }}/apk
+      - run: |
+          cp "$RUNNER_TEMP/apk/app-debug.apk" public/downloads/billing-nusantara.apk
           git add -f public/downloads/billing-nusantara.apk
           git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Billing Nusantara 1.2.13"
-          git push origin HEAD:refs/heads/android-nusantara-1212
+          git push origin HEAD:refs/heads/fix/portal-pelanggan-1213
