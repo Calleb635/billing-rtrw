@@ -328,7 +328,7 @@ router.get('/app/version', (req, res) => {
   const settings = getSettingsWithCache();
   const vCode = 16;
   const vName = "1.2.14";
-  const notes = settings.app_release_notes || "Jatuh tempo sesuai invoice dan status Belum Lunas.";
+  const notes = settings.app_release_notes || "Versi rilis menggunakan tanda tangan tetap. Dari versi debug, pasang aplikasi rilis terpisah lalu login kembali.";
   res.json({
     success: true,
     data: {

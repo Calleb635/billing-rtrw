@@ -1,0 +1,111 @@
+name: Rilis Billing Nusantara
+on:
+  workflow_dispatch:
+    inputs:
+      activate:
+        description: 'Aktivasi pertama dengan cadangan PKCS12 terenkripsi GPG di cabang publik nusantara-key-vault'
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths: ['android-app/app/build.gradle.kts']
+permissions:
+  contents: read
+concurrency:
+  group: billing-nusantara-release
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Calleb635/billing-rtrw'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - working-directory: android-app
+        run: bash gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned
+          path: android-app/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned
+          path: ${{ runner.temp }}/unsigned
+      - name: Verifikasi versi dan sertifikat
+        env:
+          ACTIVATE: ${{ inputs.activate || (github.event_name == 'push' && github.event.before == 'd8487187fe50e4d3d1e936ba94980e7d49877b93') }}
+          BILLING_SIGNING_PASSWORD: ${{ secrets.BILLING_SIGNING_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export PATH="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1):$PATH"
+          unsigned="$RUNNER_TEMP/unsigned/app-release-unsigned.apk"
+          apk=public/downloads/billing-nusantara.apk
+          pin=android-app/release.sha256
+          key="$RUNNER_TEMP/nusantara.p12"
+          trap 'rm -f "$key"' EXIT
+          package_info() { aapt dump badging "$1" | sed -n '1p'; }
+          version_code() { package_info "$1" | cut -d"'" -f4; }
+          [[ "$(package_info "$unsigned" | cut -d"'" -f2)" == com.masnetwork.billingnusantara ]]
+          code=$(version_code "$unsigned")
+          name=$(package_info "$unsigned" | cut -d"'" -f6)
+          [[ "$code" =~ ^[1-9][0-9]*$ && "$name" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          (( code > $(version_code "$apk") )) || { echo "Naikkan versionCode sebelum rilis."; exit 1; }
+          if [[ -f "$pin" ]]; then
+            [[ "$(package_info "$apk" | cut -d"'" -f2)" == com.masnetwork.billingnusantara ]]
+            [[ "$(apksigner verify --print-certs "$apk" | awk '/certificate SHA-256 digest:/ {print $NF}' | sort -u)" == "$(cat "$pin")" ]]
+          else
+            echo '2d1031970c50161a4e0272c064ee947cd60cd6c014a992626dc6b5d3fd5bc76c  public/downloads/billing-nusantara.apk' | sha256sum -c -
+            if [[ "$ACTIVATE" != true ]]; then
+              echo 'Jalankan Rilis Billing Nusantara secara manual dan centang aktivasi pertama.' >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            export INITIALIZE_KEY=yes
+          fi
+          [[ "${#BILLING_SIGNING_PASSWORD}" -ge 32 ]] || { echo "Atur BILLING_SIGNING_PASSWORD minimal 32 karakter acak."; exit 1; }
+          git config user.name github-actions
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          backup=refs/heads/nusantara-key-vault
+          remote=$(git ls-remote origin "$backup")
+          if [[ -n "$remote" ]]; then
+            git fetch --depth=1 origin "$backup"
+            printf '%s' "$BILLING_SIGNING_PASSWORD" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 --output "$key" --decrypt <(git show FETCH_HEAD:nusantara.p12.gpg)
+          fi
+          bash android-app/sign-apk.sh "$unsigned" "$RUNNER_TEMP/billing.apk" "$key" "$pin"
+          if [[ -z "$remote" ]]; then
+            printf '%s' "$BILLING_SIGNING_PASSWORD" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 --cipher-algo AES256 --symmetric -o "$key.gpg" "$key"
+            printf '%s' "$BILLING_SIGNING_PASSWORD" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 --decrypt "$key.gpg" | cmp "$key" -
+            blob=$(git hash-object -w "$key.gpg")
+            tree=$(printf '100644 blob %s\tnusantara.p12.gpg\n' "$blob" | git mktree)
+            commit=$(git commit-tree "$tree" -m 'Cadangan terenkripsi kunci rilis Billing Nusantara')
+            git push origin "$commit:$backup"
+          fi
+          cp "$RUNNER_TEMP/billing.apk" "$apk"
+          hash=$(sha256sum "$apk" | cut -d' ' -f1)
+          sed -i -E "s/const vCode = [0-9]+;/const vCode = $code;/;s/const vName = \"[^\"]+\";/const vName = \"$name\";/" routes/customerAPI.js
+          sed -i -E "s/assert.equal\(hash, '[a-f0-9]{64}'\);/assert.equal(hash, '$hash');/" tests/apk-download.cjs
+          grep -F "assert.equal(hash, '$hash');" tests/apk-download.cjs
+          grep -F "const vCode = $code;" routes/customerAPI.js
+          grep -F "const vName = \"$name\";" routes/customerAPI.js
+          git add -f "$apk" "$pin" routes/customerAPI.js tests/apk-download.cjs
+          git commit -m "Rilis Billing Nusantara $name ($code)"
+          git push origin HEAD:main
+          echo "APK $name berhasil diterbitkan. SHA-256 $hash" >> "$GITHUB_STEP_SUMMARY"

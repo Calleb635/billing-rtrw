@@ -428,6 +428,23 @@ Kredensial admin **awal** biasanya sesuai `admin_username` / `admin_password` di
 
 Aplikasi Android resmi **Billing Nusantara** adalah aplikasi native multifungsi untuk semua peran (**Pelanggan**, **Agen Mitra**, **Teknisi Lapangan**, **Kolektor**, dan **Admin**) yang terhubung langsung ke backend server billing ini.
 
+### Tanda tangan tetap dan pembaruan Billing Nusantara
+
+Versi 1.2.14-debug memakai identitas aplikasi uji. Setelah rilis permanen pertama tersedia, pasang aplikasi baru di samping aplikasi lama, masukkan kembali alamat server dan login. Periksa akun lalu aktifkan kembali izin yang diperlukan. Jika admin memakai pembaca notifikasi pembayaran, gunakan hanya satu aplikasi untuk layanan itu. Data lokal dan izin aplikasi uji tidak berpindah otomatis.
+
+#### Aktivasi pertama oleh pemilik repositori
+
+1. Buat sandi acak khusus 48 karakter huruf dan angka dengan pengelola sandi. Simpan cadangan sandi di tempat aman. Tambahkan sebagai [Repository secret](https://github.com/Calleb635/billing-rtrw/settings/secrets/actions/new) bernama `BILLING_SIGNING_PASSWORD`. Jangan menyalin sandi ke chat, berkas konfigurasi billing, atau Git.
+2. Buka [Rilis Billing Nusantara](https://github.com/Calleb635/billing-rtrw/actions/workflows/android-release.yml), klik **Run workflow**, pilih **main**, centang **Aktivasi pertama**, lalu jalankan. Langkah ini menyetujui penyimpanan cadangan PKCS12 yang dienkripsi lagi dengan GPG AES-256 pada cabang publik `nusantara-key-vault`. Siapa pun dapat mengunduh berkas terenkripsi sehingga sandi wajib acak, panjang dan unik. Workflow membutuhkan izin menulis ke main dan cabang cadangan.
+3. Setelah berhasil, unduh [nusantara.p12.gpg](https://github.com/Calleb635/billing-rtrw/raw/nusantara-key-vault/nusantara.p12.gpg) dan simpan salinan offline terpisah dari sandi. Simpan juga sidik jari sertifikat dari `android-app/release.sha256`. Jangan hapus cabang cadangan, jangan gabungkan ke main dan jangan ganti secret tanpa prosedur migrasi kunci.
+4. Perbarui server dari main lewat Update GitHub. Bagikan `/downloads/billing-nusantara.apk` setelah versi baru terlihat di `/api/customer/app/version`. Gunakan HTTPS untuk distribusi.
+
+#### Rilis berikutnya
+
+Naikkan `versionCode` dan `versionName` di `android-app/app/build.gradle.kts` lalu gabungkan ke main. Workflow membangun APK rilis, memeriksa ID aplikasi `com.masnetwork.billingnusantara`, memastikan kode versi meningkat dan mencocokkan sertifikat dengan rilis sebelumnya. APK, checksum unduhan dan informasi versi API diperbarui dalam satu commit. Jangan menerbitkan hasil build debug. Pengguna tetap perlu menyetujui pemasangan pembaruan Android.
+
+Jika kunci hilang atau sertifikat tidak cocok, hentikan rilis dan pulihkan cadangan asli beserta sandinya. Membuat kunci baru tidak memulihkan akses pembaruan aplikasi yang sudah terpasang. Batasi hak tulis dan tinjau perubahan workflow karena pihak yang bisa menjalankan kode dengan secret berpotensi menandatangani APK.
+
 ### 📥 Download File APK
 1. **Langsung dari Web Server**:
    Akses link berikut melalui browser di smartphone Anda:

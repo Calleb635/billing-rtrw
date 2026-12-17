@@ -33,12 +33,21 @@ jobs:
         working-directory: android-app
         run: |
           if git grep -inE 'belum (di)?bayar' -- app/src/main; then exit 1; fi
-          bash gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest || {
+          bash gradlew --no-daemon :app:assembleRelease :app:assembleDebug :app:testDebugUnitTest || {
             head -c 2500 app/build/test-results/testDebugUnitTest/TEST-*PortalLoginTest.xml
             exit 1
           }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: billing-nusantara-1.2.14-debug
-          path: android-app/app/build/outputs/apk/debug/*.apk
-          retention-days: 30
+      - name: Simulasi tanda tangan berulang tanpa kunci produksi
+        working-directory: android-app
+        run: |
+          set -euo pipefail
+          export PATH="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1):$PATH"
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          export BILLING_SIGNING_PASSWORD="$(openssl rand -hex 32)"
+          tmp=$(mktemp -d)
+          INITIALIZE_KEY=yes bash sign-apk.sh "$apk" "$tmp/one.apk" "$tmp/test.p12" "$tmp/pin"
+          bash sign-apk.sh "$apk" "$tmp/two.apk" "$tmp/test.p12" "$tmp/pin"
+          aapt dump badging "$tmp/two.apk" | grep "^package: name='com.masnetwork.billingnusantara'"
+          echo wrong > "$tmp/pin"
+          if bash sign-apk.sh "$apk" "$tmp/rejected.apk" "$tmp/test.p12" "$tmp/pin"; then exit 1; fi
+          if bash sign-apk.sh "$apk" "$tmp/rejected.apk" "$tmp/missing.p12" "$tmp/pin"; then exit 1; fi

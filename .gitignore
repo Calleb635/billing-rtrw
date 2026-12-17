@@ -55,3 +55,7 @@ Thumbs.db
 .vscode/
 .idea/
 *.pptx
+
+# Android private signing material
+*.p12
+*.keystore

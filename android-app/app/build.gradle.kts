@@ -8,30 +8,19 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.alijaya.customer"
+        applicationId = "com.masnetwork.billingnusantara"
         minSdk = 24
         targetSdk = 36
-        versionCode = 16
-        versionName = "1.2.14"
+        versionCode = 17
+        versionName = "1.2.15"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    }
-
-    signingConfigs {
-        create("release") {
-            storeFile = file("../alijaya-release.jks")
-            storePassword = "AlijayaRelease2026!"
-            keyAlias = "alijaya"
-            keyPassword = "AlijayaRelease2026!"
-            enableV1Signing = true
-            enableV2Signing = true
-        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
-            signingConfig = signingConfigs.getByName("release")
+            // CI signs the unsigned APK separately, without exposing the key to Gradle.
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         debug {

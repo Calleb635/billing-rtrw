@@ -1,9 +1,9 @@
 {
-  "version": "B 4.8.1-R61",
+  "version": "B 4.8.1-R62",
   "id": [
-    "Billing Nusantara 1.2.14 menampilkan jatuh tempo sesuai invoice portal pelanggan dan status Belum Lunas."
+    "Pembaruan Billing Nusantara menggunakan tanda tangan rilis tetap. Pengguna versi debug perlu memasang aplikasi rilis terpisah satu kali dan login kembali."
   ],
   "en": [
-    "Billing Nusantara 1.2.14 shows the same due date and unpaid status as the customer portal."
+    "Billing Nusantara now supports a stable release certificate. Debug users need to install the separate release app once and sign in again."
   ]
 }
