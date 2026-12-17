@@ -368,7 +368,7 @@ Port mengikuti **`server_port`** di `settings.json` (default **3001**). Ganti `[
 | Reseller | `http://[IP-SERVER]:3001/reseller/login` |
 | Kolektor | `http://[IP-SERVER]:3001/collector/login` |
 | Health check | `http://[IP-SERVER]:3001/health` |
-| **Download APK Android** | `http://[IP-SERVER]:3001/downloads/billing-rtrw.apk` |
+| **Download APK Android** | `http://[IP-SERVER]:3001/downloads/billing-nusantara.apk` |
 
 Kredensial admin **awal** biasanya sesuai `admin_username` / `admin_password` di `settings.json` (contoh bawaan sering `admin` / `admin123`) — **wajib diganti** sebelum dipakai publik.
 
@@ -376,17 +376,17 @@ Kredensial admin **awal** biasanya sesuai `admin_username` / `admin_password` di
 
 ## 📱 Aplikasi Android Native (APK)
 
-Aplikasi Android resmi **Alijaya** adalah aplikasi native multifungsi untuk semua peran (**Pelanggan**, **Agen Mitra**, **Teknisi Lapangan**, **Kolektor**, dan **Admin**) yang terhubung langsung ke backend server billing ini.
+Aplikasi Android resmi **Billing Nusantara** adalah aplikasi native multifungsi untuk semua peran (**Pelanggan**, **Agen Mitra**, **Teknisi Lapangan**, **Kolektor**, dan **Admin**) yang terhubung langsung ke backend server billing ini.
 
 ### 📥 Download File APK
 1. **Langsung dari Web Server**:
    Akses link berikut melalui browser di smartphone Anda:
    ```text
-   https://app.alijaya.com/downloads/billing-rtrw.apk
+   http://[IP-SERVER]:3001/downloads/billing-nusantara.apk
    ```
    *(Ganti `[IP-SERVER]` dan `3001` sesuai IP/Domain dan Port server billing Anda)*.
 2. **File Lokal di Repository**:
-   File APK siap install juga tersedia di root proyek: `billing-rtrw.apk` atau `public/downloads/billing-rtrw.apk`.
+   File APK tersedia di `public/downloads/billing-nusantara.apk`.
 
 ---
 
@@ -395,7 +395,7 @@ Aplikasi Android resmi **Alijaya** adalah aplikasi native multifungsi untuk semu
 Agar aplikasi Android dapat terhubung ke server billing Anda (lokal IP, VPN, atau domain publik):
 
 #### Cara 1: Melalui Halaman Login (Sebelum Masuk)
-1. Buka aplikasi **Alijaya** di smartphone Android.
+1. Buka aplikasi **Billing Nusantara** di smartphone Android.
 2. Pada layar login awal, tap tombol **⚙️ Icon Pengaturan / Server** di pojok kanan atas (atau tombol **Ganti Server**).
 3. Masukkan URL server billing Anda:
    - **Format**: `http://IP-SERVER:PORT` atau `https://DOMAIN-ANDA.COM`
