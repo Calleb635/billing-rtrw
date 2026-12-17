@@ -1,6 +1,8 @@
 name: Build APK uji Android
 on:
   workflow_dispatch:
+  push:
+    paths: ['android-app/**']
 permissions:
   contents: read
 jobs:
