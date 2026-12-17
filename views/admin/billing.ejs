@@ -391,7 +391,7 @@
       ? rect.bottom+gap : rect.top-panel.offsetHeight-gap)+'px';
     panel.scrollTop=0;
     trigger.setAttribute('aria-expanded','true');
-    current={trigger,panel};
+    current={trigger,panel,rect};
   }
   document.addEventListener('click',event=>{
     const trigger=event.target.closest('.invoice-toggle');
@@ -410,7 +410,11 @@
     if(current && event.target!==current.trigger && !current.panel.contains(event.target))close();
   });
   document.addEventListener('scroll',event=>{
-    if(current && !current.panel.contains(event.target))close();
+    // A browser can deliver the scroll that revealed the button after its click.
+    if(!current || current.panel.contains(event.target))return;
+    const {rect,trigger}=current;
+    const box=trigger.getBoundingClientRect();
+    if(Math.abs(box.top-rect.top)>2 || Math.abs(box.left-rect.left)>2) close();
   },true);
   window.addEventListener('resize',()=>close());
 })();
