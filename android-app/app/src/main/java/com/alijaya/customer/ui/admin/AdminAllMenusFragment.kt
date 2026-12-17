@@ -61,7 +61,6 @@ class AdminAllMenusFragment : Fragment() {
         MenuItem("⚡ Auto-Payment Gateway", "SERVER & SISTEM", "#F59E0B") { AdminWebhookGatewayFragment() },
         MenuItem("🎙️ Voice AI & Soundbox", "SERVER & SISTEM", "#8B5CF6") { AdminVoiceAssistantFragment() },
         MenuItem("💬 WhatsApp Bot", "SERVER & SISTEM", "#15803D") { AdminWhatsAppFragment() },
-        MenuItem("📱 Digiflazz PPOB", "SERVER & SISTEM", "#B45309") { AdminDigiflazzFragment() },
         MenuItem("⚙️ Pengaturan ISP", "SERVER & SISTEM", "#475569") { AdminSettingsFragment() },
         MenuItem("💾 Backup DB", "SERVER & SISTEM", "#2563EB") { AdminBackupFragment() },
         MenuItem("📋 Audit Log", "SERVER & SISTEM", "#374151") { AdminAuditLogFragment() }

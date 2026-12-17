@@ -89,7 +89,6 @@ class AdminHomeFragment : Fragment() {
         // Kategori 5: Server & Integrasi
         binding.btnMenuMonitoring.setOnClickListener { openFragment(AdminMonitoringFragment()) }
         binding.btnMenuWhatsapp.setOnClickListener { openFragment(AdminWhatsAppFragment()) }
-        binding.btnMenuDigiflazz.setOnClickListener { openFragment(AdminDigiflazzFragment()) }
         binding.btnMenuSettings.setOnClickListener { openFragment(AdminSettingsFragment()) }
         binding.btnMenuBackup.setOnClickListener { openFragment(AdminBackupFragment()) }
         binding.btnMenuAudit.setOnClickListener { openFragment(AdminAuditLogFragment()) }

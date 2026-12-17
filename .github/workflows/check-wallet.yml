@@ -11,7 +11,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Inventaris kode
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build Android
+        working-directory: android-app
         run: |
-          git ls-files 'android-app/app/src/main/*.kt' '*.apk' '.github/workflows/*' | sed 's/^/FILE /'
-          git grep -ilE 'saldo|balance|digiflazz|ppob|topup' -- 'views/*.ejs' 'routes/*.js' 'services/*.js' 'android-app/app/src/main/*' | sed 's/^/MATCH /'
+          if test -f alijaya-release.jks; then echo "Release signing available"; fi
+          bash gradlew --no-daemon :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: billing-rtrw-1.2.9-debug
+          path: android-app/app/build/outputs/apk/debug/*.apk
+          retention-days: 30

@@ -39,7 +39,6 @@ data class Customer(
     @SerializedName("isolateDay") val isolateDay: Int?,
     @SerializedName("installDate") val installDate: String?,
     @SerializedName("expiredAt") val expiredAt: String?,
-    val balance: Double?
 )
 
 data class Package(

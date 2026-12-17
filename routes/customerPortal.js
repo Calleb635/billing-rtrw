@@ -12,7 +12,6 @@ const { logger } = require('../config/logger');
 const ticketSvc = require('../services/ticketService');
 const crypto = require('crypto');
 const db = require('../config/database');
-const sidebarMenuSvc = require('../services/sidebarMenuService');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
@@ -488,10 +487,6 @@ function ensureInvoiceQrisUnique(inv, force = false) {
 
 function ensureVoucherOrderQrisUnique(order, force = false) {
   return uniqueCodeService.ensureVoucherOrderQrisUnique(order, force);
-}
-
-function ensureTopupQrisUnique(topup, force = false) {
-  return uniqueCodeService.ensureTopupQrisUnique(topup, force);
 }
 
 function qrisDefaultExpiresAtIso() {
@@ -1733,7 +1728,6 @@ router.get('/dashboard', async (req, res) => {
   if (profile) {
     tickets = ticketSvc.getTicketsByCustomerId(profile.id);
   }
-  const customerBalance = profile ? getCustomerBalance(profile.id) : 0;
 
   if (profile && profile.router_id) {
     req.session.router_id = Number(profile.router_id);
@@ -1775,8 +1769,6 @@ router.get('/dashboard', async (req, res) => {
     if (Number.isFinite(upKbps) && upKbps > 0) trafficMaxUpMbps = Math.max(1, Math.round(upKbps / 1000));
   }
 
-  const states = sidebarMenuSvc.getStoredMenuStates();
-  const showPPOB = states['digiflazz'] === 'visible';
 
   res.render('dashboard', {
     customer: deviceData || fallbackCustomer(loginId),
@@ -1788,9 +1780,7 @@ router.get('/dashboard', async (req, res) => {
     trafficMaxDownMbps,
     trafficMaxUpMbps,
     connectedUsers: deviceData ? deviceData.connectedUsers : [],
-    customerBalance,
     isLoggedIn: true,
-    showPPOB,
     notif: msgNotif || (deviceData ? null : dashboardNotif('Data perangkat tidak ditemukan di sistem ONU.', 'warning'))
   });
 });
@@ -2173,8 +2163,6 @@ router.post('/change-tag', async (req, res) => {
   if (!newTag || newTag === oldTag) {
     const data = await getCustomerDeviceData(oldTag);
     const invoices = billingSvc.getInvoicesByAny(oldTag);
-    const states = sidebarMenuSvc.getStoredMenuStates();
-    const showPPOB = states['digiflazz'] === 'visible';
     return res.render('dashboard', {
       customer: data || fallbackCustomer(oldTag),
       profile: null,
@@ -2183,8 +2171,6 @@ router.post('/change-tag', async (req, res) => {
       settings,
       paymentChannels: [],
       connectedUsers: data ? data.connectedUsers : [],
-      customerBalance: 0,
-      showPPOB,
       notif: dashboardNotif('ID/Tag baru tidak boleh kosong atau sama dengan yang lama.', 'warning')
     });
   }
@@ -2230,10 +2216,6 @@ router.post('/change-tag', async (req, res) => {
     return cleanDb === cleanLogin || c.phone === resolvedPhone || c.pppoe_username === (deviceData ? deviceData.pppoeUsername : null);
   });
   const tickets = profile ? ticketSvc.getTicketsByCustomerId(profile.id) : [];
-  const customerBalance = profile ? getCustomerBalance(profile.id) : 0;
-
-  const states = sidebarMenuSvc.getStoredMenuStates();
-  const showPPOB = states['digiflazz'] === 'visible';
   res.render('dashboard', {
     customer: deviceData || fallbackCustomer(resolvedPhone),
     profile: profile || null,
@@ -2242,8 +2224,6 @@ router.post('/change-tag', async (req, res) => {
     settings,
     paymentChannels: [],
     connectedUsers: deviceData ? deviceData.connectedUsers : [],
-    customerBalance,
-    showPPOB,
     notif
   });
 });
@@ -3394,438 +3374,8 @@ router.post('/payment/callback', express.json({
   res.json({ success: true });
 });
 
-// ─── PPOB & SALDO PELANGGAN ───────────────────────────────────────────────────
 
 const agentSvc = require('../services/agentService');
-
-function getCustomerBalance(customerId) {
-  const row = db.prepare('SELECT balance FROM customers WHERE id = ?').get(customerId);
-  return Number(row?.balance || 0);
-}
-
-function adjustCustomerBalance(customerId, delta, note = '') {
-  return db.transaction(() => {
-    const fresh = db.prepare('SELECT balance FROM customers WHERE id = ?').get(customerId);
-    const before = Number(fresh?.balance || 0);
-    const after = Math.max(0, before + delta);
-    db.prepare('UPDATE customers SET balance = ? WHERE id = ?').run(after, customerId);
-    return { before, after };
-  })();
-}
-
-// Halaman PPOB & saldo untuk pelanggan (wajib login)
-router.get('/ppob', (req, res) => {
-  const states = sidebarMenuSvc.getStoredMenuStates();
-  if (states['digiflazz'] !== 'visible') {
-    return res.redirect('/customer');
-  }
-  const settings = getSettingsWithCache();
-  
-  // Debug logging
-  logger.info(`[PPOB] Session ID: ${req.sessionID}, Phone: ${req.session?.phone || 'TIDAK ADA'}`);
-  logger.info(`[PPOB] Session object: ${JSON.stringify(req.session)}`);
-  
-  if (!req.session.phone) {
-    logger.warn('[PPOB] Session phone tidak ditemukan, redirect ke login');
-    return res.redirect('/customer/login?next=/customer/ppob');
-  }
-
-  const customer = customerSvc.findCustomerByAny(req.session.phone);
-  if (!customer) {
-    logger.warn('[PPOB] Customer tidak ditemukan untuk phone: ' + req.session.phone);
-    return res.redirect('/customer/login');
-  }
-
-  // Get category filter from URL parameter
-  const categoryFilter = String(req.query.category || '').trim();
-
-  const digiflazzConfigured = Boolean(
-    String(settings.digiflazz_username || '').trim() &&
-    String(settings.digiflazz_api_key || '').trim()
-  );
-  const products = digiflazzConfigured
-    ? agentSvc.listDigiflazzProducts({ include_inactive: false, limit: 3000 })
-    : [];
-  
-  // Filter products by category if specified
-  const filteredProducts = categoryFilter
-    ? products.filter(p => String(p.category || '').trim() === categoryFilter)
-    : products;
-  
-  const brandsMap = new Map();
-  for (const p of filteredProducts) {
-    const brand = String(p.brand || '').trim() || '-';
-    const cat = String(p.category || '').trim() || '-';
-    const key = `${cat}__${brand}`;
-    if (!brandsMap.has(key)) brandsMap.set(key, { key, name: brand, category: cat, items: [] });
-    brandsMap.get(key).items.push(p);
-  }
-  const history = db.prepare(`SELECT * FROM public_ppob_orders WHERE customer_id = ? ORDER BY id DESC LIMIT 20`).all(customer.id);
-
-  res.render('customer/ppob', {
-    settings,
-    customer: { ...customer, balance: getCustomerBalance(customer.id) },
-    digiflazzConfigured,
-    digiflazzCategories: [...new Set(products.map(p => String(p.category||'').trim()).filter(Boolean))].sort(),
-    digiflazzBrandsData: Array.from(brandsMap.values()),
-    selectedCategory: categoryFilter || null,
-    history,
-    error: req.query.err ? String(req.query.err) : null,
-    info: req.query.info ? String(req.query.info) : null,
-  });
-});
-
-// Beli PPOB pakai saldo (wajib login)
-router.post('/ppob/buy', express.urlencoded({ extended: true }), async (req, res) => {
-  const states = sidebarMenuSvc.getStoredMenuStates();
-  if (states['digiflazz'] !== 'visible') {
-    return res.redirect('/customer');
-  }
-  const redirectErr = (msg) => res.redirect('/customer/ppob?err=' + encodeURIComponent(msg));
-  if (!req.session.phone) return res.redirect('/customer/login');
-
-  const customer = customerSvc.findCustomerByAny(req.session.phone);
-  if (!customer) return redirectErr('Sesi tidak valid, silakan login ulang.');
-
-  const sku = String(req.body.sku || '').trim();
-  const target = String(req.body.target || '').trim().replace(/\s+/g, '');
-  const productName = String(req.body.product_name || sku).trim();
-  const price = parseInt(req.body.price || '0');
-
-  if (!sku || !target || !price) return redirectErr('Data pesanan tidak lengkap.');
-
-  const balance = getCustomerBalance(customer.id);
-  if (balance < price) return redirectErr(`Saldo tidak cukup. Saldo Anda: Rp ${balance.toLocaleString('id-ID')}, diperlukan: Rp ${price.toLocaleString('id-ID')}. Silakan top-up terlebih dahulu.`);
-
-  // Potong saldo
-  adjustCustomerBalance(customer.id, -price, `Beli PPOB ${productName} -> ${target}`);
-
-  const digiRefId = `CUST-${customer.id}-${Date.now()}`;
-
-  // Catat pesanan awal status processing
-  const ins = db.prepare(`INSERT INTO public_ppob_orders (customer_id, buyer_phone, sku, product_name, target, price, status, digi_ref_id) VALUES (?, ?, ?, ?, ?, ?, 'processing', ?)`).run(customer.id, customer.phone, sku, productName, target, price, digiRefId);
-  const orderId = Number(ins.lastInsertRowid);
-
-  // Eksekusi Digiflazz
-  try {
-    const digiResult = await agentSvc.buyPulsaAsAdmin({
-      sku,
-      target,
-      actorName: `Pelanggan ${customer.name}`,
-      actorPhone: customer.phone,
-      refId: digiRefId
-    });
-    const digiSn = String(digiResult?.vendor?.sn || '');
-    const digiTrxId = String(digiResult?.vendor?.trx_id || '');
-    const digiMsg = String(digiResult?.vendor?.message || '');
-    const digiStatus = String(digiResult?.vendor?.status || 'pending').toLowerCase();
-    const isSuccess = digiStatus === 'sukses' || digiStatus === 'success';
-    const isFailed = digiStatus === 'gagal' || digiStatus === 'failed';
-
-    // 1. Jika Gagal Langsung dari Provider
-    if (isFailed) {
-      adjustCustomerBalance(customer.id, price, `Refund PPOB gagal - ${sku} -> ${target}`);
-      db.prepare(`UPDATE public_ppob_orders SET status='failed', digi_message=?, digi_trx_id=?, updated_at=(NOW_LOCAL()) WHERE id=?`).run(digiMsg || 'Gagal dari provider', digiTrxId, orderId);
-      return redirectErr('Transaksi ditolak provider, saldo otomatis dikembalikan. ' + (digiMsg || ''));
-    }
-
-    // 2. Jika Langsung Sukses (SN sudah ada)
-    if (isSuccess) {
-      db.prepare(`UPDATE public_ppob_orders SET status='fulfilled', fulfilled_at=(NOW_LOCAL()), digi_trx_id=?, digi_sn=?, digi_message=?, wa_sent=1, updated_at=(NOW_LOCAL()) WHERE id=?`).run(digiTrxId, digiSn, digiMsg, orderId);
-
-      const settings2 = getSettingsWithCache();
-      if (settings2.whatsapp_enabled && customer.phone) {
-        try {
-          const { sendWA, whatsappStatus } = await import('../services/whatsappBot.mjs');
-          if (whatsappStatus.connection === 'open') {
-            await sendWA(customer.phone, `✅ *PPOB BERHASIL*\n\n📦 *Produk:* ${productName}\n🎯 *Tujuan:* ${target}\n💰 *Nominal:* Rp ${price.toLocaleString('id-ID')}\n${digiSn ? `🔢 *SN:* ${digiSn}\n` : ''}💳 *Sisa Saldo:* Rp ${getCustomerBalance(customer.id).toLocaleString('id-ID')}\n\nTerima kasih!`);
-          }
-        } catch (waErr) { logger.error('[PPOB] WA error: ' + waErr.message); }
-      }
-
-      return res.redirect('/customer/ppob?info=' + encodeURIComponent(`Berhasil! ${productName} → ${target}${digiSn ? '. SN: ' + digiSn : ''}`));
-    }
-
-    // 3. Jika Masih Pending / Processing (JANGAN kirim WA dulu)
-    db.prepare(`UPDATE public_ppob_orders SET status='processing', digi_trx_id=?, digi_sn=?, digi_message=?, updated_at=(NOW_LOCAL()) WHERE id=?`).run(digiTrxId, digiSn, digiMsg || 'Sedang diproses oleh provider', orderId);
-
-    return res.redirect('/customer/ppob?info=' + encodeURIComponent(`Pesanan ${productName} ke ${target} sedang diproses provider. Notifikasi WA akan dikirim setelah berhasil.`));
-  } catch (e) {
-    logger.error('[PPOB] Digiflazz error: ' + e.message);
-    adjustCustomerBalance(customer.id, price, `Refund PPOB error - ${sku}`);
-    db.prepare(`UPDATE public_ppob_orders SET status='failed', digi_message=?, updated_at=(NOW_LOCAL()) WHERE id=?`).run(e.message, orderId);
-    return redirectErr('Gagal memproses transaksi, saldo dikembalikan. ' + e.message);
-  }
-});
-
-
-// ─── TOP-UP SALDO via Payment Gateway ────────────────────────────────────────
-
-// Halaman request top-up saldo pelanggan
-router.get('/topup', async (req, res) => {
-  const states = sidebarMenuSvc.getStoredMenuStates();
-  if (states['digiflazz'] !== 'visible') {
-    return res.redirect('/customer');
-  }
-  const settings = getSettingsWithCache();
-  if (!req.session.phone) return res.redirect('/customer/login?next=/customer/topup');
-  const customer = customerSvc.findCustomerByAny(req.session.phone);
-  if (!customer) return res.redirect('/customer/login');
-
-  let paymentChannels = [];
-  try {
-    const gateway = resolveConfiguredGateway(settings);
-    if (!gateway) {
-      paymentChannels = [];
-    } else if (gateway === 'qris_static') {
-      paymentChannels = [
-        { code: 'QRIS_STATIC', name: 'QRIS Dinamis (Kode Unik)', group: 'E-Wallet', active: true }
-      ];
-    } else if (gateway === 'tripay') {
-      paymentChannels = await paymentSvc.getTripayChannels();
-    } else if (gateway === 'midtrans') {
-      paymentChannels = [
-        { code: 'SNAP', name: 'Semua Metode (Snap)', group: 'E-Wallet', active: true },
-        { code: 'QRIS', name: 'QRIS', group: 'E-Wallet', active: true },
-        { code: 'BCAVA', name: 'BCA Virtual Account', group: 'Virtual Account', active: true },
-        { code: 'BNIVA', name: 'BNI Virtual Account', group: 'Virtual Account', active: true },
-        { code: 'BRIVA', name: 'BRI Virtual Account', group: 'Virtual Account', active: true },
-        { code: 'PERMATAVA', name: 'Permata Virtual Account', group: 'Virtual Account', active: true },
-        { code: 'MANDIRIVA', name: 'Mandiri Virtual Account', group: 'Virtual Account', active: true }
-      ];
-    } else if (gateway === 'xendit') {
-      paymentChannels = [
-        { code: 'XENDIT', name: 'Semua Metode', group: 'E-Wallet', active: true },
-        { code: 'QRIS', name: 'QRIS', group: 'E-Wallet', active: true },
-        { code: 'BCAVA', name: 'BCA Virtual Account', group: 'Virtual Account', active: true },
-        { code: 'BNIVA', name: 'BNI Virtual Account', group: 'Virtual Account', active: true },
-        { code: 'BRIVA', name: 'BRI Virtual Account', group: 'Virtual Account', active: true },
-        { code: 'PERMATAVA', name: 'Permata Virtual Account', group: 'Virtual Account', active: true },
-        { code: 'MANDIRIVA', name: 'Mandiri Virtual Account', group: 'Virtual Account', active: true }
-      ];
-    } else if (gateway === 'duitku') {
-      paymentChannels = [
-        { code: 'DUITKU', name: 'Semua Metode', group: 'E-Wallet', active: true },
-        { code: 'QRIS', name: 'QRIS', group: 'E-Wallet', active: true },
-        { code: 'BCAVA', name: 'BCA Virtual Account', group: 'Virtual Account', active: true },
-        { code: 'BNIVA', name: 'BNI Virtual Account', group: 'Virtual Account', active: true },
-        { code: 'BRIVA', name: 'BRI Virtual Account', group: 'Virtual Account', active: true },
-        { code: 'PERMATAVA', name: 'Permata Virtual Account', group: 'Virtual Account', active: true },
-        { code: 'MANDIRIVA', name: 'Mandiri Virtual Account', group: 'Virtual Account', active: true }
-      ];
-    }
-  } catch(e) {
-    logger.error('[TopUp] Error fetching payment channels:', e.message);
-    paymentChannels = [];
-  }
-
-  const history = db.prepare(`SELECT * FROM customer_topup_requests WHERE customer_id = ? ORDER BY id DESC LIMIT 10`).all(customer.id);
-
-  res.render('customer/topup', {
-    settings,
-    customer: { ...customer, balance: getCustomerBalance(customer.id) },
-    paymentChannels,
-    history,
-    error: req.query.err ? String(req.query.err) : (!resolveConfiguredGateway(settings) ? 'Payment gateway belum dikonfigurasi. Silakan aktifkan dan isi API key di Admin → Settings.' : null),
-    info: req.query.info ? String(req.query.info) : null,
-  });
-});
-
-// Proses request top-up → redirect ke Payment Gateway atau QRIS Dinamis
-router.post('/topup/create', express.urlencoded({ extended: true }), async (req, res) => {
-  const states = sidebarMenuSvc.getStoredMenuStates();
-  if (states['digiflazz'] !== 'visible') {
-    return res.redirect('/customer');
-  }
-  const settings = getSettingsWithCache();
-  const redirectErr = (msg) => res.redirect('/customer/topup?err=' + encodeURIComponent(msg));
-  if (!req.session.phone) return res.redirect('/customer/login');
-  const customer = customerSvc.findCustomerByAny(req.session.phone);
-  if (!customer) return redirectErr('Sesi tidak valid');
-
-  const amount = parseInt(req.body.amount || '0');
-  let method = String(req.body.method || 'QRIS').toUpperCase();
-  const MIN_TOPUP = 10000;
-  if (!amount || amount < MIN_TOPUP) return redirectErr(`Minimal top-up Rp ${MIN_TOPUP.toLocaleString('id-ID')}`);
-
-  try {
-    const ins = db.prepare(`INSERT INTO customer_topup_requests (customer_id, amount, status) VALUES (?, ?, 'pending')`).run(customer.id, amount);
-    const reqId = Number(ins.lastInsertRowid);
-
-    const protocol = req.headers['x-forwarded-proto'] || req.protocol;
-    const appUrl = settings.app_url || `${protocol}://${req.get('host')}`;
-    const gateway = resolveConfiguredGatewayForAmount(settings, amount);
-    if (!gateway) throw new Error('Payment gateway belum dikonfigurasi atau nominal terlalu kecil untuk gateway aktif');
-
-    // Jika gateway aktif adalah QRIS Dinamis (kode unik)
-    if (gateway === 'qris_static' || method === 'QRIS_STATIC') {
-      const topupRow = db.prepare('SELECT * FROM customer_topup_requests WHERE id=?').get(reqId);
-      const { uniqueCode, amountUnique } = ensureTopupQrisUnique(topupRow, false);
-      const payLink = `/customer/topup/pay/${reqId}`;
-      const payloadObj = { total_amount: amountUnique, unique_code: uniqueCode, method: 'QRIS_STATIC' };
-      db.prepare(`UPDATE customer_topup_requests SET payment_gateway='qris_static', payment_order_id=?, payment_link=?, payment_reference=?, payment_payload=?, updated_at=(NOW_LOCAL()) WHERE id=?`)
-        .run(`TOPUP-${reqId}`, payLink, `TOPUP-${reqId}`, JSON.stringify(payloadObj), reqId);
-      return res.redirect(payLink);
-    }
-
-    let tripayChannels = null;
-    let tripayCandidates = null;
-    if (gateway === 'tripay') {
-      try {
-        tripayChannels = await paymentSvc.getTripayChannels();
-        const allowedList = (tripayChannels || []).map(c => String(c?.code || '').toUpperCase()).filter(Boolean);
-        tripayCandidates = tripayMethodCandidatesForAmount(tripayChannels, amount);
-        if (!tripayCandidates || tripayCandidates.length === 0) tripayCandidates = allowedList;
-        const allowed = new Set(tripayCandidates);
-        if (!allowed.has(method)) method = tripayCandidates[0] || 'QRIS';
-      } catch {
-        method = 'QRIS';
-      }
-    }
-
-    const invoiceLike = { id: `TOPUP${reqId}`, amount, item_name: `Top-Up Saldo ${customer.name}`, sku: `TOPUP-${reqId}` };
-    const buyer = { name: customer.name, phone: customer.phone || '', email: customer.email || '' };
-    const returnPath = `/customer/topup?info=${encodeURIComponent('Menunggu konfirmasi pembayaran...')}`;
-
-    let result;
-    if (gateway === 'midtrans') result = await paymentSvc.createMidtransTransaction(invoiceLike, buyer, method === 'SNAP' ? 'snap' : method, appUrl, { returnPath, orderPrefix: 'TOPUP', itemName: invoiceLike.item_name });
-    else if (gateway === 'xendit') result = await paymentSvc.createXenditTransaction(invoiceLike, buyer, method === 'XENDIT' ? 'xendit' : method, appUrl, { returnPath, orderPrefix: 'TOPUP', description: invoiceLike.item_name });
-    else if (gateway === 'duitku') result = await paymentSvc.createDuitkuTransaction(invoiceLike, buyer, method === 'DUITKU' ? 'duitku' : method, appUrl, { returnPath, orderPrefix: 'TOPUP', itemName: invoiceLike.item_name });
-    else {
-      try {
-        result = await paymentSvc.createTripayTransaction(invoiceLike, buyer, method, appUrl, { returnPath, orderPrefix: 'TOPUP', itemName: invoiceLike.item_name, sku: invoiceLike.sku, callbackPath: '/customer/payment/callback' });
-      } catch (e) {
-        const msg = String(e?.message || e || '');
-        const canRetry =
-          (msg.includes('Payment channel is not enabled') || msg.includes('Minimum payment amount')) &&
-          Array.isArray(tripayChannels) &&
-          tripayChannels.length > 0;
-        if (!canRetry) throw e;
-
-        const pool = (tripayCandidates && tripayCandidates.length > 0)
-          ? tripayCandidates
-          : tripayMethodCandidatesForAmount(tripayChannels, amount);
-        const fallback = (pool || []).filter(code => code && code !== method)[0];
-        if (!fallback) throw e;
-
-        method = fallback;
-        result = await paymentSvc.createTripayTransaction(invoiceLike, buyer, method, appUrl, { returnPath, orderPrefix: 'TOPUP', itemName: invoiceLike.item_name, sku: invoiceLike.sku, callbackPath: '/customer/payment/callback' });
-      }
-    }
-
-    if (!result.success) throw new Error(result.message || 'Gagal membuat transaksi');
-
-    db.prepare(`UPDATE customer_topup_requests SET payment_gateway=?, payment_order_id=?, payment_link=?, payment_reference=?, payment_payload=?, updated_at=(NOW_LOCAL()) WHERE id=?`)
-      .run(gateway, result.order_id||'', result.link||'', result.reference||'', result.payload ? JSON.stringify(result.payload) : null, reqId);
-
-    return res.redirect(result.link);
-  } catch(e) {
-    logger.error('[Topup] Error: ' + e.message);
-    return redirectErr('Gagal membuat pembayaran: ' + e.message);
-  }
-});
-
-// Halaman Pembayaran QRIS Top-Up Pelanggan
-router.get('/topup/pay/:id', async (req, res) => {
-  try {
-    if (!req.session.phone) return res.redirect('/customer/login?next=' + encodeURIComponent(req.originalUrl));
-    const customer = customerSvc.findCustomerByAny(req.session.phone);
-    if (!customer) return res.redirect('/customer/login');
-
-    const topupId = Number(req.params.id || 0);
-    const topup = db.prepare('SELECT * FROM customer_topup_requests WHERE id = ? AND customer_id = ?').get(topupId, customer.id);
-    if (!topup) return res.redirect('/customer/topup?err=' + encodeURIComponent('Data top-up tidak ditemukan.'));
-
-    if (topup.status === 'paid') {
-      return res.redirect('/customer/topup?info=' + encodeURIComponent('Top-up ini sudah berhasil dibayar.'));
-    }
-
-    const settings = getSettingsWithCache();
-    const { uniqueCode, amountUnique } = ensureTopupQrisUnique(topup, false);
-    const qrisQrUrl = await getStaticQrisQrUrlForAmount(settings, amountUnique);
-    if (!qrisQrUrl) throw new Error('QRIS statis belum diatur oleh admin');
-    const adminWaDigits = getFirstAdminWaDigits(settings);
-
-    let proofUrl = '';
-    try {
-      const pObj = topup.payment_payload ? JSON.parse(topup.payment_payload) : {};
-      if (pObj && pObj.proof_url) proofUrl = pObj.proof_url;
-    } catch {}
-
-    return res.render('qris_static', {
-      settings,
-      backUrl: '/customer/topup',
-      error: null,
-      info: req.query.info ? String(req.query.info) : null,
-      kind: 'topup',
-      invoiceId: Number(topup.id),
-      periodText: 'Top-Up Saldo Pelanggan',
-      customerName: customer.name || '',
-      amountUnique,
-      uniqueCode,
-      qrisQrUrl,
-      helpText: 'Pastikan nominal transfer/scan QRIS tepat hingga 3 digit terakhir agar saldo otomatis masuk.',
-      adminWaDigits,
-      publicToken: '',
-      proofUrl,
-      proofActionUrl: '/customer/topup/proof/' + encodeURIComponent(String(topup.id))
-    });
-  } catch (e) {
-    logger.error(`[TopupPay] Error: ${e.message}`);
-    return res.redirect('/customer/topup?err=' + encodeURIComponent('Gagal membuka halaman pembayaran: ' + e.message));
-  }
-});
-
-// Cek status Top-Up untuk auto-polling
-router.get('/topup/status/:id', async (req, res) => {
-  try {
-    const id = Number(req.params.id || 0);
-    const topup = db.prepare('SELECT id, customer_id, amount, status, paid_at FROM customer_topup_requests WHERE id = ?').get(id);
-    if (!topup) return res.status(404).json({ error: 'Top-up tidak ditemukan', status: 'error' });
-
-    return res.json({
-      success: true,
-      status: String(topup.status || 'pending'),
-      paid_at: topup.paid_at || null
-    });
-  } catch (e) {
-    return res.status(500).json({ error: 'Internal error', status: 'error' });
-  }
-});
-
-// Upload Bukti Pembayaran Top-Up
-router.post('/topup/proof/:id', uploadProof.single('proof'), async (req, res) => {
-  try {
-    if (!req.session.phone) return res.redirect('/customer/login');
-    const customer = customerSvc.findCustomerByAny(req.session.phone);
-    if (!customer) return res.redirect('/customer/login');
-
-    const topupId = Number(req.params.id || 0);
-    const topup = db.prepare('SELECT * FROM customer_topup_requests WHERE id = ? AND customer_id = ?').get(topupId, customer.id);
-    if (!topup) return res.redirect('/customer/topup?err=' + encodeURIComponent('Top-up tidak ditemukan'));
-
-    if (topup.status === 'paid') {
-      return res.redirect('/customer/topup?info=' + encodeURIComponent('Top-up ini sudah lunas.'));
-    }
-
-    if (!req.file) {
-      return res.redirect('/customer/topup/pay/' + topupId + '?err=' + encodeURIComponent('File bukti transfer wajib diunggah.'));
-    }
-
-    const proofUrl = `/uploads/proofs/${req.file.filename}`;
-    let pObj = {};
-    try { pObj = topup.payment_payload ? JSON.parse(topup.payment_payload) : {}; } catch {}
-    pObj.proof_url = proofUrl;
-    pObj.proof_uploaded_at = new Date().toISOString();
-
-    db.prepare('UPDATE customer_topup_requests SET payment_payload = ?, updated_at = (NOW_LOCAL()) WHERE id = ?')
-      .run(JSON.stringify(pObj), topupId);
-
-    return res.redirect('/customer/topup/pay/' + topupId + '?info=' + encodeURIComponent('Bukti transfer berhasil diunggah. Menunggu verifikasi admin/sistem.'));
-  } catch (e) {
-    return res.redirect('/customer/topup?err=' + encodeURIComponent('Gagal upload bukti: ' + e.message));
-  }
-});
 
 // ─── TOP-UP SALDO AGEN via Payment Gateway ───────────────────────────────────
 

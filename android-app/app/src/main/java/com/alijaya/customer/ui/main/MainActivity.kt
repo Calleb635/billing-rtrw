@@ -35,7 +35,6 @@ import com.alijaya.customer.ui.collector.CollectorAttendanceFragment
 import com.alijaya.customer.ui.collector.CollectorHistoryFragment
 import com.alijaya.customer.ui.collector.CollectorHomeFragment
 import com.alijaya.customer.ui.collector.CollectorMapFragment
-import com.alijaya.customer.ui.home.CustomerPpobFragment
 import com.alijaya.customer.ui.home.HomeFragment
 import com.alijaya.customer.ui.invoices.InvoicesFragment
 import com.alijaya.customer.ui.login.LoginActivity
@@ -186,6 +185,7 @@ class MainActivity : AppCompatActivity() {
     private fun setupNavigationMode() {
         val session = CustomerApplication.sessionManager
 
+        binding.navItem3.visibility = android.view.View.VISIBLE
         when (session.getPortalType()) {
             SessionManager.PORTAL_AGENT -> {
                 binding.navIcon1.setImageResource(com.alijaya.customer.R.drawable.ic_nav_ticket)
@@ -273,8 +273,7 @@ class MainActivity : AppCompatActivity() {
                 binding.navText1.text = "Beranda"
                 binding.navIcon2.setImageResource(com.alijaya.customer.R.drawable.ic_nav_bill)
                 binding.navText2.text = "Tagihan"
-                binding.navIcon3.setImageResource(com.alijaya.customer.R.drawable.ic_nav_phone)
-                binding.navText3.text = "Beli Pulsa"
+                binding.navItem3.visibility = android.view.View.GONE
                 binding.navIcon4.setImageResource(com.alijaya.customer.R.drawable.ic_nav_help)
                 binding.navText4.text = "Bantuan"
                 binding.navIcon5.setImageResource(com.alijaya.customer.R.drawable.ic_nav_user)
@@ -282,7 +281,6 @@ class MainActivity : AppCompatActivity() {
 
                 binding.navItem1.setOnClickListener { showNativeFragment(0, HomeFragment()) }
                 binding.navItem2.setOnClickListener { showNativeFragment(1, InvoicesFragment()) }
-                binding.navItem3.setOnClickListener { showNativeFragment(2, CustomerPpobFragment()) }
                 binding.navItem4.setOnClickListener { showNativeFragment(3, TicketsFragment()) }
                 binding.navItem5.setOnClickListener { showNativeFragment(4, ProfileFragment()) }
 
