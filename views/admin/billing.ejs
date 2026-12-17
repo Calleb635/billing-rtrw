@@ -9,6 +9,34 @@
     @media print { .reseller-internal { display:none !important; } }
     .filter-bar{background:var(--bg2);border:1px solid var(--border);border-radius:10px;padding:14px 18px;margin-bottom:18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
     .paid-row td{opacity:.7}
+    .dtbl .invoice-actions{width:1%;text-align:center;white-space:nowrap;opacity:1}
+    .invoice-toggle{min-height:32px;gap:9px}
+    .invoice-toggle[aria-expanded=true]{border-color:var(--primary);background:var(--pdim)}
+    .invoice-toggle[aria-expanded=true] span{transform:rotate(180deg)}
+    .invoice-menu[hidden]{display:none}
+    .invoice-menu{
+      position:fixed;z-index:1100;width:min(246px,calc(100vw - 24px));
+      max-height:min(290px,55vh);overflow-y:auto;overscroll-behavior:contain;
+      padding:0 6px 6px;border:1px solid var(--border);border-radius:14px;
+      background:var(--bg2);box-shadow:0 12px 36px #02081744;
+      text-align:left;white-space:normal;scrollbar-width:thin;
+    }
+    .invoice-caption{padding:12px 9px;border-bottom:1px solid var(--border);font-size:12px;
+      color:var(--muted);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .invoice-menu form{display:block!important;margin:0}
+    .invoice-menu .btn{
+      display:flex;align-items:center;justify-content:flex-start;width:100%;gap:10px;
+      padding:9px 10px;min-height:39px;white-space:normal;text-align:left;line-height:1.35;
+      border:0;background:transparent!important;color:var(--text)!important;box-shadow:none;
+      font-size:13px;font-weight:550;transform:none;
+    }
+    .invoice-menu .btn i{width:18px;flex:none;text-align:center;color:var(--primary);font-size:15px}
+    .invoice-menu :is(.btn-s i,.bi-whatsapp,.bi-file-earmark-arrow-up){color:var(--success)}
+    .invoice-menu .btn-w i{color:var(--warning)}
+    .invoice-menu .btn-d,.invoice-menu .btn-d i{color:var(--danger)!important}
+    .invoice-menu .btn:hover,.invoice-menu .btn:focus-visible{background:var(--pdim)!important;outline-offset:-2px}
+    @media (pointer:coarse){.invoice-menu .btn,.invoice-toggle{min-height:44px}}
+    @media print{.invoice-actions{display:none!important}}
   </style>
 </head>
 <body>
@@ -111,7 +139,7 @@
               <th><%= t('admin.billing.table.status', 'Status') %></th>
               <th><%= t('admin.billing.table.paid_by', 'Dibayar Oleh') %></th>
               <th><%= t('admin.billing.table.paid_time', 'Waktu Bayar') %></th>
-              <th><%= t('admin.billing.table.actions', 'Aksi') %></th>
+              <th class="invoice-actions"><%= t('admin.billing.table.actions', 'Aksi') %></th>
             </tr>
           </thead>
           <tbody>
@@ -189,52 +217,59 @@
                 <% } %>
               </td>
               <td style="font-size:11px;color:var(--muted)"><%= inv.paid_at ? new Date(inv.paid_at).toLocaleString('id-ID',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}) : '-' %></td>
-              <td>
-                <a href="/admin/billing/<%= inv.id %>/pdf" target="_blank" rel="noopener" class="btn btn-g btn-icon btn-sm" title="Cetak atau unduh invoice PDF" aria-label="Cetak atau unduh invoice PDF"><i class="bi bi-file-earmark-pdf"></i></a>
+              <td class="invoice-actions">
+                <button type="button" class="btn btn-g btn-sm invoice-toggle" aria-expanded="false"
+                  aria-controls="invoice-actions-<%= inv.id %>" aria-label="<%= t('admin.billing.table.actions','Aksi') %> #<%= inv.id %> · <%= inv.customer_name %>">
+                  <%= t('admin.billing.table.actions','Aksi') %> <span aria-hidden="true">▾</span>
+                </button>
+                <div class="invoice-menu" id="invoice-actions-<%= inv.id %>" role="group" aria-label="<%= inv.customer_name %>" hidden>
+                  <div class="invoice-caption">#<%= inv.id %> · <%= inv.customer_name %></div>
+                <a href="/admin/billing/<%= inv.id %>/pdf" target="_blank" rel="noopener" class="btn btn-g btn-icon btn-sm" title="Cetak atau unduh invoice PDF" aria-label="Cetak atau unduh invoice PDF"><i class="bi bi-file-earmark-pdf"></i>Cetak / Unduh PDF</a>
                 <% if(inv.status==='unpaid'){%>
                   <% if (typeof session !== 'undefined' && session.isAdmin) { %>
-                    <button type="button" class="btn btn-g btn-sm discount-btn" data-id="<%= inv.id %>" data-name="<%= inv.customer_name %>" data-net="<%= inv.amount %>" data-discount="<%= inv.discountAmount %>">Diskon</button>
+                    <button type="button" class="btn btn-g btn-sm discount-btn" data-id="<%= inv.id %>" data-name="<%= inv.customer_name %>" data-net="<%= inv.amount %>" data-discount="<%= inv.discountAmount %>"><i class="bi bi-percent"></i>Diskon</button>
                   <% } %>
                   <button class="btn btn-s btn-icon btn-sm pay-btn" title="<%= t('admin.billing.actions.mark_paid', 'Tandai Lunas') %>"
                     data-id="<%= inv.id %>"
                     data-customer-id="<%= inv.customer_id %>"
                     data-name="<%= inv.customer_name.replace(/'/g, '&#39;') %>"
                     data-period="<%= inv.billing_kind === 'one_time' ? 'Sekali bayar' : mns[inv.period_month-1] + ' ' + inv.period_year %>">
-                    <i class="bi bi-check-lg"></i>
+                    <i class="bi bi-check-lg"></i><%= t('admin.billing.actions.mark_paid','Tandai Lunas') %>
                   </button>
                   <form method="POST" action="/admin/billing/<%= inv.id %>/qris-assign" style="display:inline" title="Buat nominal unik QRIS (semi-otomatis)" onsubmit="return true">
-                    <button class="btn btn-g btn-icon btn-sm"><i class="bi bi-qr-code"></i></button>
+                    <button class="btn btn-g btn-icon btn-sm"><i class="bi bi-qr-code"></i>Buat nominal QRIS</button>
                   </form>
                   <% if (inv.qris_amount_unique) { %>
                     <form method="POST" action="/admin/billing/<%= inv.id %>/qris-assign?force=1" style="display:inline" title="Regenerate kode QRIS" onsubmit="return confirm('Ganti kode QRIS untuk tagihan ini?')">
-                      <button class="btn btn-w btn-icon btn-sm"><i class="bi bi-arrow-repeat"></i></button>
+                      <button class="btn btn-w btn-icon btn-sm"><i class="bi bi-arrow-repeat"></i>Buat ulang kode QRIS</button>
                     </form>
                     <form method="POST" action="/admin/billing/<%= inv.id %>/qris-clear" style="display:inline" title="Hapus kode QRIS" onsubmit="return confirm('Hapus kode QRIS dari tagihan ini?')">
-                      <button class="btn btn-d btn-icon btn-sm"><i class="bi bi-x-lg"></i></button>
+                      <button class="btn btn-d btn-icon btn-sm"><i class="bi bi-x-lg"></i>Hapus kode QRIS</button>
                     </form>
                   <% } %>
                   <form method="POST" action="/admin/customers/<%= inv.customer_id %>/unisolate" style="display:inline" class="needs-confirm" data-confirm-key="confirmUnisolate">
-                    <button class="btn btn-p btn-icon btn-sm" title="<%= t('admin.billing.actions.unisolate', 'Buka Isolir') %>"><i class="bi bi-wifi"></i></button>
+                    <button class="btn btn-p btn-icon btn-sm" title="<%= t('admin.billing.actions.unisolate', 'Buka Isolir') %>"><i class="bi bi-wifi"></i><%= t('admin.billing.actions.unisolate','Buka Isolir') %></button>
                   </form>
                   <form method="POST" action="/admin/billing/<%= inv.id %>/whatsapp" style="display:inline">
-                    <button class="btn btn-icon btn-sm" style="background:#25d366;color:white" title="<%= t('admin.billing.actions.send_wa', 'Kirim Tagihan WA') %>"><i class="bi bi-whatsapp"></i></button>
+                    <button class="btn btn-icon btn-sm" style="background:#25d366;color:white" title="<%= t('admin.billing.actions.send_wa', 'Kirim Tagihan WA') %>"><i class="bi bi-whatsapp"></i><%= t('admin.billing.actions.send_wa','Kirim Tagihan WA') %></button>
                   </form>
                 <%}else{%>
-                  <a href="/admin/billing/<%= inv.id %>/print" target="_blank" class="btn btn-s btn-icon btn-sm" title="Cetak Faktur A4"><i class="bi bi-printer"></i></a>
-                  <a href="/admin/billing/<%= inv.id %>/print-thermal" target="_blank" class="btn btn-p btn-icon btn-sm" title="Cetak Struk Bluetooth Thermal (58mm/80mm)"><i class="bi bi-receipt"></i></a>
+                  <a href="/admin/billing/<%= inv.id %>/print" target="_blank" class="btn btn-s btn-icon btn-sm" title="Cetak Faktur A4"><i class="bi bi-printer"></i>Cetak faktur A4</a>
+                  <a href="/admin/billing/<%= inv.id %>/print-thermal" target="_blank" class="btn btn-p btn-icon btn-sm" title="Cetak Struk Bluetooth Thermal (58mm/80mm)"><i class="bi bi-receipt"></i>Cetak struk thermal</a>
                   <% if (inv.customer_phone) { %>
-                    <button type="button" onclick="sendInvoicePdfWa('<%= inv.id %>', this)" class="btn btn-icon btn-sm" style="background:#25d366;color:white" title="Kirim Invoice PDF ke WA"><i class="bi bi-file-earmark-arrow-up"></i></button>
+                    <button type="button" onclick="sendInvoicePdfWa('<%= inv.id %>', this)" class="btn btn-icon btn-sm" style="background:#25d366;color:white" title="Kirim Invoice PDF ke WA"><i class="bi bi-file-earmark-arrow-up"></i>Kirim PDF via WhatsApp</button>
                   <% } %>
                   <form method="POST" action="/admin/billing/<%= inv.id %>/unpay" style="display:inline" class="needs-confirm" data-confirm-key="confirmUnpay">
-                    <button class="btn btn-w btn-icon btn-sm" title="<%= t('admin.billing.actions.unpay', 'Batalkan Lunas') %>"><i class="bi bi-arrow-counterclockwise"></i></button>
+                    <button class="btn btn-w btn-icon btn-sm" title="<%= t('admin.billing.actions.unpay', 'Batalkan Lunas') %>"><i class="bi bi-arrow-counterclockwise"></i><%= t('admin.billing.actions.unpay','Batalkan Lunas') %></button>
                   </form>
                 <%}%>
                   <form method="POST" action="/admin/customers/<%= inv.customer_id %>/isolate" style="display:inline" class="needs-confirm" data-confirm-key="confirmIsolateManual">
-                    <button class="btn btn-w btn-icon btn-sm" title="<%= t('admin.billing.actions.isolate_manual', 'Isolir Manual') %>"><i class="bi bi-wifi-off"></i></button>
+                    <button class="btn btn-w btn-icon btn-sm" title="<%= t('admin.billing.actions.isolate_manual', 'Isolir Manual') %>"><i class="bi bi-wifi-off"></i><%= t('admin.billing.actions.isolate_manual','Isolir Manual') %></button>
                   </form>
                   <form method="POST" action="/admin/billing/<%= inv.id %>/delete" style="display:inline" class="needs-confirm" data-confirm-key="confirmDelete">
-                    <button class="btn btn-d btn-icon btn-sm" title="<%= t('common.delete', 'Hapus') %>"><i class="bi bi-trash"></i></button>
+                    <button class="btn btn-d btn-icon btn-sm" title="<%= t('common.delete', 'Hapus') %>"><i class="bi bi-trash"></i><%= t('common.delete','Hapus') %></button>
                   </form>
+                </div>
               </td>
             </tr>
           <% }) %>
@@ -333,6 +368,53 @@
 </div>
 
 <script>
+(() => {
+  let current;
+  function close(restoreFocus=false) {
+    if(!current) return;
+    const {trigger, panel}=current;
+    current=null;
+    panel.hidden=true;
+    trigger.setAttribute('aria-expanded','false');
+    if(restoreFocus) trigger.focus({preventScroll:true});
+  }
+  function open(trigger) {
+    const panel=document.getElementById(trigger.getAttribute('aria-controls'));
+    const rect=trigger.getBoundingClientRect();
+    const gap=8;
+    const above=rect.top-2*gap;
+    const below=window.innerHeight-rect.bottom-2*gap;
+    panel.hidden=false;
+    panel.style.maxHeight=Math.max(64,Math.min(290,Math.max(above,below)))+'px';
+    panel.style.left=Math.max(gap,Math.min(rect.right-panel.offsetWidth,window.innerWidth-panel.offsetWidth-gap))+'px';
+    panel.style.top=Math.max(gap,below>=panel.offsetHeight || below>=above
+      ? rect.bottom+gap : rect.top-panel.offsetHeight-gap)+'px';
+    panel.scrollTop=0;
+    trigger.setAttribute('aria-expanded','true');
+    current={trigger,panel};
+  }
+  document.addEventListener('click',event=>{
+    const trigger=event.target.closest('.invoice-toggle');
+    if(trigger){
+      const toggleOff=trigger===current?.trigger;
+      close();
+      if(!toggleOff) open(trigger);
+    } else if(current && (!current.panel.contains(event.target) || event.target.closest('.btn'))) {
+      close();
+    }
+  });
+  document.addEventListener('keydown',event=>{
+    if(event.key==='Escape' && current){event.preventDefault();close(true);}
+  });
+  document.addEventListener('focusin',event=>{
+    if(current && event.target!==current.trigger && !current.panel.contains(event.target))close();
+  });
+  document.addEventListener('scroll',event=>{
+    if(current && !current.panel.contains(event.target))close();
+  },true);
+  window.addEventListener('resize',()=>close());
+})();
+
 function openModal(id){document.getElementById(id).classList.add('show')}
 function closeModal(id){document.getElementById(id).classList.remove('show')}
 document.querySelectorAll('.mo').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)m.classList.remove('show')}));

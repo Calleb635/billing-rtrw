@@ -20,6 +20,7 @@ module.exports = async function checkLayout(context,baseURL) {
     assert.equal(await page.locator('a:is([href="/admin/digiflazz"],[href="/admin/voice-assistant"],[href="/admin/whatsapp/live-chat"])').count(),0);
     await require('./onu-identity.cjs')(page, context.request, visit);
     await require('./network-map.cjs')(page,context.request,visit);
+    await require('./invoice-actions.cjs')(page,visit);
     await page.setViewportSize({width:390,height:844});
     await visit('/admin?layout=1');
     assert(await page.locator('.network-overview').evaluate(el=>el.getBoundingClientRect().right<=innerWidth));

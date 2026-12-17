@@ -1,9 +1,9 @@
 {
-  "version": "B 4.8.1-R44",
+  "version": "B 4.8.1-R45",
   "id": [
-    "Portal Pelanggan Internet v3.1 dengan tema gelap baru. Kartu paket dan formulir pendaftaran mengikuti kecepatan Up To dari admin."
+    "Kolom Aksi pada tabel Tagihan kini memakai satu tombol dengan daftar tindakan yang dapat digulir."
   ],
   "en": [
-    "Customer Portal v3.1 with a refreshed dark theme. Package cards and registration use the admin-configured Up To speed."
+    "Invoices now have a single Actions button with a scrollable list of available actions."
   ]
 }
