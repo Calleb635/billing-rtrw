@@ -64,6 +64,7 @@ module.exports = async function testOnu(page, api, visit) {
     await page.route('**/admin/acs/api/refresh/*',r=>r.continue());
     page.once('dialog',d=>d.accept());
     const pending=page.waitForResponse(r=>r.url().includes('/admin/acs/api/refresh/'));
+    await first.locator('.row-toggle').click();
     await first.locator('.btn-dev-summon').click();
     assert.equal((await (await pending).json()).success,true);
     const detail = await (await api.get('/admin/api/device/'+id)).json();
@@ -71,6 +72,7 @@ module.exports = async function testOnu(page, api, visit) {
     raw._updatedAt = '2026-12-17T15:13:14.000Z';
     const after=onuTimes(raw);
     await first.getByText(after.lastSync,{exact:true}).waitFor({state:'attached'});
+    await first.locator('.row-toggle').click();
     await first.locator('.btn-dev-detail').click();
     await page.locator('#device-detail code').first().waitFor();
     assert((await page.locator('#device-detail').innerText()).includes('00259'));
@@ -85,6 +87,7 @@ module.exports = async function testOnu(page, api, visit) {
     for (const [label,value] of [['Tag/ID','00259'],['Model','HG8145V5'],['Serial Number',sn],['SW Version','V5R021C10S235']]) {
       assert(fields.some(v=>v.trim().startsWith(label) && v.trim().slice(label.length).trim()===value),label);
     }
+    await require('./row-actions.cjs')(page,visit,raw,ids[0]);
     console.log('PASS ONU dashboard and GenieACS Pro detail with billing tags and composite ID');
   } finally {
     devices.requestRefresh=refresh;

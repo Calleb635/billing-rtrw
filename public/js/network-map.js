@@ -31,7 +31,6 @@
     for(const l of fibers){
       const path=L.polyline(l.path,{color:'#007583',weight:6,opacity:.8}).addTo(map);
       L.polyline(l.path,{color:'#86ffea',weight:3,dashArray:'8 16',className:'net-flow',interactive:false}).addTo(map);
-      path.bindTooltip(esc(l.name),{permanent:true,direction:'center',className:'net-fiber-label',interactive:false});
       path.bindPopup(popup(l.name,routeName(l),'l'+l.id,button('Edit','line',l.id)));
       layers.set('l'+l.id,path);
     }

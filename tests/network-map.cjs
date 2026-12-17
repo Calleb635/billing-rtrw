@@ -48,9 +48,11 @@ module.exports=async function testMap(page,api,visit){
   assert.equal(await page.locator('#map .fiber-handle').count(),1);
   await page.locator('#fiber-stop').click();
   assert.equal(await page.locator('.fiber-handle').count(),0);
-  const labels=page.locator('#map .odp-marker-label,#map .onu-marker-label,#map .net-fiber-label');
+  const labels=page.locator('#map .odp-marker-label,#map .onu-marker-label');
   assert.equal(await page.locator('#map .net-pin + .odp-marker-label').count(),4);
-  assert.equal(await page.locator('#map .net-fiber-label').innerText(),'Jalur 1');
+  assert.equal(await page.locator('#map .leaflet-tooltip').filter({hasText:'Jalur 1'}).count(),0);
+  assert(await page.locator('#map .odp-marker-name,#map .onu-marker-name').evaluateAll(els=>
+    els.length>=5 && els.every(el=>getComputedStyle(el).color==='rgb(255, 255, 255)')));
   for(const on of [false,true]){
     await page.locator('#pillLabels').click();
     assert.equal(await page.locator('#pillLabels').getAttribute('aria-pressed'),String(on));

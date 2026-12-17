@@ -54,6 +54,7 @@
         .bind-tag:hover { border-color: var(--primary); background: var(--hover-bg); }
         .bind-tag.active { background: var(--primary) !important; color: white !important; border-color: var(--primary) !important; box-shadow: 0 4px 12px rgba(59,130,246,0.2); }
     </style>
+<%- include('partials/row-actions') %>
 </head>
 <body>
 <%- include('partials/sidebar', { activePage: 'acs_pro', company }) %>
@@ -140,7 +141,7 @@
                                 <th style="white-space:nowrap;">Uptime</th>
                                 <th style="text-align:center; white-space:nowrap;">Status</th>
                                 <th style="white-space:nowrap;">Server</th>
-                                <th style="text-align:center; width:125px; white-space:nowrap;">Aksi</th>
+                                <th style="text-align:center; width:95px; white-space:nowrap;">Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -152,7 +153,7 @@
                                 </td>
                             </tr>
                             <% } %>
-                            <% devices.forEach(d => { %>
+                            <% devices.forEach((d,rowIndex) => { %>
                             <tr>
                                 <td>
                                     <input type="checkbox" class="device-checkbox" data-id="<%= d.id %>" data-acs="<%= d.acs_server_id || selectedAcsId %>" onchange="updateBulkPanel()">
@@ -272,7 +273,9 @@
                                 </td>
                                 <td><span class="acs-server-tag"><%= d.acs_server_name %></span></td>
                                 <td style="text-align: center;">
-                                    <div style="display:inline-flex; align-items:center; gap:4px; white-space:nowrap;">
+                                    <button type="button" class="btn btn-g btn-sm row-toggle" aria-controls="actions-acs-<%= rowIndex %>" aria-expanded="false"><%= typeof lang !== 'undefined' && lang === 'en' ? 'Actions' : 'Aksi' %> <span aria-hidden="true">▾</span></button>
+                <div class="row-menu" id="actions-acs-<%= rowIndex %>" role="group" aria-label="<%= d.sn || d.id %>" popover="manual" hidden>
+                  <div class="row-caption"><%= d.sn || d.id %></div>
                                         <button class="btn-action" onclick="refreshDevice('<%= d.id %>')" title="Summon / Refresh Device"><i class="fas fa-sync"></i></button>
                                         <button class="btn-action" onclick="openAddWanModal('<%= d.id %>', '<%= d.acs_server_id || selectedAcsId %>', '<%= d.sn %>', '<%= d.manufacturer || "" %>', '<%= d.model || "" %>')" title="Add WAN All-in-One"><i class="fas fa-network-wired"></i></button>
                                         <a href="/admin/acs/device/<%= encodeURIComponent(d.id) %>?acsId=<%= d.acs_server_id || selectedAcsId %>" class="btn-action" title="Detail Perangkat"><i class="fas fa-eye"></i></a>

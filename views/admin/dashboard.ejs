@@ -41,6 +41,7 @@
     .donut-lbl{font-size:11px;color:var(--muted);margin-top:2px}
   </style>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<%- include('partials/row-actions') %>
 </head>
 <body>
 <%- include('partials/sidebar', { activePage: activePage || 'dashboard', company }) %>
@@ -688,7 +689,9 @@ async function loadDevices() {
             ${syncBadge}
           </td>
           <td>
-            <div style="display: flex; gap: 4px; align-items: center;">
+            <button type="button" class="btn btn-g btn-sm row-toggle" aria-controls="actions-dashboard-${i}" aria-expanded="false"><%= typeof lang !== 'undefined' && lang === 'en' ? 'Actions' : 'Aksi' %> <span aria-hidden="true">▾</span></button>
+                <div class="row-menu" id="actions-dashboard-${i}" role="group" aria-label="${tagStr}" popover="manual" hidden>
+                  <div class="row-caption">${tagStr}</div>
               <button class="btn btn-g btn-icon btn-sm btn-dev-detail" title="${I18N.titleDetail}" data-tag="${escHtml(d.id || d.tags[0])}"><i class="bi bi-eye"></i></button>
               <button class="btn btn-p btn-icon btn-sm btn-dev-summon" title="${I18N.syncNow}" data-id="${escHtml(d.id)}" data-acs="${d.acs_server_id || 'legacy'}"><i class="bi bi-arrow-repeat"></i></button>
               <button class="btn btn-p btn-icon btn-sm btn-dev-wifi" title="${I18N.titleEditSsid}" data-tag="${escHtml(d.id || d.tags[0])}" data-ssid="${escHtml(d.ssid)}"><i class="bi bi-wifi"></i></button>

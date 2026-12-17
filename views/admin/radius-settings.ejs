@@ -84,6 +84,7 @@
       }
     }
   </style>
+<%- include('partials/row-actions') %>
 </head>
 <body>
 <%- include('partials/sidebar', { activePage: activePage || 'radius_settings', company }) %>
@@ -491,7 +492,7 @@
                   <th>Shared Secret</th>
                   <th>Keterangan</th>
                   <th>Status</th>
-                  <th style="width:140px;text-align:right;">Aksi</th>
+                  <th style="width:95px;text-align:right;">Aksi</th>
                 </tr>
               </thead>
               <tbody>
@@ -510,6 +511,9 @@
                         <% } %>
                       </td>
                       <td style="text-align:right;white-space:nowrap;">
+                        <button type="button" class="btn btn-g btn-sm row-toggle" aria-controls="actions-radius-settings-<%= nas.id %>" aria-expanded="false"><%= typeof lang !== 'undefined' && lang === 'en' ? 'Actions' : 'Aksi' %> <span aria-hidden="true">▾</span></button>
+                <div class="row-menu" id="actions-radius-settings-<%= nas.id %>" role="group" aria-label="<%= nas.nasname %>" popover="manual" hidden>
+                  <div class="row-caption"><%= nas.nasname %></div>
                         <!-- Toggle Status -->
                         <form action="/admin/radius/nas/toggle" method="POST" style="display:inline;">
                           <input type="hidden" name="id" value="<%= nas.id %>">
@@ -518,7 +522,7 @@
                           </button>
                         </form>
                         <!-- Edit NAS -->
-                        <button type="button" class="btn btn-p btn-sm" onclick='openEditNasModal(<%- JSON.stringify(nas) %>)' title="Edit NAS Client">
+                        <button type="button" class="btn btn-p btn-sm" onclick='openEditNasModal(<%= JSON.stringify(nas) %>)' title="Edit NAS Client">
                           <i class="bi bi-pencil"></i>
                         </button>
                         <!-- Hapus NAS -->
@@ -526,6 +530,7 @@
                           <input type="hidden" name="id" value="<%= nas.id %>">
                           <button type="submit" class="btn btn-d btn-sm" title="Hapus NAS"><i class="bi bi-trash"></i></button>
                         </form>
+                        </div>
                       </td>
                     </tr>
                   <% }); %>

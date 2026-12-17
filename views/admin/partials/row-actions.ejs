@@ -1,0 +1,75 @@
+<style>
+.row-toggle[aria-expanded=true]{background:var(--pdim);border-color:var(--primary)}
+.row-toggle[aria-expanded=true] span{transform:rotate(180deg)}
+.row-menu[hidden]{display:none!important}
+.row-menu{
+  position:fixed;inset:auto;margin:0;z-index:1100;box-sizing:border-box;
+  width:min(246px,calc(100vw - 24px));overflow-y:auto;overscroll-behavior:contain;
+  padding:6px;border:1px solid var(--border);border-radius:14px;
+  background:var(--bg2);box-shadow:0 12px 36px #02081744;
+  text-align:left;white-space:normal;scrollbar-width:thin;
+}
+.row-caption{padding:6px 10px 10px;border-bottom:1px solid var(--border);font-size:12px;color:var(--muted);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row-menu form{display:block!important;margin:0}
+.row-menu :is(button,a)[title]{
+  display:flex;align-items:center;justify-content:flex-start;width:100%;gap:10px;
+  padding:9px 10px;height:auto;min-height:40px;white-space:normal;text-align:left;line-height:1.35;
+  border:0;background:transparent!important;color:var(--text)!important;box-shadow:none;
+  font-size:13px;font-weight:550;transform:none;text-decoration:none;
+}
+.row-menu :is(button,a)[title]::after{content:attr(title);overflow-wrap:anywhere}
+.row-menu i{width:18px;flex:none;text-align:center;color:var(--primary);font-size:15px}
+.row-menu :is(.btn-d,.danger),.row-menu :is(.btn-d,.danger) i{color:var(--danger)!important}
+.row-menu :is(button,a)[title]:is(:hover,:focus-visible){background:var(--pdim)!important;outline-offset:-2px}
+@media(pointer:coarse){.row-menu :is(button,a)[title],.row-toggle{min-height:44px}}
+@media print{.row-menu,.row-toggle{display:none!important}}
+</style>
+<script>
+(()=>{
+  let current;
+  function close(restore=false){
+    if(!current)return;
+    const {trigger,panel}=current;
+    current=null;
+    if(panel.isConnected && panel.hidePopover)panel.hidePopover();
+    panel.hidden=true;
+    trigger.setAttribute('aria-expanded','false');
+    if(restore)trigger.focus({preventScroll:true});
+  }
+  function open(trigger){
+    const panel=trigger.nextElementSibling;
+    const rect=trigger.getBoundingClientRect();
+    const above=rect.top-16, below=innerHeight-rect.bottom-16;
+    panel.hidden=false;
+    // The top layer keeps the menu outside the table's scroll clipping.
+    if(panel.showPopover)panel.showPopover();
+    panel.style.maxHeight=Math.max(48,Math.min(150,Math.max(above,below)))+'px';
+    panel.style.left=Math.max(8,Math.min(rect.right-panel.offsetWidth,innerWidth-panel.offsetWidth-8))+'px';
+    panel.style.top=Math.max(8,below>=panel.offsetHeight || below>=above
+      ? rect.bottom+8 : rect.top-panel.offsetHeight-8)+'px';
+    panel.scrollTop=0;
+    trigger.setAttribute('aria-expanded','true');
+    current={trigger,panel,rect};
+  }
+  document.addEventListener('click',event=>{
+    const trigger=event.target.closest('.row-toggle');
+    if(trigger){
+      const same=trigger===current?.trigger;
+      close();
+      if(!same)open(trigger);
+    }else if(current && (!current.panel.contains(event.target)||event.target.closest('button,a')))close();
+  });
+  document.addEventListener('keydown',event=>{
+    if(event.key==='Escape' && current){event.preventDefault();close(true);}
+  });
+  document.addEventListener('focusin',event=>{
+    if(current && event.target!==current.trigger && !current.panel.contains(event.target))close();
+  });
+  document.addEventListener('scroll',event=>{
+    if(!current || current.panel.contains(event.target))return;
+    const {rect,trigger}=current,now=trigger.getBoundingClientRect();
+    if(Math.abs(now.top-rect.top)>2 || Math.abs(now.left-rect.left)>2)close();
+  },true);
+  window.addEventListener('resize',()=>close());
+})();
+</script>

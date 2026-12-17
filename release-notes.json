@@ -1,9 +1,11 @@
 {
-  "version": "B 4.8.1-R47",
+  "version": "B 4.8.1-R48",
   "id": [
-    "Buka Detail pada titik jaringan dan Fiberline di peta utama. Tombol Label ON/OFF mengatur nama titik, pelanggan, dan jalur sekaligus."
+    "Label titik peta berwarna putih. Nama Fiberline hanya tampil di informasi jalur.",
+    "Menu Aksi bisa digulir di Monitoring ONU, Daftar NAS Router, GenieACS Pro Devices, dan Pelanggan."
   ],
   "en": [
-    "View network point and Fiberline details on the main map. Toggle site, customer and line labels together."
+    "White map labels for network points. Fiberline names are hidden on the map.",
+    "Scrollable actions for ONU monitoring, NAS routers, GenieACS Pro devices and customers."
   ]
 }
