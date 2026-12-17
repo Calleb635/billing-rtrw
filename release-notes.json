@@ -1,9 +1,9 @@
 {
-  "version": "B 4.8.1-R58",
+  "version": "B 4.8.1-R59",
   "id": [
-    "Sajikan APK Billing Nusantara 1.2.13 dengan nama berversi agar unduhan lama mudah dibedakan."
+    "Sediakan file unduhan Billing Nusantara 1.2.13 langsung di public/downloads untuk mengatasi 404 pada URL berversi."
   ],
   "en": [
-    "Use a versioned filename for Billing Nusantara 1.2.13 downloads."
+    "Serve Billing Nusantara 1.2.13 at the versioned static URL and existing download paths."
   ]
 }

@@ -22,6 +22,8 @@ jobs:
         run: |
           git config --global url.https://github.com/.insteadOf ssh://git@github.com/
           npm ci --omit=dev --no-audit --no-fund
+      - name: Uji unduhan APK melalui rute dan file statis
+        run: node tests/apk-download.cjs
       - name: Uji sesi admin di Chrome dengan jaringan terisolasi
         run: |
           node --check middleware/adminSession.js
