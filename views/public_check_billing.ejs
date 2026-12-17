@@ -119,7 +119,7 @@
               <thead>
                 <tr>
                   <th>Pelanggan</th>
-                  <th class="text-end">Belum Bayar</th>
+                  <th class="text-end">Belum Lunas</th>
                   <th class="text-end">Total</th>
                   <th></th>
                 </tr>
@@ -161,7 +161,7 @@
               <div>
                 <% const unpaidCount = unpaidInvoices ? unpaidInvoices.length : 0; %>
                 <% if (unpaidCount > 0) { %>
-                  <span class="pill pill-u"><i class="bi bi-exclamation-circle"></i> <%= unpaidCount %> Belum Bayar</span>
+                  <span class="pill pill-u"><i class="bi bi-exclamation-circle"></i> <%= unpaidCount %> Belum Lunas</span>
                 <% } else { %>
                   <span class="pill pill-p"><i class="bi bi-check-circle"></i> Lunas</span>
                 <% } %>

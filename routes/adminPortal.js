@@ -3040,7 +3040,7 @@ router.post('/billing/:id/send-pdf-wa', requireAdminSession, async (req, res) =>
     const periodStr = `${mns[(inv.period_month || 1) - 1]} ${inv.period_year}`;
     const safeName = (customer.name || 'Pelanggan').replace(/[^a-zA-Z0-9]/g, '_');
     const filename = `Invoice_${inv.id}_${safeName}.pdf`;
-    const statusText = inv.status === 'paid' ? 'LUNAS' : 'BELUM BAYAR';
+    const statusText = inv.status === 'paid' ? 'LUNAS' : 'BELUM LUNAS';
     
     const caption = `📄 *INVOICE PEMBAYARAN INTERNET*\n\nYth. *${customer.name}*,\nBerikut kami lampirkan dokumen resmi Invoice Pembayaran Internet untuk periode *${periodStr}*.\n\n💰 *Total Tagihan:* Rp ${Number(inv.amount || 0).toLocaleString('id-ID')}\n📌 *Status:* *${statusText}*\n\nTerima kasih telah menggunakan layanan *${settings.company_header || 'ALIJAYA NET'}*!`;
 
@@ -3252,7 +3252,7 @@ router.post('/billing/:id/pay', requireAdminSession, express.urlencoded({ extend
 router.post('/billing/:id/unpay', requireAdminSession, (req, res) => {
   try {
     billingSvc.markAsUnpaid(req.params.id);
-    req.session._msg = { type: 'success', text: 'Status tagihan direset ke Belum Bayar.' };
+    req.session._msg = { type: 'success', text: 'Status tagihan direset ke Belum Lunas.' };
   } catch (e) {
     req.session._msg = { type: 'error', text: 'Gagal: ' + e.message };
   }
@@ -3267,7 +3267,7 @@ router.post('/billing/:id/qris-assign', requireAdminSession, (req, res) => {
     const force = String(req.query.force || '') === '1';
     const inv = db.prepare('SELECT id, status, amount, qris_amount_unique, customer_id FROM invoices WHERE id=?').get(invId);
     if (!inv) throw new Error('Tagihan tidak ditemukan');
-    if (String(inv.status) !== 'unpaid') throw new Error('Hanya tagihan BELUM BAYAR yang bisa dibuat kode QRIS.');
+    if (String(inv.status) !== 'unpaid') throw new Error('Hanya tagihan BELUM LUNAS yang bisa dibuat kode QRIS.');
 
     if (!force && inv.qris_amount_unique) {
       req.session._msg = { type: 'success', text: 'Kode QRIS sudah ada untuk tagihan ini.' };

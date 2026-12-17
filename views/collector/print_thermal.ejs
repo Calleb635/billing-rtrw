@@ -158,7 +158,7 @@
 
     <div class="divider"></div>
 
-    <div class="text-center fw-bold" style="font-size: 11px; margin: 4px 0;">STRUK BUKTI PEMBAYARAN</div>
+    <div class="text-center fw-bold" style="font-size: 11px; margin: 4px 0;"><%= invoice.status === 'paid' ? 'STRUK BUKTI PEMBAYARAN' : 'TAGIHAN' %></div>
 
     <div class="divider"></div>
 
@@ -177,6 +177,9 @@
       <div class="row-item"><span class="label">PPPoE:</span><span class="val"><%= customer.pppoe_username %></span></div>
     <% } %>
     <div class="row-item"><span class="label">Periode:</span><span class="val"><%= invoice.billing_kind === 'one_time' ? 'Sekali bayar' : invoice.period_month + '/' + invoice.period_year %></span></div>
+    <% if (invoice.due_date_label) { %>
+    <div class="row-item"><span class="label">Jatuh Tempo:</span><span class="val"><%= invoice.due_date_label %></span></div>
+    <% } %>
     <% if (invoice.billing_type_label) { %>
     <div class="row-item"><span class="label">Jenis penagihan:</span><span class="val"><%= invoice.billing_type_label %></span></div>
     <% } %>
@@ -195,15 +198,17 @@
     <div class="divider"></div>
 
     <div class="total-box">
-      <div style="font-size: 10px; font-weight: bold;">TOTAL PEMBAYARAN</div>
+      <div style="font-size: 10px; font-weight: bold;"><%= invoice.status === 'paid' ? 'TOTAL PEMBAYARAN' : 'TOTAL TAGIHAN' %></div>
       <% const amt = invoice.amount != null ? invoice.amount : (customer.package_price != null ? customer.package_price : 0); %>
       <div class="total-amount">Rp <%= parseInt(amt || 0).toLocaleString('id-ID') %></div>
-      <div class="badge-status">*** LUNAS ***</div>
+      <div class="badge-status">*** <%= invoice.status === 'paid' ? 'LUNAS' : 'BELUM LUNAS' %> ***</div>
     </div>
 
     <div class="text-center subtitle" style="margin-top: 8px;">
+      <% if (invoice.status === 'paid') { %>
       Simpan struk ini sebagai bukti pembayaran yang sah.<br>
       <strong>Terima Kasih atas Pembayaran Anda!</strong>
+      <% } %>
     </div>
 
     <div class="no-print">

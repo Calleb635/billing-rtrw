@@ -876,7 +876,7 @@
             </div>
             <h5 class="fw-bold mb-0 text-white">Rp <%= parseInt(totalUnpaidAmount || 0).toLocaleString('id-ID') %></h5>
             <div class="small" style="color:#cbd5e1; font-weight:500; margin-top:2px;">
-              Periode <%= unpaidPeriods %> <%= unpaidCount > 1 ? '• Total Akumulasi' : '• Jatuh tempo tgl 20' %>
+              Periode <%= unpaidPeriods %> <%= unpaidCount > 1 ? '• Total Akumulasi' : (latestUnpaid.due_date_label ? '• Jatuh tempo ' + latestUnpaid.due_date_label : '') %>
             </div>
           <% } else { %>
             <div class="badge bg-success fw-bold mb-1" style="font-size:10px; letter-spacing:0.5px;">SEMUA TAGIHAN LUNAS</div>
@@ -1098,7 +1098,7 @@
                           <% if (inv.status === 'paid') { %>
                             <span class="badge bg-success text-white" style="border-radius:8px; padding:6px 12px; font-size:11px; font-weight:700;">LUNAS</span>
                           <% } else { %>
-                            <span class="badge text-white" style="background:#dc2626; border-radius:8px; padding:6px 12px; font-size:11px; font-weight:700;">BELUM BAYAR</span>
+                            <span class="badge text-white" style="background:#dc2626; border-radius:8px; padding:6px 12px; font-size:11px; font-weight:700;">BELUM LUNAS</span>
                           <% } %>
                         </td>
                       </tr>
@@ -1122,7 +1122,7 @@
                         <% if (inv.status === 'paid') { %>
                           <span class="badge bg-success text-white" style="border-radius:6px; padding:5px 10px; font-size:10px; font-weight:700;">LUNAS</span>
                         <% } else { %>
-                          <span class="badge text-white" style="background:#dc2626; border-radius:6px; padding:5px 10px; font-size:10px; font-weight:700;">BELUM BAYAR</span>
+                          <span class="badge text-white" style="background:#dc2626; border-radius:6px; padding:5px 10px; font-size:10px; font-weight:700;">BELUM LUNAS</span>
                         <% } %>
                         <span class="fw-bold" style="color:#cbd5e1; font-size:12px;"><i class="bi bi-calendar-event me-1"></i> Periode <%= inv.period_month %>/<%= inv.period_year %></span><% if (inv.billing_type_label) { %><small class="d-block">Jenis penagihan: <%= inv.billing_type_label %></small><% } %><% if (inv.usage_period) { %><small class="d-block">Pemakaian: <%= inv.usage_period %></small><% } %>
                       </div>
@@ -1595,7 +1595,7 @@
           type: 'warning',
           title: 'Pengingat Tagihan Bulanan',
           message: 'Tagihan bulan <%= latestUnpaid.period_month %>/<%= latestUnpaid.period_year %> sebesar Rp <%= parseInt(uAmt || 0).toLocaleString("id-ID") %> menunggu pembayaran.',
-          time: 'Jatuh Tempo Tgl 20'
+          time: <%- JSON.stringify(latestUnpaid.due_date_label ? 'Jatuh tempo ' + latestUnpaid.due_date_label : 'Belum Lunas') %>
         });
       <% } %>
 

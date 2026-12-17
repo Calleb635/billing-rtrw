@@ -65,6 +65,7 @@ async function test() {
   assert.match(customers,/id="add_reseller_id"/);
   assert.match(customers,/id="e_reseller_id"/);
   assert.match(customers,/Z-Mitra/);
+  db.prepare('UPDATE customers SET isolate_day=15 WHERE id=1').run();
   const id=billing.generateInvoiceForCustomer(1,1,2027).invoiceId;
   catalog.setInvoiceDiscount(id,'10000','100000');
   assert.equal(earned(),0);
@@ -76,6 +77,9 @@ async function test() {
     const pdfText=require('node:child_process').execFileSync('pdftotext',['-','-'],{input:Buffer.from(await pdf.arrayBuffer()),encoding:'utf8'});
     for (const output of [await get(urlBase+'print'),await get(urlBase+'print-thermal'),pdfText]) {
       assert.match(output,/Pelanggan\s+A/i);
+      assert.match(output,/Jatuh\s+Tempo/i);
+      assert.match(output,/15\s+Januari\s+2027/);
+      if (billing.getInvoiceById(id).status === 'unpaid') assert.match(output,/BELUM\s+LUNAS/);
       assert.doesNotMatch(output,/Z-Mitra|Y-Mitra|komisi|11[.,]?250/i);
     }
     console.log('PASS invoice HTML, thermal and PDF without commission');

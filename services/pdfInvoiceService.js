@@ -56,7 +56,7 @@ function generateInvoicePdfBuffer(invoice, customer, settings = {}) {
       const lightBg = '#f8fafc';
       const borderColor = '#e2e8f0';
       const statusColor = isPaid ? '#10b981' : '#ef4444';
-      const statusText = isPaid ? 'LUNAS' : 'BELUM BAYAR';
+      const statusText = isPaid ? 'LUNAS' : 'BELUM LUNAS';
 
       // 1. Top Accent Bar
       doc.rect(0, 0, 595.28, 8).fill(primaryColor);
@@ -103,7 +103,7 @@ function generateInvoicePdfBuffer(invoice, customer, settings = {}) {
       y += 15;
 
       // Card Left: Billed To Customer
-      doc.roundedRect(40, y, 250, 75, 6).fillAndStroke(lightBg, borderColor);
+      doc.roundedRect(40, y, 250, 89, 6).fillAndStroke(lightBg, borderColor);
       doc.fillColor(mutedText).fontSize(8).font('Helvetica-Bold').text('DITAGIHKAN KEPADA', 52, y + 10);
       doc.fillColor(darkText).fontSize(12).font('Helvetica-Bold').text(customer.name || '-', 52, y + 22);
       
@@ -116,19 +116,24 @@ function generateInvoicePdfBuffer(invoice, customer, settings = {}) {
       }
 
       // Card Right: Transaction Summary
-      doc.roundedRect(305, y, 250, 75, 6).fillAndStroke(lightBg, borderColor);
+      doc.roundedRect(305, y, 250, 89, 6).fillAndStroke(lightBg, borderColor);
       doc.fillColor(mutedText).fontSize(8).font('Helvetica-Bold').text('INFORMASI TRANSAKSI', 317, y + 10);
       
       doc.fillColor(mutedText).fontSize(8.5).font('Helvetica').text('Tanggal:', 317, y + 24);
       const paidDateStr = isPaid && invoice.paid_at ? String(invoice.paid_at).slice(0, 10) : printedAt.slice(0, 10);
-      doc.fillColor(darkText).fontSize(9).font('Helvetica-Bold').text(paidDateStr, 370, y + 24);
+      doc.fillColor(darkText).fontSize(9).font('Helvetica-Bold').text(paidDateStr, 388, y + 24);
 
       doc.fillColor(mutedText).fontSize(8.5).font('Helvetica').text('Periode:', 317, y + 38);
-      doc.fillColor(darkText).fontSize(9).font('Helvetica-Bold').text(periodStr, 370, y + 38);
+      doc.fillColor(darkText).fontSize(9).font('Helvetica-Bold').text(periodStr, 388, y + 38);
 
       doc.fillColor(mutedText).fontSize(8.5).font('Helvetica').text('Kasir:', 317, y + 52);
-      doc.fillColor(darkText).fontSize(9).font('Helvetica-Bold').text(invoice.paid_by_name || 'Sistem', 370, y + 52);
+      doc.fillColor(darkText).fontSize(9).font('Helvetica-Bold').text(invoice.paid_by_name || 'Sistem', 388, y + 52);
 
+      if (invoice.due_date_label) {
+        doc.fillColor(mutedText).fontSize(8.5).font('Helvetica').text('Jatuh Tempo:', 317, y + 66);
+        doc.fillColor(darkText).fontSize(9).font('Helvetica-Bold').text(invoice.due_date_label, 388, y + 66);
+      }
+      y += 14;
       if (invoice.billing_type_label) {
         doc.fillColor(darkText).fontSize(9).font('Helvetica').text(
           'Jenis penagihan: ' + invoice.billing_type_label, 40, y + 81, { width: 515 }

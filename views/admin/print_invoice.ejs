@@ -539,7 +539,7 @@
           <% if (isPaid) { %>
           <span class="status-badge paid"><span class="badge-dot"></span>LUNAS</span>
           <% } else { %>
-          <span class="status-badge unpaid"><span class="badge-dot"></span>BELUM BAYAR</span>
+          <span class="status-badge unpaid"><span class="badge-dot"></span>BELUM LUNAS</span>
           <% } %>
         </div>
       </div>
@@ -576,6 +576,12 @@
             <span class="label">Periode Tagihan</span>
             <span class="value"><%= periodStr %></span>
           </div>
+          <% if (invoice.due_date_label) { %>
+          <div class="summary-item">
+            <span class="label">Jatuh Tempo</span>
+            <span class="value"><%= invoice.due_date_label %></span>
+          </div>
+          <% } %>
           <% if (invoice.billing_type_label) { %>
           <div class="summary-item">
             <span class="label">Jenis penagihan</span>

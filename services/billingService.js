@@ -396,22 +396,43 @@ function getAllInvoices({ month, year, status, search, invoiceId, limit = 300 } 
   });
 }
 
+function withDueDate(row) {
+  if (!row) return row;
+  const { due_type, due_day, due_expiry, renewal_day, ...invoice } = row;
+  if (invoice.billing_kind === 'one_time') return invoice;
+  const month = Number(invoice.period_month);
+  const year = Number(invoice.period_year);
+  if (!(month >= 1 && month <= 12 && year >= 2000 && year <= 9999)) return invoice;
+  const last = daysInMonth(year, month);
+  let day = Number(due_day) || 10;
+  if (due_type === 'prepaid') {
+    const expiry = parseInstallYMD(due_expiry);
+    const midMonth = expiry && expiry.d < daysInMonth(expiry.y, expiry.m);
+    day = Number(renewal_day) || (midMonth ? expiry.d : last);
+  }
+  const date = new Date(Date.UTC(year, month - 1, Math.max(1, Math.min(day, last))));
+  invoice.due_date_label = usageDateFormat.format(date);
+  return invoice;
+}
+
 const invoiceBillingLabel = `CASE WHEN i.billing_kind = 'monthly' THEN
   CASE COALESCE(i.package_billing_type, p.billing_type)
     WHEN 'prepaid' THEN 'Prabayar'
     WHEN 'postpaid' THEN 'Pascabayar'
   END || CASE WHEN i.package_billing_type IS NULL THEN ' (paket saat ini)' ELSE '' END
-END AS billing_type_label`;
+END AS billing_type_label,
+  COALESCE(i.package_billing_type, p.billing_type) AS due_type,
+  c.isolate_day AS due_day, c.expired_at AS due_expiry, c.prepaid_renewal_day AS renewal_day`;
 
 function getInvoiceById(id) {
-  return db.prepare(`
+  return withDueDate(db.prepare(`
     SELECT i.*, ${invoiceBillingLabel}, c.name as customer_name, c.phone as customer_phone, c.address, c.genieacs_tag,
            p.name as package_name
     FROM invoices i
     JOIN customers c ON i.customer_id = c.id
     LEFT JOIN packages p ON c.package_id = p.id
     WHERE i.id = ?
-  `).get(id);
+  `).get(id));
 }
 
 // Database-only step so invoice settlement and prepaid validity can commit together.
@@ -708,7 +729,7 @@ function getInvoicesByAny(val) {
       LEFT JOIN routers r ON c.router_id = r.id
       WHERE i.customer_id = ?
       ORDER BY i.period_year DESC, i.period_month DESC
-    `).all(customer.id);
+    `).all(customer.id).map(withDueDate);
   }
 
   const keyword = raw.toLowerCase();
@@ -743,7 +764,7 @@ function getInvoicesByAny(val) {
        OR lower(c.mac_address) LIKE ?
     ORDER BY i.period_year DESC, i.period_month DESC
     LIMIT 300
-  `).all(`%${keyword}%`, `%${keyword}%`, `%${keyword}%`, `%${keyword}%`, `%${keyword}%`);
+  `).all(`%${keyword}%`, `%${keyword}%`, `%${keyword}%`, `%${keyword}%`, `%${keyword}%`).map(withDueDate);
 }
 
 function getUnpaidInvoicesByCustomerId(customerId, { monthlyOnly = false } = {}) {
@@ -755,7 +776,7 @@ function getUnpaidInvoicesByCustomerId(customerId, { monthlyOnly = false } = {})
     WHERE i.customer_id = ? AND i.status = 'unpaid'
       ${monthlyOnly ? "AND i.billing_kind = 'monthly'" : ''}
     ORDER BY i.period_year ASC, i.period_month ASC
-  `).all(customerId);
+  `).all(customerId).map(withDueDate);
 }
 
 function getTodayRevenue() {

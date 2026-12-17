@@ -62,7 +62,7 @@
       "active_customers": "Pelanggan Aktif",
       "from": "Dari",
       "total_customers_suffix": "total pelanggan",
-      "unpaid_invoices": "Tagihan Belum Bayar",
+      "unpaid_invoices": "Tagihan Belum Lunas",
       "awaiting_payment": "Menunggu pembayaran",
       "total_receivable": "Total Piutang",
       "not_collected": "Belum tertagih",
@@ -438,14 +438,14 @@
       "search_placeholder": "Cari nama / telepon...",
       "all_months": "Semua Bulan",
       "all_status": "Semua Status",
-      "unpaid": "Belum Bayar",
+      "unpaid": "Belum Lunas",
       "paid": "Sudah Bayar",
       "list": "Daftar Tagihan",
       "empty": "Tidak ada tagihan. Generate tagihan bulanan terlebih dahulu.",
       "summary": {
         "total": "Total Tagihan",
         "paid": "Sudah Bayar",
-        "unpaid": "Belum Bayar",
+        "unpaid": "Belum Lunas",
         "collected_pct": "% Terkumpul"
       },
       "table": {
@@ -460,7 +460,7 @@
       },
       "status": {
         "paid": "Lunas",
-        "unpaid": "Belum Bayar"
+        "unpaid": "Belum Lunas"
       },
       "actions": {
         "mark_paid": "Tandai Lunas",
@@ -495,7 +495,7 @@
     "reports": {
       "total_revenue_year": "Total Pendapatan",
       "this_month": "Bulan Ini",
-      "pending_receivable": "Piutang Belum Bayar",
+      "pending_receivable": "Piutang Belum Lunas",
       "active_customers_total": "Total Pelanggan Aktif",
       "revenue_via_agent_year": "Pendapatan Via Agent",
       "agent_deposit_year": "Deposit Agent Masuk",
@@ -513,7 +513,7 @@
         "month": "Bulan",
         "total_invoices": "Total Tagihan",
         "paid": "Sudah Bayar",
-        "unpaid": "Belum Bayar",
+        "unpaid": "Belum Lunas",
         "revenue": "Pendapatan",
         "pct": "Persentase",
         "customer": "Pelanggan",
@@ -553,7 +553,7 @@
         "package": "Paket",
         "address": "Alamat",
         "status": "Status",
-        "unpaid": "Tagihan Belum Bayar",
+        "unpaid": "Tagihan Belum Lunas",
         "actions": "Aksi"
       },
       "auto_isolate": {
@@ -1094,7 +1094,7 @@
       "unpaid_summary_prefix": "Masih ada",
       "unpaid_summary_suffix": "tagihan belum dibayar",
       "pay_online": "BAYAR ONLINE",
-      "unpaid": "BELUM BAYAR",
+      "unpaid": "BELUM LUNAS",
       "empty": "Tidak ada data tagihan.",
       "internet_service": "Layanan Internet"
     },
@@ -1282,8 +1282,8 @@
     "pay_invoice": "Bayar Tagihan",
     "search": "Cari",
     "search_placeholder": "No HP / PPPoE / Tag / ID",
-    "no_unpaid_prefix": "Tidak ada tagihan belum bayar untuk pencarian:",
-    "unpaid_badge": "BELUM BAYAR",
+    "no_unpaid_prefix": "Tidak ada tagihan belum lunas untuk pencarian:",
+    "unpaid_badge": "BELUM LUNAS",
     "note_optional": "Catatan (opsional)",
     "process_pay_prefix": "Proses Bayar",
     "sell_voucher": "Jual Voucher Hotspot",

@@ -1,15 +1,8 @@
 const path = require('node:path');
 
 module.exports = function registerApkDownloads(app) {
-  const file = path.join(__dirname, '..', 'public', 'downloads', 'billing-nusantara-1.2.13.apk');
-  const urls = [
-    '/downloads/billing-nusantara-1.2.13.apk',
-    '/downloads/billing-nusantara.apk',
-    '/download/app', '/download/apk',
-    '/downloads/billing-rtrw.apk', '/download/billing-rtrw.apk',
-    '/downloads/AlijayaCustomer.apk', '/download/AlijayaCustomer.apk'
-  ];
-  app.get(urls, (req, res) => {
+  const file = path.join(__dirname, '..', 'public', 'downloads', 'billing-nusantara.apk');
+  app.get('/downloads/billing-nusantara.apk', (req, res) => {
     res.download(file, path.basename(file), {
       cacheControl: false,
       headers: {

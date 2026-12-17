@@ -66,7 +66,7 @@
       </div>
       <div class="col-6 col-md-3">
         <a class="cardx p-3 d-block text-decoration-none" href="/collector?<%= new URLSearchParams({ month: String(month), year: String(year), status: 'unpaid', scope: 'unpaid', search: String(search||''), jump: 'data' }).toString() %>#data-tagihan">
-          <div class="muted" style="font-size:12px">Tagihan Belum Bayar</div>
+          <div class="muted" style="font-size:12px">Tagihan Belum Lunas</div>
           <div style="font-weight:900;font-size:20px"><%= Number(summary?.unpaid_count || 0) %></div>
           <div class="muted" style="font-size:12px">Rp <%= Number(summary?.unpaid_total || 0).toLocaleString('id-ID') %></div>
         </a>
@@ -105,14 +105,14 @@
           <% } %>
         </select>
         <select class="form-control" name="status" style="max-width:170px">
-          <option value="unpaid" <%= String(status)==='unpaid' ? 'selected' : '' %>>Belum Bayar</option>
+          <option value="unpaid" <%= String(status)==='unpaid' ? 'selected' : '' %>>Belum Lunas</option>
           <option value="paid" <%= String(status)==='paid' ? 'selected' : '' %>>Lunas</option>
           <option value="all" <%= String(status)==='all' ? 'selected' : '' %>>Semua</option>
         </select>
         <select class="form-control" name="scope" style="max-width:200px">
           <option value="" <%= !scope ? 'selected' : '' %>>Semua Pelanggan</option>
           <option value="today" <%= String(scope)==='today' ? 'selected' : '' %>>Tagihan Hari Ini</option>
-          <option value="unpaid" <%= String(scope)==='unpaid' ? 'selected' : '' %>>Belum Bayar (Filter)</option>
+          <option value="unpaid" <%= String(scope)==='unpaid' ? 'selected' : '' %>>Belum Lunas (Filter)</option>
           <option value="isolir" <%= String(scope)==='isolir' ? 'selected' : '' %>>Isolir</option>
           <option value="multi" <%= String(scope)==='multi' ? 'selected' : '' %>>Menunggak &gt; 1 Bulan</option>
         </select>
@@ -164,7 +164,7 @@
                   <% } else if (noInvoice) { %>
                     <span class="badgey w" style="background:rgba(99,102,241,0.15);color:#a5b4fc;border-color:rgba(99,102,241,0.3)"><i class="bi bi-file-earmark-plus"></i> BELUM TAGIHAN</span>
                   <% } else { %>
-                    <span class="badgey d"><i class="bi bi-exclamation-circle"></i> BELUM BAYAR</span>
+                    <span class="badgey d"><i class="bi bi-exclamation-circle"></i> BELUM LUNAS</span>
                   <% } %>
                 </div>
               </div>

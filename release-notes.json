@@ -1,9 +1,11 @@
 {
-  "version": "B 4.8.1-R59",
+  "version": "B 4.8.1-R60",
   "id": [
-    "Sediakan file unduhan Billing Nusantara 1.2.13 langsung di public/downloads untuk mengatasi 404 pada URL berversi."
+    "Gunakan /downloads/billing-nusantara.apk sebagai satu-satunya alamat APK billing.",
+    "Invoice dan portal menampilkan jatuh tempo pelanggan serta status Belum Lunas."
   ],
   "en": [
-    "Serve Billing Nusantara 1.2.13 at the versioned static URL and existing download paths."
+    "Use /downloads/billing-nusantara.apk for Android downloads.",
+    "Show customer due dates on invoices and in the portal."
   ]
 }
