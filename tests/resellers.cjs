@@ -67,6 +67,9 @@ async function test() {
   assert.match(customers,/Z-Mitra/);
   db.prepare('UPDATE customers SET isolate_day=15 WHERE id=1').run();
   const id=billing.generateInvoiceForCustomer(1,1,2027).invoiceId;
+  assert.equal(billing.getCustomerInvoices(1, {unpaidOnly:true}).find(row=>row.id===id).due_date_label,'15 Januari 2027');
+  assert.equal(billing.getCustomerInvoices(1).find(row=>row.id===id).due_date_label,billing.getInvoiceById(id).due_date_label);
+  assert.equal(billing.getCustomerInvoices(999).length,0);
   catalog.setInvoiceDiscount(id,'10000','100000');
   assert.equal(earned(),0);
   assert.match(await get('billing?month=1&year=2027'),/Z-Mitra/);

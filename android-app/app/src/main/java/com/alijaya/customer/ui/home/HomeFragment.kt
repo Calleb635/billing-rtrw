@@ -337,7 +337,7 @@ class HomeFragment : Fragment() {
                         binding.tvSpeed.text = " " + (data.packageInfo?.speed ?: "20 Mbps") + " Unlimited"
 
                         val fmt = NumberFormat.getCurrencyInstance(Locale("id", "ID"))
-                        binding.tvUnpaidCount.text = data.billing.unpaidCount.toString() + " Tagihan Belum Dibayar"
+                        binding.tvUnpaidCount.text = data.billing.unpaidCount.toString() + " Tagihan Belum Lunas"
                         binding.tvTotalUnpaid.text = fmt.format(data.billing.totalUnpaidAmount)
 
                         val isIsolated = data.profile.status != "active"
@@ -359,7 +359,7 @@ class HomeFragment : Fragment() {
                         } else if (hasUnpaid) {
                             binding.cardIsolationAlert.visibility = View.VISIBLE
                             binding.tvIsolationTitle.text = "⚠️ PERINGATAN TAGIHAN JATUH TEMPO"
-                            binding.tvIsolationMessage.text = "Anda memiliki ${data.billing.unpaidCount} tagihan belum dibayar. Bayar sekarang via QRIS agar internet Anda tetap lancar."
+                            binding.tvIsolationMessage.text = "Anda memiliki ${data.billing.unpaidCount} tagihan belum lunas. Bayar sekarang via QRIS agar internet Anda tetap lancar."
                         } else {
                             binding.cardIsolationAlert.visibility = View.GONE
                         }
@@ -428,7 +428,7 @@ class HomeFragment : Fragment() {
         binding.tvPackageName.text = "Paket Internet Home"
         binding.tvSpeed.text = "⚡ 20 Mbps Unlimited"
         binding.tvTotalUnpaid.text = fmt.format(0.0)
-        binding.tvUnpaidCount.text = "0 Tagihan Belum Dibayar"
+        binding.tvUnpaidCount.text = "0 Tagihan Belum Lunas"
         binding.btnQuickPay.visibility = View.GONE
         binding.cardIsolationAlert.visibility = View.GONE
         latestUnpaidInvoiceId = 0

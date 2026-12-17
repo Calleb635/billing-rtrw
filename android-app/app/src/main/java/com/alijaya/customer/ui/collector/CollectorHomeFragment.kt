@@ -226,7 +226,7 @@ class CollectorHomeFragment : Fragment() {
                     text = " TANGGUH"
                     setTextColor(ContextCompat.getColor(ctx, R.color.warning))
                 } else {
-                    text = " BELUM BAYAR"
+                    text = " BELUM LUNAS"
                     setTextColor(ContextCompat.getColor(ctx, R.color.warning))
                 }
             }

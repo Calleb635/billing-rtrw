@@ -326,9 +326,9 @@ router.get('/app/tech-summary', requireTechApiAuth, (req, res) => {
 // ─── 0.3 IN-APP AUTO UPDATE ENDPOINT ──────────────────────────────────────────
 router.get('/app/version', (req, res) => {
   const settings = getSettingsWithCache();
-  const vCode = 15;
-  const vName = "1.2.13";
-  const notes = settings.app_release_notes || "Penyederhanaan menu pelanggan dan admin.";
+  const vCode = 16;
+  const vName = "1.2.14";
+  const notes = settings.app_release_notes || "Jatuh tempo sesuai invoice dan status Belum Lunas.";
   res.json({
     success: true,
     data: {
@@ -3254,11 +3254,7 @@ router.get('/dashboard', requireCustomerApiAuth, async (req, res) => {
   const pkg = customer.package_id ? db.prepare('SELECT * FROM packages WHERE id = ?').get(customer.package_id) : null;
   const settings = getSettingsWithCache();
 
-  const unpaidInvoices = db.prepare(`
-    SELECT * FROM invoices 
-    WHERE customer_id = ? AND (LOWER(COALESCE(status, 'unpaid')) NOT IN ('paid', 'lunas', 'cancelled', 'batal'))
-    ORDER BY period_year DESC, period_month DESC, id DESC
-  `).all(customer.id) || [];
+  const unpaidInvoices = billingSvc.getCustomerInvoices(customer.id, { unpaidOnly: true });
 
   const totalUnpaidAmount = unpaidInvoices.reduce((acc, inv) => acc + (Number(inv.amount) || 0), 0);
 
@@ -3341,6 +3337,7 @@ router.get('/dashboard', requireCustomerApiAuth, async (req, res) => {
           invoiceNo: `#INV-${unpaidInvoices[0].id}`,
           periodMonth: unpaidInvoices[0].period_month,
           periodYear: unpaidInvoices[0].period_year,
+          dueDateLabel: unpaidInvoices[0].due_date_label || null,
           amount: Number(unpaidInvoices[0].amount || 0),
           status: unpaidInvoices[0].status || 'unpaid',
           paidAt: unpaidInvoices[0].paid_at || null,
@@ -4435,13 +4432,7 @@ router.get('/agent/topup/status/:id', requireAgentApiAuth, (req, res) => {
 
 router.get('/invoices', requireCustomerApiAuth, (req, res) => {
   const customerId = req.customer.id;
-  const invoices = db.prepare(`
-    SELECT i.*, p.name as package_name 
-    FROM invoices i
-    LEFT JOIN packages p ON p.id = (SELECT package_id FROM customers WHERE id = i.customer_id)
-    WHERE i.customer_id = ?
-    ORDER BY i.period_year DESC, i.period_month DESC, i.id DESC
-  `).all(customerId) || [];
+  const invoices = billingSvc.getCustomerInvoices(customerId);
 
   res.json({
     success: true,
@@ -4452,6 +4443,7 @@ router.get('/invoices', requireCustomerApiAuth, (req, res) => {
       items: JSON.parse(inv.line_items || '[]'),
       periodMonth: inv.period_month,
       periodYear: inv.period_year,
+      dueDateLabel: inv.due_date_label || null,
       amount: Number(inv.amount || 0),
       status: inv.status || 'unpaid',
       paidAt: inv.paid_at,
@@ -4516,12 +4508,7 @@ router.get('/public-check-bill', (req, res) => {
     return res.status(404).json({ success: false, message: 'Data pelanggan tidak ditemukan. Periksa kembali nomor HP atau ID yang dimasukkan.' });
   }
 
-  const unpaidInvoices = db.prepare(`
-    SELECT id, period_month, period_year, amount, status, qris_unique_code, qris_amount_unique
-    FROM invoices
-    WHERE customer_id = ? AND status != 'paid'
-    ORDER BY id DESC
-  `).all(cust.id);
+  const unpaidInvoices = billingSvc.getCustomerInvoices(cust.id, { unpaidOnly: true });
 
   const settings = getSettingsWithCache();
   const tokenUtil = require('../utils/tokenUtil');
@@ -4551,6 +4538,7 @@ router.get('/public-check-bill', (req, res) => {
       invoiceNo: `#INV-${inv.id}`,
       periodMonth: inv.period_month,
       periodYear: inv.period_year,
+      dueDateLabel: inv.due_date_label || null,
       baseAmount: Number(inv.amount || 0),
       uniqueCode: qrisInfo.uniqueCode,
       totalAmount: totalAmt,
@@ -4584,15 +4572,8 @@ router.get('/invoices/:id', requireCustomerOrPublicInvoiceAuth, (req, res) => {
     return res.status(400).json({ success: false, message: 'ID tagihan tidak valid.' });
   }
 
-  const inv = db.prepare(`
-    SELECT i.*, c.name as customer_name, c.phone as customer_phone, p.name as package_name
-    FROM invoices i
-    JOIN customers c ON c.id = i.customer_id
-    LEFT JOIN packages p ON p.id = c.package_id
-    WHERE i.id = ?
-  `).get(invId);
-
-  if (!inv) {
+  const inv = billingSvc.getInvoiceById(invId);
+  if (!inv || (req.customer && Number(inv.customer_id) !== Number(req.customer.customerId || req.customer.id))) {
     return res.status(404).json({ success: false, message: 'Tagihan tidak ditemukan.' });
   }
 
@@ -4626,6 +4607,7 @@ router.get('/invoices/:id', requireCustomerOrPublicInvoiceAuth, (req, res) => {
       items: JSON.parse(inv.line_items || '[]'),
       periodMonth: inv.period_month,
       periodYear: inv.period_year,
+      dueDateLabel: inv.due_date_label || null,
       baseAmount: baseAmt,
       uniqueCode: uniqueCode,
       totalAmount: totalAmt,

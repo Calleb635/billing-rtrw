@@ -424,6 +424,18 @@ END AS billing_type_label,
   COALESCE(i.package_billing_type, p.billing_type) AS due_type,
   c.isolate_day AS due_day, c.expired_at AS due_expiry, c.prepaid_renewal_day AS renewal_day`;
 
+function getCustomerInvoices(customerId, { unpaidOnly = false } = {}) {
+  return db.prepare(`
+    SELECT i.*, ${invoiceBillingLabel}
+    FROM invoices i
+    JOIN customers c ON i.customer_id = c.id
+    LEFT JOIN packages p ON c.package_id = p.id
+    WHERE i.customer_id = ?
+      ${unpaidOnly ? "AND LOWER(COALESCE(i.status, 'unpaid')) NOT IN ('paid', 'lunas', 'cancelled', 'batal')" : ''}
+    ORDER BY i.period_year DESC, i.period_month DESC, i.id DESC
+  `).all(customerId).map(withDueDate);
+}
+
 function getInvoiceById(id) {
   return withDueDate(db.prepare(`
     SELECT i.*, ${invoiceBillingLabel}, c.name as customer_name, c.phone as customer_phone, c.address, c.genieacs_tag,
@@ -878,6 +890,7 @@ function updatePaymentInfo(invoiceId, data) {
 }
 
 module.exports = {
+  getCustomerInvoices,
   getInvoicesByAny,
   getUnpaidInvoicesByCustomerId,
   renewCustomerPrepaidValidity, extendPrepaidPeriod,
