@@ -25,6 +25,9 @@ ip -n lab route add default via 192.0.2.2
 vpn(){
   echo "$1" | ip netns exec lab /usr/local/sbin/billing-vpn | python3 -c 'import sys,json;x=json.load(sys.stdin);assert not x.get("error"),x.get("error");print(x.get("public","OK"))'
 }
+status(){
+  echo "{\"action\":\"status\",\"kind\":\"$1\"}" | ip netns exec lab runuser -u runner -- sudo -n /usr/local/sbin/billing-vpn | python3 -c 'import json,sys;s=json.load(sys.stdin);assert s["running"];p=s["peers"][0];assert p.get("online") and p.get("rx") and p.get("tx"),p.keys()'
+}
 wgpub=$(vpn '{"kind":"wg","action":"configure","enabled":true,"endpoint":"192.0.2.1","port":51820,"publicPort":51820,"keepalive":25,"prefix":"10.99.0"}')
 ip -n site link add test type wireguard
 ip netns exec site wg set test private-key <(wg genkey) peer "$wgpub" allowed-ips 10.99.0.1/32 endpoint 192.0.2.1:51820
@@ -33,7 +36,14 @@ ip -n site link set test up
 key=$(ip netns exec site wg show test public-key)
 vpn "{\"kind\":\"wg\",\"action\":\"add\",\"name\":\"Test\",\"key\":\"$key\"}"
 ip netns exec site ping -c 3 -W 2 10.99.0.1
-echo PASS WireGuard
+status wg
+ip -n lab link del wg-billing
+ip netns exec lab /usr/local/sbin/billing-vpn --boot
+ip netns exec site wg set test peer "$wgpub" remove
+ip netns exec site wg set test peer "$wgpub" allowed-ips 10.99.0.1/32 endpoint 192.0.2.1:51820
+ip netns exec site ping -c 3 -W 2 10.99.0.1
+status wg
+echo PASS WireGuard restore and counters
 vpn '{"kind":"wg","action":"configure","enabled":false}'
 vpn '{"kind":"l2tp","action":"configure","enabled":true,"endpoint":"192.0.2.1","prefix":"10.99.1"}'
 vpn '{"kind":"l2tp","action":"add","name":"L2TP"}'
@@ -45,7 +55,7 @@ ip netns exec lab ipsec statusall | grep 'billing:'
 modprobe ppp_generic
 modprobe ppp_async
 modprobe pppol2tp || true
-ip netns exec site unshare --mount --propagation private bash -eu <<'SITE'
+ip netns exec site unshare --mount --propagation private bash -eu <<'SITE' &
 umask 077
 mount -t tmpfs tmpfs /run
 mkdir /run/xl2tpd
@@ -94,6 +104,7 @@ trap 'kill "$lac" "$ike" || true' EXIT
 for count in {1..15}; do
   if ip -4 address | grep -q '10.99.1.2 peer 10.99.1.1'; then
     ping -c 2 -W 2 10.99.1.1
+    sleep 6
     echo PASS L2TP IPsec PPP
     exit 0
   fi
@@ -103,5 +114,15 @@ tail -10 /run/l2tp-log
 grep -E 'CHAP|terminated|LCP|[Ff]ail|error' /run/ppp-log || true
 exit 1
 SITE
+sitepid=$!
+for i in {1..28}; do
+  if ip -n lab -4 addr show | grep -q '10.99.1.1 peer 10.99.1.2'; then break; fi
+  sleep 1
+done
+sleep 2
+ip -n lab -j -s addr show | python3 -c 'import json,sys;print([(v["ifname"],v["addr_info"]) for v in json.load(sys.stdin) if v["ifname"].startswith("ppp")])'
+status l2tp
+wait "$sitepid"
+echo PASS L2TP counters
 vpn '{"kind":"l2tp","action":"configure","enabled":false}'
 echo PASS L2TP services

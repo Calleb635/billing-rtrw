@@ -256,6 +256,19 @@ class ClientAdapter {
   }
 }
 
+// Avoid sending a managed site's API login through the default gateway when its tunnel is down.
+async function verifyVpnRoute(router) {
+  const match = /^VPN (wg|l2tp) [a-f0-9]{16}$/.exec(router.description || '');
+  if (!match) return;
+  if (!require('node:net').isIPv4(router.host)) throw new Error('Alamat site VPN tidak valid.');
+  const run = require('node:util').promisify(require('node:child_process').execFile);
+  const { stdout } = await run('/usr/sbin/ip', ['-j','-4','route','get',router.host], {timeout: 2000});
+  const device = JSON.parse(stdout)[0]?.dev;
+  if (match[1] === 'wg' ? device !== 'wg-billing' : !/^ppp[0-9]+$/.test(device || '')) {
+    throw new Error('Tunnel VPN site belum tersambung.');
+  }
+}
+
 async function getConnection(routerId = null) {
   let host, port, user, password;
 
@@ -269,6 +282,7 @@ async function getConnection(routerId = null) {
   } else if (routerId) {
     const router = db.prepare('SELECT * FROM routers WHERE id = ?').get(routerId);
     if (!router) throw new Error(`Router with ID ${routerId} not found`);
+    await verifyVpnRoute(router);
     host = router.host;
     port = router.port || 8728;
     user = router.user;
@@ -279,6 +293,7 @@ async function getConnection(routerId = null) {
     
     if (defaultRouter) {
       // Ada router aktif di database, gunakan itu
+      await verifyVpnRoute(defaultRouter);
       host = defaultRouter.host;
       port = defaultRouter.port || 8728;
       user = defaultRouter.user;

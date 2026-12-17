@@ -184,6 +184,8 @@ def l2tp(s):
         guard(s,'l2tp',False)
         return
     packages()
+    if not Path('/dev/ppp').exists():
+        run('modprobe','ppp_generic')
     guard(s,'l2tp',True)
     write('ipsec.conf','''config setup
     uniqueids=no
