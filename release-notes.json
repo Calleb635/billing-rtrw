@@ -1,11 +1,9 @@
 {
-  "version": "B 4.8.1-R54",
+  "version": "B 4.8.1-R55",
   "id": [
-    "Hapus dompet dan PPOB pelanggan di web dan kode Android. Saldo reseller tetap tersedia.",
-    "Broadcast WhatsApp kini hanya tampil di menu WhatsApp."
+    "Unduh Billing Nusantara 1.2.11 dengan logo MasNetwork dari server billing."
   ],
   "en": [
-    "Remove customer wallet and prepaid services from web and Android sources. Keep reseller funds intact.",
-    "Access broadcasts from WhatsApp."
+    "Download Billing Nusantara 1.2.11 with the MasNetwork logo from the billing server."
   ]
 }
