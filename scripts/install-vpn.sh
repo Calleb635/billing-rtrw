@@ -1,16 +1,38 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "$0")"
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 [[ $(id -u) == 0 ]] || { echo 'Jalankan dengan sudo bash scripts/install-vpn.sh'; exit 1; }
 account=${1:-${SUDO_USER:-root}}
 [[ "$account" =~ ^[a-z_][a-z0-9_-]*$ ]] && id "$account" >/dev/null || exit 1
+# Preflight before packages or system files change. A partial checkout may
+# lack the helper even when the exact release blob is present in local Git.
+helper="$script_dir/billing-vpn.py"
+work=$(mktemp -d)
+trap 'rm -f -- "$work/helper" "$work/sudoers"; rmdir -- "$work"' EXIT
+if [[ ! -e "$helper" && ! -L "$helper" ]]; then
+  git_read=(git --no-replace-objects -C "$script_dir/..")
+  if [[ "$account" != root ]]; then
+    git_read=(runuser -u "$account" -- "${git_read[@]}")
+  fi
+  if [[ ! -e "$script_dir/../.git" ]] ||
+     ! "${git_read[@]}" cat-file blob HEAD:scripts/billing-vpn.py >"$work/helper"; then
+    echo "File $helper tidak ditemukan di folder maupun commit Git lokal. Perbarui dari repo billing-rtrw yang lengkap lalu ulangi." >&2
+    exit 1
+  fi
+  helper="$work/helper"
+  echo 'billing-vpn.py tidak ada di folder. Memakai salinan dari commit Git lokal (HEAD).'
+fi
+if [[ ! -f "$helper" || ! -s "$helper" || -L "$helper" ]]; then
+  echo 'File billing-vpn.py tidak valid. Periksa isi folder scripts.' >&2
+  exit 1
+fi
 export DEBIAN_FRONTEND=noninteractive
 apt-get install -y --no-install-recommends python3 iproute2 wireguard-tools iptables sudo
+/usr/bin/python3 -I -c 'import sys; compile(open(sys.argv[1], "rb").read(), "billing-vpn.py", "exec")' "$helper"
 install -d -m 700 -o root -g root /etc/billing-vpn
-install -o root -g root -m 755 billing-vpn.py /usr/local/sbin/billing-vpn
+install -o root -g root -m 755 "$helper" /usr/local/sbin/billing-vpn
 if [[ "$account" != root ]]; then
-  temp=$(mktemp)
-  trap 'rm -f "$temp"' EXIT
+  temp="$work/sudoers"
   printf '%s ALL=(root) NOPASSWD: /usr/local/sbin/billing-vpn ""\n' "$account" > "$temp"
   visudo -cf "$temp"
   install -m 440 "$temp" /etc/sudoers.d/billing-vpn

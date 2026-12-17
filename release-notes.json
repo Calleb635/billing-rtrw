@@ -1,11 +1,11 @@
 {
-  "version": "B 4.8.1-R49",
+  "version": "B 4.8.1-R49.1",
   "id": [
-    "Pengaturan VPN WireGuard dan L2TP/IPsec di atas Mode Multi-Router, dilengkapi script ROS 7 dan panduan DST-NAT.",
+    "Installer VPN dapat memakai salinan billing-vpn.py dari commit Git lokal jika file hilang dari folder scripts.",
     "Untuk upgrade, jalankan sudo bash scripts/install-vpn.sh sekali di folder billing dengan pengguna PM2."
   ],
   "en": [
-    "WireGuard and L2TP/IPsec site management with RouterOS 7 scripts and NAT guidance.",
+    "The VPN installer can use billing-vpn.py from the local Git commit when missing from the working tree.",
     "On upgrade, run sudo bash scripts/install-vpn.sh once from the billing directory as the PM2 account."
   ]
 }

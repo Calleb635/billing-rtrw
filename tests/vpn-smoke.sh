@@ -3,7 +3,24 @@
 set -euo pipefail
 [[ -f /etc/runner-environment || -d /home/runner/work/_temp ]] || exit 1
 trap 'journalctl -u billing-ike -u billing-l2tp --no-pager -n 12' ERR
-bash scripts/install-vpn.sh runner
+repo=$(pwd)
+fixture=$(mktemp -d)
+mkdir -p "$fixture/scripts"
+cp scripts/install-vpn.sh "$fixture/scripts/"
+if bash "$fixture/scripts/install-vpn.sh" root >"$fixture/error" 2>&1; then exit 1; fi
+grep -q 'tidak ditemukan' "$fixture/error"
+git init -q "$fixture"
+cp scripts/billing-vpn.py "$fixture/scripts/"
+git -C "$fixture" add scripts
+git -C "$fixture" -c user.name=Test -c user.email=test@example.invalid commit -qm fixture
+mv "$fixture/scripts/billing-vpn.py" "$fixture/expected"
+chown -R runner:runner "$fixture"
+(cd / && bash "$fixture/scripts/install-vpn.sh" runner)
+cmp "$fixture/expected" /usr/local/sbin/billing-vpn
+echo PASS VPN missing file recovery from local Git
+(cd / && bash "$repo/scripts/install-vpn.sh" runner)
+cmp "$repo/scripts/billing-vpn.py" /usr/local/sbin/billing-vpn
+echo PASS VPN ordinary install from another directory
 python3 -I -c "import runpy; runpy.run_path('scripts/billing-vpn.py')['packages']()"
 ip netns add lab
 ip netns add site
