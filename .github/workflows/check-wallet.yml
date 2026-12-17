@@ -1,0 +1,17 @@
+name: Verifikasi portal dan aplikasi Android
+on:
+  push:
+    branches: [cleanup/customer-wallet-r54]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Inventaris kode
+        run: |
+          git ls-files 'android-app/app/src/main/*.kt' '*.apk' '.github/workflows/*' | sed 's/^/FILE /'
+          git grep -ilE 'saldo|balance|digiflazz|ppob|topup' -- 'views/*.ejs' 'routes/*.js' 'services/*.js' 'android-app/app/src/main/*' | sed 's/^/MATCH /'
