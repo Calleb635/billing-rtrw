@@ -12,25 +12,35 @@ for unit in billing-ike billing-l2tp; do
   printf '[Service]\nNetworkNamespacePath=/run/netns/lab\n' >"/run/systemd/system/$unit.service.d/netns.conf"
 done
 systemctl daemon-reload
-ip link add name lab0 type veth peer name site0
-ip link set lab0 netns lab
-ip link set site0 netns site
+ip netns add edge
+ip link add name lab0 netns lab type veth peer name lan0 netns edge
+ip link add name site0 netns site type veth peer name wan0 netns edge
 ip -n lab addr add 192.0.2.1/24 dev lab0
-ip -n site addr add 192.0.2.2/24 dev site0
+ip -n edge addr add 192.0.2.254/24 dev lan0
+ip -n edge addr add 198.51.100.1/24 dev wan0
+ip -n site addr add 198.51.100.2/24 dev site0
+ip -n edge link set lan0 up
+ip -n edge link set wan0 up
 ip -n lab link set lab0 up
 ip -n site link set site0 up
 ip -n lab link set lo up
 ip -n site link set lo up
-ip -n lab route add default via 192.0.2.2
+ip -n lab route add default via 192.0.2.254
+ip netns exec edge sysctl -qw net.ipv4.ip_forward=1
+for port in 500 4500 51999; do
+  dest=$port
+  if [[ "$port" == 51999 ]]; then dest=51820; fi
+  ip netns exec edge iptables -t nat -A PREROUTING -i wan0 -d 198.51.100.1 -p udp --dport "$port" -j DNAT --to-destination "192.0.2.1:$dest"
+done
 vpn(){
   echo "$1" | ip netns exec lab /usr/local/sbin/billing-vpn | python3 -c 'import sys,json;x=json.load(sys.stdin);assert not x.get("error"),x.get("error");print(x.get("public","OK"))'
 }
 status(){
   echo "{\"action\":\"status\",\"kind\":\"$1\"}" | ip netns exec lab runuser -u runner -- sudo -n /usr/local/sbin/billing-vpn | python3 -c 'import json,sys;s=json.load(sys.stdin);assert s["running"];p=s["peers"][0];assert p.get("online") and p.get("rx") and p.get("tx"),p.keys()'
 }
-wgpub=$(vpn '{"kind":"wg","action":"configure","enabled":true,"endpoint":"192.0.2.1","port":51820,"publicPort":51820,"keepalive":25,"prefix":"10.99.0"}')
+wgpub=$(vpn '{"kind":"wg","action":"configure","enabled":true,"endpoint":"198.51.100.1","port":51820,"publicPort":51999,"keepalive":25,"prefix":"10.99.0"}')
 ip -n site link add test type wireguard
-ip netns exec site wg set test private-key <(wg genkey) peer "$wgpub" allowed-ips 10.99.0.1/32 endpoint 192.0.2.1:51820
+ip netns exec site wg set test private-key <(wg genkey) peer "$wgpub" allowed-ips 10.99.0.1/32 endpoint 198.51.100.1:51999
 ip -n site addr add 10.99.0.2/24 dev test
 ip -n site link set test up
 key=$(ip netns exec site wg show test public-key)
@@ -40,12 +50,12 @@ status wg
 ip -n lab link del wg-billing
 ip netns exec lab /usr/local/sbin/billing-vpn --boot
 ip netns exec site wg set test peer "$wgpub" remove
-ip netns exec site wg set test peer "$wgpub" allowed-ips 10.99.0.1/32 endpoint 192.0.2.1:51820
+ip netns exec site wg set test peer "$wgpub" allowed-ips 10.99.0.1/32 endpoint 198.51.100.1:51999
 ip netns exec site ping -c 3 -W 2 10.99.0.1
 status wg
 echo PASS WireGuard restore and counters
 vpn '{"kind":"wg","action":"configure","enabled":false}'
-vpn '{"kind":"l2tp","action":"configure","enabled":true,"endpoint":"192.0.2.1","prefix":"10.99.1"}'
+vpn '{"kind":"l2tp","action":"configure","enabled":true,"endpoint":"198.51.100.1","prefix":"10.99.1"}'
 vpn '{"kind":"l2tp","action":"add","name":"L2TP"}'
 ip netns exec lab ss -ulnp | grep -E ':(500|4500|1701) '
 for port in 500 4500 1701; do ip netns exec lab ss -uln | grep ":$port "; done
@@ -66,9 +76,10 @@ conn client
     type=transport
     authby=secret
     forceencaps=yes
-    left=192.0.2.2
+    left=198.51.100.2
     leftprotoport=17/1701
-    right=192.0.2.1
+    right=198.51.100.1
+    rightid=%any
     rightprotoport=17/1701
     auto=add
 CONF
@@ -94,7 +105,7 @@ cat >/run/client-l2tp.conf <<CONF
 [global]
 port = 1701
 [lac test]
-lns = 192.0.2.1
+lns = 198.51.100.1
 autodial = yes
 pppoptfile = /run/ppp-options
 CONF
@@ -123,6 +134,6 @@ sleep 2
 ip -n lab -j -s addr show | python3 -c 'import json,sys;print([(v["ifname"],v["addr_info"]) for v in json.load(sys.stdin) if v["ifname"].startswith("ppp")])'
 status l2tp
 wait "$sitepid"
-echo PASS L2TP counters
+echo PASS L2TP counters behind DST-NAT
 vpn '{"kind":"l2tp","action":"configure","enabled":false}'
 echo PASS L2TP services

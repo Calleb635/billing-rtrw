@@ -247,9 +247,10 @@ def inspect(s,kind):
         data['running']=active('billing-ike') and active('billing-l2tp')
         for link in json.loads(run('ip','-j','-s','address','show')):
             for addr in link.get('addr_info',[]):
-                if addr.get('local')==address(s) and addr.get('peer'):
+                remote=addr.get('peer') or addr.get('address')
+                if addr.get('local')==address(s) and remote and link['ifname'].startswith('ppp'):
                     stats=link.get('stats64',link.get('stats',{}))
-                    live[addr['peer'].split('/')[0]]=dict(online=True,rx=stats.get('rx',{}).get('bytes',0),
+                    live[remote.split('/')[0]]=dict(online=True,rx=stats.get('rx',{}).get('bytes',0),
                                                            tx=stats.get('tx',{}).get('bytes',0))
     for peer in s['peers']:
         item={k:v for k,v in peer.items() if k!='password'}
