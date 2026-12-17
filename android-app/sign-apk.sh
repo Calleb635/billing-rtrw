@@ -17,7 +17,7 @@ if [[ ! -f "$store" ]]; then
 fi
 apksigner sign --ks "$store" --ks-type PKCS12 --ks-key-alias nusantara \
   --ks-pass env:BILLING_SIGNING_PASSWORD --out "$output" "$unsigned"
-digest=$(apksigner verify --print-certs "$output" | awk '/^Signer #1 certificate SHA-256 digest:/ {print $NF}')
+digest=$(apksigner verify --print-certs "$output" | awk '/certificate SHA-256 digest:/ {print $NF}' | sort -u)
 [[ "$digest" =~ ^[a-f0-9]{64}$ ]]
 if [[ -f "$pin" ]]; then
   [[ "$digest" == "$(cat "$pin")" ]] || { echo 'Sertifikat berbeda. Rilis dibatalkan.' >&2; exit 1; }
