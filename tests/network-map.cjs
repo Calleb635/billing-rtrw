@@ -71,6 +71,7 @@ module.exports=async function testMap(page,api,visit){
   await context.route(pattern,intercept);
   try{
     const [popup]=await Promise.all([page.waitForEvent('popup'),gps.click()]);
+    await popup.waitForURL(pattern,{waitUntil:'domcontentloaded',timeout:6000});
     const target=new URL(popup.url());
     assert.equal(target.origin+target.pathname,'https://www.google.com/maps/search/');
     assert.equal(target.searchParams.get('api'),'1');
