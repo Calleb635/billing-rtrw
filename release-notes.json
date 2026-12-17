@@ -1,9 +1,9 @@
 {
-  "version": "B 4.8.1-R43",
+  "version": "B 4.8.1-R44",
   "id": [
-    "Judul dan isi kolom di enam tabel Peta Jaringan kini sejajar. Nama panjang turun baris, koordinat tetap utuh dan tombol aksi tetap satu baris."
+    "Portal Pelanggan Internet v3.1 dengan tema gelap baru. Kartu paket dan formulir pendaftaran mengikuti kecepatan Up To dari admin."
   ],
   "en": [
-    "Aligned headers and values across all six network tables. Long names wrap while coordinates and action buttons stay on one line."
+    "Customer Portal v3.1 with a refreshed dark theme. Package cards and registration use the admin-configured Up To speed."
   ]
 }

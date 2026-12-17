@@ -657,12 +657,28 @@ router.get('/', (req, res) => {
   return res.redirect('/customer/login');
 });
 
+function portalPackages() {
+  return customerSvc.getAllPackages().filter(p => p.is_active !== 0).map(pkg => {
+    // Admin stores both UpTo limits in Kbps. Base rates are not advertised limits.
+    const down = Number(pkg.speed_down_upto);
+    const up = Number(pkg.speed_up_upto);
+    const download = Number.isFinite(down) && down > 0;
+    const kbps = download ? down : up;
+    let speedLabel = '';
+    if (Number.isFinite(kbps) && kbps > 0) {
+      const rate = kbps < 1000 ? kbps + ' Kbps' : (kbps / 1000).toLocaleString('id-ID', {maximumFractionDigits:3}) + ' Mbps';
+      speedLabel = (download ? 'Up to ' : 'Upload up to ') + rate;
+    }
+    return {...pkg, speedLabel};
+  });
+}
+
 router.get('/login', (req, res) => {
   if (req.session && req.session.customer) {
     return res.redirect('/customer/dashboard');
   }
   const settings = getSettingsWithCache();
-  const packages = customerSvc.getAllPackages().filter(p => p.is_active !== 0);
+  const packages = portalPackages();
   res.render('login', { error: null, settings, packages });
 });
 
@@ -1383,13 +1399,13 @@ router.post('/public/voucher/create-payment', async (req, res) => {
 // ─── REGISTRATION / PENDAFTARAN ─────────────────────────────────────────────
 router.get('/register', (req, res) => {
   const settings = getSettingsWithCache();
-  const packages = customerSvc.getAllPackages().filter(p => p.is_active !== 0);
+  const packages = portalPackages();
   res.render('register', { error: null, success: null, settings, packages });
 });
 
 router.post('/register', async (req, res) => {
   const settings = getSettingsWithCache();
-  const packages = customerSvc.getAllPackages().filter(p => p.is_active !== 0);
+  const packages = portalPackages();
   const { name, phone, email, address, package_id, lat, lng } = req.body;
 
   try {
@@ -1548,7 +1564,7 @@ router.post('/login', loginRateLimiter, async (req, res) => {
   // 3. Tahap 3: Verifikasi Akhir
   if (!device && !customer) {
     logger.warn('[Login] Gagal: pelanggan tidak ditemukan.');
-    const packages = customerSvc.getAllPackages().filter(p => p.is_active !== 0);
+    const packages = portalPackages();
     return res.render('login', {
       error: 'Data pelanggan tidak ditemukan. Pastikan nomor WhatsApp sudah benar.',
       settings,
@@ -1597,7 +1613,7 @@ router.post('/login', loginRateLimiter, async (req, res) => {
         logger.info('[Login] OTP dikirim via WhatsApp.');
       } catch (e) {
         logger.error(`[Login] Gagal kirim OTP via WhatsApp: ${e.message}`);
-        const packages = customerSvc.getAllPackages().filter(p => p.is_active !== 0);
+        const packages = portalPackages();
         return res.render('login', { error: e.message, settings, packages });
       }
     }
@@ -1630,7 +1646,7 @@ router.post('/login-otp', loginRateLimiter, (req, res) => {
 
   if (Date.now() > pending.expiry) {
     delete req.session.pending_login;
-    const packages = customerSvc.getAllPackages().filter(p => p.is_active !== 0);
+    const packages = portalPackages();
     return res.render('login', { error: 'Kode OTP telah kadaluarsa. Silakan login kembali.', settings, packages });
   }
 

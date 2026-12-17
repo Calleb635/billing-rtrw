@@ -30,6 +30,7 @@ app.get('/admin',(req,res,next)=>req.query.layout ? next() : req.session.isAdmin
   res.send('<!DOCTYPE html><html><head></head><body><button>Aktivitas</button></body></html>') : res.redirect('/admin/login'));
 app.get('/admin/api/poll',(req,res)=>res.sendStatus(req.session.isAdmin ? 200 : 401));
 app.use('/admin',require('../routes/adminPortal'));
+app.use('/customer',require('../routes/customerPortal'));
 async function test(){
   const server=app.listen(0,'127.0.0.1');
   await once(server,'listening');
@@ -59,6 +60,7 @@ async function test(){
     }
     const original=await login();
     const first=await open();
+    await require('./customer-portal.cjs')(context,baseURL);
     await require('./admin-layout.cjs')(context,baseURL);
     const second=await open();
     await first.close({runBeforeUnload:true});

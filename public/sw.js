@@ -1,6 +1,7 @@
-const CACHE_NAME = 'customer-pwa-v2';
+const CACHE_NAME = 'customer-pwa-v3.1';
 const PRECACHE_URLS = [
   '/css/style.css',
+  '/css/customer-portal.css?v=3.1',
   '/img/logo.png',
   '/img/pwa-icon.svg',
   '/img/hero.png',
@@ -23,7 +24,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     Promise.all([
       caches.keys().then((keys) =>
-        Promise.all(keys.map((k) => (k === CACHE_NAME ? null : caches.delete(k))))
+        Promise.all(keys.filter(k => k.startsWith('customer-pwa-') && k !== CACHE_NAME).map(k => caches.delete(k)))
       ),
       self.clients.claim()
     ])

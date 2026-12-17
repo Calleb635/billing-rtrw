@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="<%= lang || 'id' %>">
+<html data-bs-theme="dark" lang="<%= lang || 'id' %>">
 
 <head>
   <meta charset="UTF-8">
@@ -10,7 +10,7 @@
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
   <link rel="stylesheet" href="/css/style.css">
   <link rel="manifest" href="/manifest.webmanifest">
-  <meta name="theme-color" content="#0f172a">
+  <meta name="theme-color" content="#060d19">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -732,9 +732,10 @@
       }
     }
   </style>
+  <link rel="stylesheet" href="/css/customer-portal.css?v=3.1">
 </head>
 
-<body>
+<body class="customer-portal portal-dashboard">
   <!-- NAVBAR -->
   <nav class="navbar navbar-dark shadow-sm">
     <div class="container d-flex justify-content-between align-items-center">

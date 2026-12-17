@@ -1,0 +1,92 @@
+/* Portal pelanggan · v3.1 */
+@media screen {
+  body.customer-portal {
+    color-scheme: dark;
+    --bg-dark: #060d19;
+    --panel: #0e1b2c;
+    --edge: #92cbff26;
+    --border-color: var(--edge);
+    --card-border: var(--edge);
+    --bg-card: var(--panel);
+    --card-bg: var(--panel);
+    --primary: #2069d9;
+    --secondary: #008e9f;
+    --accent: #53e3cb;
+    --portal-cta: linear-gradient(110deg,#1d55bf,#006f88);
+    background: radial-gradient(ellipse 80% 640px at 4% 0,#12356691,transparent 80%),
+                radial-gradient(ellipse 65% 500px at 100% 12%,#026d7045,transparent 85%),var(--bg-dark);
+    color: #f0f6ff;
+    min-height: 100vh;
+    font-family: Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+  }
+  .customer-portal :is(.custom-navbar,.navbar,.mobile-action-bar) {
+    background: #070f1ef2 !important;
+    border-color: var(--edge);
+    backdrop-filter: blur(18px);
+    box-shadow: 0 8px 32px #0002;
+  }
+  .customer-portal :is(.glass-card,.register-card,.login-card,.stat-card,.action-item,.feature-box,.info-card) {
+    background: linear-gradient(140deg,#12253b,#0b1626 72%);
+    border: 1px solid var(--edge);
+    box-shadow: 0 12px 34px #01051042,inset 0 1px #ffffff06;
+  }
+  .customer-portal :is(.login-card-header,.register-header,.glass-header,.hero-banner) {
+    background: radial-gradient(ellipse at 95% 0,#00bca033,transparent 75%),linear-gradient(120deg,#153766,#0d2339);
+    border-color: var(--edge);
+  }
+  .customer-portal :is(.form-control,.form-select) {
+    color: #edf6ff !important;
+    background-color: #071322 !important;
+    border-color: #86b9ef45;
+  }
+  .customer-portal :is(.form-control,.form-select):focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px #41dec51a;
+  }
+  .customer-portal :is(a,button):focus-visible {outline: 2px solid var(--accent);outline-offset: 3px}
+  .customer-portal :is(.hero-title,.section-title,.pkg-name) {letter-spacing: -.035em;text-wrap: balance;overflow-wrap:anywhere}
+  .customer-portal .hero-title {line-height: 1.15}
+  .customer-portal :is(.hero-badge,.section-title-badge,.pkg-speed-tag) {
+    background: #22d3bb12;
+    color: #72f3dc;
+    border: 1px solid #4fffe030;
+    border-radius: 999px;
+  }
+  .customer-portal :is(.btn-portal-access,.btn-submit-login,.btn-register,.btn-pkg-action,.btn-primary) {
+    background: var(--portal-cta) !important;
+    color: white;
+    border: 1px solid #99d7ff36;
+    box-shadow: 0 6px 18px #0073a02b;
+  }
+  .customer-portal .btn-quick-tool {background:#132942;border-color:var(--edge);color:#e3f3ff}
+  .customer-portal .pkg-card {
+    background: radial-gradient(ellipse 95% 180px at 100% 0,#0ab8b81a,transparent),
+                linear-gradient(145deg,#10233a,#0a1422 65%);
+    border-radius: 22px;
+    overflow-wrap:anywhere;
+  }
+  .customer-portal .pkg-card:has(.pkg-badge-popular) {border-color:#44d6c285}
+  .customer-portal .pkg-badge-popular {background:#70e9ce;color:#062526;box-shadow:0 4px 16px #16b49e28}
+  .customer-portal .pkg-speed-tag {
+    padding: 7px 14px;
+    gap: 9px;
+    font-size: 1rem;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.01em;
+  }
+  .customer-portal .pkg-price {font-size:clamp(1.6rem,3vw,2rem);letter-spacing:-.04em}
+  .customer-portal .pkg-features li {border-color:var(--edge);color:#d4e3f3}
+  .customer-portal .pkg-features li i {color:var(--accent)}
+  .customer-portal .pkg-period,.customer-portal .footer-bottom {color:#a9bdd4}
+  .customer-portal .site-footer {background:#050b15;border-color:var(--edge)}
+  .customer-portal .portal-version {margin-inline-start:auto;text-align:right;color:#9bb5cf;font-size:.79rem;letter-spacing:.015em}
+  @media (hover:hover) {
+    .customer-portal .pkg-card:hover {border-color:#53e3cb99;box-shadow:0 18px 42px #0004}
+    .customer-portal :is(.btn-submit-login,.btn-register,.btn-pkg-action,.btn-primary):hover {filter:brightness(1.16)}
+  }
+  @media (max-width:575px) {
+    .customer-portal .pkg-card {padding:26px 19px 20px}
+    .customer-portal .footer-bottom {row-gap:12px}
+    .customer-portal .portal-version {width:100%}
+  }
+}
