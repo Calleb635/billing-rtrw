@@ -85,6 +85,7 @@ jobs:
           grep -F "const vCode = $code;" routes/customerAPI.js
           grep -F "const vName = \"$name\";" routes/customerAPI.js
           git add -f "$apk" "$pin" routes/customerAPI.js tests/apk-download.cjs
+          if [[ -n "$remote" ]]; then git diff --cached --exit-code --quiet && exit 0; exit 1; fi
           git commit -m "Rilis Billing Nusantara $name ($code)"
           git push origin HEAD:main
           echo "APK $name berhasil diterbitkan. SHA-256 $hash" >> "$GITHUB_STEP_SUMMARY"
