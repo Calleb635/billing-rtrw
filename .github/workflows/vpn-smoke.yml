@@ -1,0 +1,20 @@
+name: Ubuntu VPN isolated smoke
+on:
+  push:
+    branches: [feature/vpn-r49, main]
+    paths: ['scripts/billing-vpn.py','scripts/install-vpn.sh','tests/vpn-smoke.sh','.github/workflows/vpn-smoke.yml']
+permissions:
+  contents: read
+jobs:
+  vpn:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo bash tests/vpn-smoke.sh
