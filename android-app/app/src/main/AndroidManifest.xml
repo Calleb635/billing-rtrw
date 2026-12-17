@@ -14,9 +14,9 @@
     <application
         android:name=".CustomerApplication"
         android:allowBackup="true"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@drawable/masnetwork"
         android:label="@string/app_name"
-        android:roundIcon="@mipmap/ic_launcher_round"
+        android:roundIcon="@drawable/masnetwork"
         android:supportsRtl="true"
         android:theme="@style/Theme.AlijayaCustomer"
         android:hardwareAccelerated="true"
@@ -26,8 +26,8 @@
             android:name=".ui.splash.SplashActivity"
             android:exported="true"
             android:label="@string/app_name"
-            android:icon="@mipmap/ic_launcher"
-            android:roundIcon="@mipmap/ic_launcher_round"
+            android:icon="@drawable/masnetwork"
+            android:roundIcon="@drawable/masnetwork"
             android:theme="@style/Theme.AlijayaCustomer.Splash">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
