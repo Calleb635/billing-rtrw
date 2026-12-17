@@ -1,0 +1,22 @@
+name: Verifikasi rilis Android
+on: push
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verifikasi APK
+        run: |
+          set -euo pipefail
+          export PATH="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1):$PATH"
+          apk=public/downloads/billing-nusantara.apk
+          apksigner verify --print-certs "$apk" | awk '/certificate SHA-256 digest:/ {print $NF}' | sort -u | diff android-app/release.sha256 -
+          aapt dump badging "$apk" > "$RUNNER_TEMP/report"
+          grep "^package: name='com.masnetwork.billingnusantara' versionCode='17' versionName='1.2.15'" "$RUNNER_TEMP/report"
+          if grep 'application-debuggable' "$RUNNER_TEMP/report"; then exit 1; fi
+          echo 'dce837a8cc90e87aab32189453e7e0aa8b9d10d1c2aa3f8b394ded88e24d9f05  public/downloads/billing-nusantara.apk' | sha256sum -c -
+          echo 'PASS release APK'
