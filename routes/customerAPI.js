@@ -334,8 +334,8 @@ router.get('/app/version', (req, res) => {
     data: {
       versionCode: vCode,
       versionName: vName,
-      downloadUrl: "/downloads/billing-nusantara.apk",
-      apkFileName: "billing-nusantara.apk",
+      downloadUrl: "/downloads/billing-nusantara-1.2.13.apk",
+      apkFileName: "billing-nusantara-1.2.13.apk",
       releaseNotes: notes,
       forceUpdate: Boolean(settings.app_force_update)
     }

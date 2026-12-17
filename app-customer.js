@@ -2134,6 +2134,20 @@ app.use('/uploads', (req, res, next) => {
   next();
 });
 
+app.get(['/downloads/billing-nusantara-1.2.13.apk', '/downloads/billing-nusantara.apk', '/download/app', '/download/apk', '/downloads/billing-rtrw.apk', '/download/billing-rtrw.apk', '/downloads/AlijayaCustomer.apk', '/download/AlijayaCustomer.apk'], (req, res) => {
+  const targetPath = path.join(__dirname, 'public', 'downloads', 'billing-nusantara.apk');
+  if (fs.existsSync(targetPath)) {
+    res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+    res.setHeader('Cache-Control', 'private, no-store');
+    return res.download(targetPath, 'billing-nusantara-1.2.13.apk');
+  }
+
+  return res.status(404).json({
+    success: false,
+    message: 'File APK belum di-upload ke server VPS. Silakan upload file billing-nusantara.apk ke folder public/downloads/ di server.'
+  });
+});
+
 app.use(express.static(path.join(__dirname, 'public')));
 
 // Route: Kebijakan Privasi (Privacy Policy) untuk Google Play Store
@@ -2159,18 +2173,7 @@ app.get(['/terms-of-service', '/terms', '/tos', '/syarat-ketentuan', '/terms.htm
 });
 
 // Route download APK Android Pelanggan & Admin
-app.get(['/downloads/billing-nusantara.apk', '/download/app', '/download/apk', '/downloads/billing-rtrw.apk', '/download/billing-rtrw.apk', '/downloads/AlijayaCustomer.apk', '/download/AlijayaCustomer.apk'], (req, res) => {
-  const targetPath = path.join(__dirname, 'public', 'downloads', 'billing-nusantara.apk');
-  if (fs.existsSync(targetPath)) {
-    res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-    return res.download(targetPath, 'billing-nusantara.apk');
-  }
 
-  return res.status(404).json({
-    success: false,
-    message: 'File APK belum di-upload ke server VPS. Silakan upload file billing-nusantara.apk ke folder public/downloads/ di server.'
-  });
-});
 
 app.get('/uploads/qris/:filename', async (req, res) => {
   const wantsHtml = () => String(req.get('accept') || '').toLowerCase().includes('text/html');

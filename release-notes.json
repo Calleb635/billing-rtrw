@@ -1,9 +1,9 @@
 {
-  "version": "B 4.8.1-R57",
+  "version": "B 4.8.1-R58",
   "id": [
-    "Billing Nusantara 1.2.13 menampilkan formulir pelanggan sesuai pengaturan OTP setelah memilih peran."
+    "Sajikan APK Billing Nusantara 1.2.13 dengan nama berversi agar unduhan lama mudah dibedakan."
   ],
   "en": [
-    "Billing Nusantara 1.2.13 opens the customer form with the configured OTP mode."
+    "Use a versioned filename for Billing Nusantara 1.2.13 downloads."
   ]
 }

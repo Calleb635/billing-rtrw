@@ -1,0 +1,24 @@
+name: Verifikasi APK server
+on:
+  push:
+    branches: [fix/unduhan-android-r58]
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: |
+          set -euo pipefail
+          build=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          git show b492ba0961bc3b0ab46f5d86f05df9b914723ebf:public/downloads/billing-nusantara.apk > "$RUNNER_TEMP/old.apk"
+          for apk in "$RUNNER_TEMP/old.apk" public/downloads/billing-nusantara.apk; do
+            "$build/aapt" dump badging "$apk" | grep '^package:'
+            "$build/apksigner" verify --print-certs "$apk" | grep 'certificate SHA-256 digest'
+            sha256sum "$apk"
+          done
+          "$build/aapt" dump badging public/downloads/billing-nusantara.apk | grep "versionName='1.2.13-debug'"
